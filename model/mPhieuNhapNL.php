@@ -11,17 +11,18 @@ class mPhieuNhapNL {
      * Lấy danh sách lệnh điều phối nhập nguyên liệu từ bảng `lenhdieuphoinhap`
      */
     public function selectAllLenhDieuPhoiNhap($tuKhoa = '') {
-        $sql = "SELECT l.*, lo.maNL, lo.nhaCungCap, lo.hanSuDung, lo.ngaySanXuat, lo.trangThaiKiemDinh,
+        $sql = "SELECT l.*, l.maLoNL AS maLo, lo.maNL, ncc.tenNCC AS nhaCungCap, lo.hanSuDung, lo.ngaySanXuat, lo.trangThaiKiemDinh,
                        n.tenNL, n.donViTinh, k.tenKho, nv.hoTen AS tenNguoiDieuPhoi
                 FROM lenhdieuphoinhap l
-                JOIN longuyenlieu lo ON l.maLo = lo.maLoNL
+                JOIN longuyenlieu lo ON l.maLoNL = lo.maLoNL
                 JOIN nguyenlieu n ON lo.maNL = n.maNL
+                LEFT JOIN nhacungcap ncc ON lo.maNCC = ncc.maNCC
                 LEFT JOIN kho k ON l.maKhoTiepNhan = k.maKho
                 LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
-                WHERE l.loaiHang = 'NL' ";
+                WHERE l.maLoNL IS NOT NULL ";
         
         if (!empty($tuKhoa)) {
-            $sql .= "AND (l.maLenhDieuPhoi LIKE :kw OR l.maLo LIKE :kw OR n.tenNL LIKE :kw) ";
+            $sql .= "AND (l.maLenhDieuPhoi LIKE :kw OR l.maLoNL LIKE :kw OR n.tenNL LIKE :kw) ";
         }
         $sql .= "ORDER BY l.ngayDieuPhoi DESC, l.maLenhDieuPhoi DESC";
 
@@ -38,16 +39,17 @@ class mPhieuNhapNL {
      * Lấy chi tiết lệnh điều phối nhập nguyên liệu
      */
     public function selectChiTietDieuPhoiNhap($maLenhDieuPhoi) {
-        $sql = "SELECT l.*, lo.maNL, lo.nhaCungCap, lo.hanSuDung, lo.ngaySanXuat, lo.trangThaiKiemDinh,
+        $sql = "SELECT l.*, l.maLoNL AS maLo, lo.maNL, ncc.tenNCC AS nhaCungCap, lo.hanSuDung, lo.ngaySanXuat, lo.trangThaiKiemDinh,
                        n.tenNL, n.donViTinh, k.tenKho, nv.hoTen AS tenNguoiDieuPhoi,
                        bb.ketQuaTongThe AS ketQuaKiemDinh
                 FROM lenhdieuphoinhap l
-                JOIN longuyenlieu lo ON l.maLo = lo.maLoNL
+                JOIN longuyenlieu lo ON l.maLoNL = lo.maLoNL
                 JOIN nguyenlieu n ON lo.maNL = n.maNL
+                LEFT JOIN nhacungcap ncc ON lo.maNCC = ncc.maNCC
                 LEFT JOIN kho k ON l.maKhoTiepNhan = k.maKho
                 LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
-                LEFT JOIN bienbankiemdinh bb ON (lo.maLoNL = bb.maLo AND bb.loaiKiemDinh = 1)
-                WHERE l.maLenhDieuPhoi = :maLenhDieuPhoi AND l.loaiHang = 'NL'";
+                LEFT JOIN bienbankiemdinh bb ON (lo.maLoNL = bb.maLoNL AND bb.loaiKiemDinh = 'Nguyên liệu')
+                WHERE l.maLenhDieuPhoi = :maLenhDieuPhoi AND l.maLoNL IS NOT NULL";
         $stmt = $this->conn->prepare($sql);
         $stmt->bindParam(':maLenhDieuPhoi', $maLenhDieuPhoi);
         $stmt->execute();
@@ -99,38 +101,40 @@ class mPhieuNhapNL {
                 ':ghiChu'           => $ghiChu
             ]);
 
-            // 2. Cập nhật trạng thái `lenhdieuphoinhap` sang "Hoàn tất nhập kho"
-            $sqlDP = "UPDATE lenhdieuphoinhap SET trangThai = 'Hoàn tất nhập kho' WHERE maLenhDieuPhoi = :maLenhDieuPhoi";
+            // 2. Cập nhật trạng thái `lenhdieuphoinhap` sang 'Đã nhập kho'
+            $sqlDP = "UPDATE lenhdieuphoinhap SET trangThai = 'Đã nhập kho' WHERE maLenhDieuPhoi = :maLenhDieuPhoi";
             $stmtDP = $this->conn->prepare($sqlDP);
             $stmtDP->execute([':maLenhDieuPhoi' => $maLenhDieuPhoi]);
 
-            // 3. Cập nhật trạng thái lô nguyên liệu sang "Đã lưu kho" và tăng số lượng tồn của lô
+            // 3. Cập nhật trạng thái lô nguyên liệu sang 'Đã lưu kho' và tăng số lượng tồn của lô
             $sqlLo = "UPDATE longuyenlieu SET trangThai = 'Đã lưu kho', soLuongTon = soLuongTon + :slThucNhap 
-                      WHERE maLoNL = (SELECT maLo FROM lenhdieuphoinhap WHERE maLenhDieuPhoi = :maLenhDieuPhoi)";
+                      WHERE maLoNL = (SELECT maLoNL FROM lenhdieuphoinhap WHERE maLenhDieuPhoi = :maLenhDieuPhoi)";
             $stmtLo = $this->conn->prepare($sqlLo);
             $stmtLo->execute([':slThucNhap' => $slThucNhap, ':maLenhDieuPhoi' => $maLenhDieuPhoi]);
 
             // 4. Cập nhật tổng số lượng tồn của nguyên liệu trong bảng `nguyenlieu`
             $sqlNL = "UPDATE nguyenlieu SET soLuongTon = soLuongTon + :slThucNhap 
-                      WHERE maNL = (SELECT maNL FROM longuyenlieu WHERE maLoNL = (SELECT maLo FROM lenhdieuphoinhap WHERE maLenhDieuPhoi = :maLenhDieuPhoi))";
+                      WHERE maNL = (SELECT maNL FROM longuyenlieu WHERE maLoNL = (SELECT maLoNL FROM lenhdieuphoinhap WHERE maLenhDieuPhoi = :maLenhDieuPhoi))";
             $stmtNL = $this->conn->prepare($sqlNL);
             $stmtNL->execute([':slThucNhap' => $slThucNhap, ':maLenhDieuPhoi' => $maLenhDieuPhoi]);
 
-            // 5. Cập nhật trạng thái vị trí kho sang "Đang chứa"
+            // 5. Cập nhật trạng thái vị trí kho sang 'Đang chứa'
             $sqlVT = "UPDATE vitrikho SET trangThaiSuDung = 'Đang chứa' WHERE maViTri = :maViTri";
             $stmtVT = $this->conn->prepare($sqlVT);
             $stmtVT->execute([':maViTri' => $maViTri]);
 
             // 6. Ghi nhận thông tin vào bảng `tonkho`
             $maTonKho = 'TK_NL_' . date('Ymd_His');
-            $sqlTK = "INSERT INTO tonkho (maTonKho, loaiHang, maLo, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai)
-                      VALUES (:maTonKho, 'NL', (SELECT maLo FROM lenhdieuphoinhap WHERE maLenhDieuPhoi = :maLenhDieuPhoi), :maViTri, :slTon, 0, NOW(), 'Khả dụng')";
+            $sqlTK = "INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai)
+                      VALUES (:maTonKho, (SELECT maLoNL FROM lenhdieuphoinhap WHERE maLenhDieuPhoi = :maLenhDieuPhoi), NULL, :maViTri, :slTon, 0, NOW(), 'Khả dụng')
+                      ON DUPLICATE KEY UPDATE slTon = slTon + :slTon2, ngayCapNhat = NOW()";
             $stmtTK = $this->conn->prepare($sqlTK);
             $stmtTK->execute([
                 ':maTonKho'       => $maTonKho,
                 ':maLenhDieuPhoi' => $maLenhDieuPhoi,
                 ':maViTri'        => $maViTri,
-                ':slTon'          => $slThucNhap
+                ':slTon'          => $slThucNhap,
+                ':slTon2'         => $slThucNhap
             ]);
 
             $this->conn->commit();

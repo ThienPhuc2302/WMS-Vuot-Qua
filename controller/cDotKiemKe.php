@@ -1,4 +1,11 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cDotKiemKe
+ * Chức năng: Ban hành kế hoạch đợt kiểm kê (UC 4.5)
+ * Phụ trách: Ban giám đốc (Role: VT06 / BanGiamDoc)
+ * =========================================================================
+ */
 class cDotKiemKe {
     private $model;
 

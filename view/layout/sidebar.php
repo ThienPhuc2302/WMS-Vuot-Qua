@@ -9,9 +9,10 @@ $roleMap = [
     'VT01'         => 'Admin',        'Admin'         => 'Admin',        'Quản trị viên' => 'Admin',
     'VT02'         => 'QuanLyKho',    'QuanLyKho'     => 'QuanLyKho',    'Quản lý kho'   => 'QuanLyKho',
     'VT03'         => 'NhanVienKho',  'NhanVienKho'   => 'NhanVienKho',  'Thủ kho'       => 'NhanVienKho', 'Nhân viên kho' => 'NhanVienKho',
-    'VT05'         => 'KiemKe',       'KiemKe'        => 'KiemKe',       'Nhóm kiểm kê'  => 'KiemKe',      'Nhân viên kiểm kê' => 'KiemKe',
-    'VT06'         => 'QC',           'QC'            => 'QC',           'Bộ phận QC'    => 'QC',          'KCS/QC' => 'QC', 'KCS' => 'QC',
-    'VT07'         => 'BanGiamDoc',   'BanGiamDoc'    => 'BanGiamDoc',   'Ban giám đốc'  => 'BanGiamDoc'
+    'VT04'         => 'KiemKe',       'KiemKe'        => 'KiemKe',       'Nhóm kiểm kê'  => 'KiemKe',      'Nhân viên kiểm kê' => 'KiemKe',
+    'VT05'         => 'QC',           'QC'            => 'QC',           'Bộ phận QC'    => 'QC',          'KCS/QC' => 'QC', 'KCS' => 'QC',
+    'VT06'         => 'BanGiamDoc',   'BanGiamDoc'    => 'BanGiamDoc',   'Ban giám đốc'  => 'BanGiamDoc',
+    'VT07'         => 'BanGiamDoc'
 ];
 $role = $roleMap[$rawRole] ?? '';
 $currentPage = $page ?? ($_GET['page'] ?? 'vPhieuNhapTP');
@@ -25,7 +26,7 @@ $roleMenus = [
     ],
     // 2. Quản lý kho (12 chức năng)
     'QuanLyKho' => [
-        ['id' => 'vPhieuYeuCauNhapXuat', 'title' => 'Xem yêu cầu nhập/xuất',            'icon' => 'fa-solid fa-file-lines'],
+        ['id' => 'vPhieuYeuCauNhapXuat', 'title' => 'Tiếp nhận và quản lý phiếu yêu cầu nhập/xuất kho', 'icon' => 'fa-solid fa-file-lines'],
         ['id' => 'vNguyenLieu',          'title' => 'Quản lý nguyên liệu',             'icon' => 'fa-solid fa-wheat-awn'],
         ['id' => 'vDieuPhoiNhapNL',      'title' => 'Điều phối nhập nguyên liệu',      'icon' => 'fa-solid fa-diagram-project'],
         ['id' => 'vDieuPhoiXuatNL',      'title' => 'Điều phối xuất NVL FEFO',         'icon' => 'fa-solid fa-box-open'],
@@ -34,6 +35,7 @@ $roleMenus = [
         ['id' => 'vDieuPhoiXuatTP',      'title' => 'Điều phối xuất thành phẩm',       'icon' => 'fa-solid fa-truck-fast'],
         ['id' => 'vDeNghiTieuHuy',       'title' => 'Xử lý hàng hư hỏng/tiêu hủy',     'icon' => 'fa-solid fa-trash-can'],
         ['id' => 'vKho',                 'title' => 'Quản lý danh sách kho',           'icon' => 'fa-solid fa-warehouse'],
+        ['id' => 'vViTriKho',            'title' => 'Quản lý vị trí hàng hóa',         'icon' => 'fa-solid fa-table-cells'],
         ['id' => 'vXuLyChenhLech',       'title' => 'Xử lý chênh lệch sau kiểm kê',    'icon' => 'fa-solid fa-scale-unbalanced'],
         ['id' => 'vBaoCaoNhapXuat',      'title' => 'Báo cáo thống kê nhập/xuất',      'icon' => 'fa-solid fa-chart-line'],
         ['id' => 'vTonKho',              'title' => 'Xem báo cáo tồn kho',             'icon' => 'fa-solid fa-boxes-stacked']
@@ -44,7 +46,7 @@ $roleMenus = [
         ['id' => 'vPhieuXuatNL',         'title' => 'Lập phiếu xuất nguyên liệu',      'icon' => 'fa-solid fa-truck-ramp-box'],
         ['id' => 'vPhieuNhapTP',         'title' => 'Lập phiếu nhập thành phẩm',       'icon' => 'fa-solid fa-box-archive'],
         ['id' => 'vPhieuXuatTP',         'title' => 'Lập phiếu xuất thành phẩm',       'icon' => 'fa-solid fa-truck-moving'],
-        ['id' => 'vViTriKho',            'title' => 'Quản lý vị trí hàng hóa',         'icon' => 'fa-solid fa-table-cells']
+        ['id' => 'vPhieuXuatTieuHuy',    'title' => 'Lập phiếu xuất kho tiêu hủy',     'icon' => 'fa-solid fa-file-circle-xmark']
     ],
     // 4. Bộ phận QC (2 chức năng)
     'QC' => [
@@ -55,12 +57,13 @@ $roleMenus = [
     'KiemKe' => [
         ['id' => 'vBienBanKiemKe',       'title' => 'Lập biên bản kiểm kê',            'icon' => 'fa-solid fa-list-check']
     ],
-    // 6. Ban giám đốc (5 chức năng)
+    // 6. Ban giám đốc (6 chức năng - Bổ sung ban hành kế hoạch kiểm kê UC 4.5)
     'BanGiamDoc' => [
+        ['id' => 'vPhieuPheDuyet',       'title' => 'Phê duyệt kiểm kê & tiêu hủy',    'icon' => 'fa-solid fa-stamp'],
+        ['id' => 'vDotKiemKe',           'title' => 'Ban hành kế hoạch kiểm kê',       'icon' => 'fa-solid fa-calendar-check'],
+        ['id' => 'vPheDuyetXuatBoSung',  'title' => 'Phê duyệt xuất bổ sung',          'icon' => 'fa-solid fa-file-circle-check'],
         ['id' => 'vBaoCaoNhapXuat',      'title' => 'Báo cáo thống kê nhập/xuất',      'icon' => 'fa-solid fa-chart-line'],
         ['id' => 'vTonKho',              'title' => 'Xem báo cáo tồn kho',             'icon' => 'fa-solid fa-boxes-stacked'],
-        ['id' => 'vPheDuyetXuatBoSung',  'title' => 'Phê duyệt xuất bổ sung',          'icon' => 'fa-solid fa-file-circle-check'],
-        ['id' => 'vPhieuPheDuyet',       'title' => 'Phê duyệt kiểm kê & tiêu hủy',    'icon' => 'fa-solid fa-stamp'],
         ['id' => 'vBaoCaoThongKeTP',     'title' => 'Báo cáo thống kê thành phẩm',     'icon' => 'fa-solid fa-chart-pie']
     ]
 ];

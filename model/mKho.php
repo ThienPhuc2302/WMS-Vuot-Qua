@@ -1,4 +1,13 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mKho
+ * Chức năng: Quản lý danh sách kho (UC 5.1)
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * =========================================================================
+ */
+require_once __DIR__ . '/Database.php';
+
 class mKho {
     private $conn;
 

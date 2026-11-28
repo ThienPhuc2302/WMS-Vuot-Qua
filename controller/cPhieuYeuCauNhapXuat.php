@@ -1,4 +1,11 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cPhieuYeuCauNhapXuat
+ * Chức năng: Tiếp nhận và quản lý phiếu yêu cầu nhập/xuất kho (UC 1.1)
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * =========================================================================
+ */
 class cPhieuYeuCauNhapXuat {
     private $model;
 

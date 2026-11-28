@@ -1,8 +1,11 @@
 -- =====================================================================
--- CƠ SỞ DỮ LIỆU CHUẨN DỰ ÁN QUẢN LÝ KHO NHÀ MÁY BÁNH QUY - BISCUITWMS
--- Tên Database : quanlykho_vuotqua
--- Quy mô       : ĐẦY ĐỦ 37 BẢNG CHUẨN THEO BÁO CÁO THỰC HÀNH TUẦN 9
--- Hệ quản trị  : MySQL 8.0+ / MariaDB 10.4+ (UTF-8mb4 unicode ci)
+-- CƠ SỞ DỮ LIỆU CHUẨN: HỆ THỐNG QUẢN LÝ KHO NHÀ MÁY BÁNH QUY (NHÓM VƯỢT QUA)
+-- Database  : quanlykho_vuotqua
+-- Quy mô    : Đầy đủ 41 Bảng + Dữ liệu kiểm thử 6 phân hệ + 9 Views
+-- Vai trò   : Đúng 6 vai trò theo Use Case Diagram (VT01..VT06)
+-- Ghi chú   : Đầu vào PhieuYeuCauNhap, PhieuYeuCauXuat, YeuCauXuatBoSung
+--             được tiếp nhận từ file Excel qua UC 1.1 (Quản lý kho).
+-- Tương thích: MySQL 8.0+ / MariaDB 10.4+ (UTF8MB4)
 -- =====================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -16,112 +19,185 @@ CREATE DATABASE quanlykho_vuotqua
 USE quanlykho_vuotqua;
 
 -- =====================================================================
--- PHẦN 1: HỆ THỐNG NGƯỜI DÙNG & PHÂN QUYỀN (3 BẢNG: 01 -> 03)
+-- PHẦN 1: NGƯỜI DÙNG & PHÂN QUYỀN RBAC - 6 VAI TRÒ (5 BẢNG: 01 -> 05)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 01: vaitro (Trần Thanh Toàn - UC 2.5)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS vaitro;
+-- BẢNG 01: vaitro
 CREATE TABLE vaitro (
-  maVaiTro VARCHAR(20) NOT NULL,
+  maVaiTro VARCHAR(20) NOT NULL COMMENT 'PK: VT01..VT06 (6 vai trò mặc định theo Use Case Diagram)',
   tenVaiTro VARCHAR(100) NOT NULL,
   moTa VARCHAR(255) DEFAULT NULL,
-  ngayTao DATE DEFAULT NULL,
+  ngayTao DATE NOT NULL,
+  laMacDinh TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1: Vai trò mặc định cấm xóa, 0: Vai trò tùy chỉnh',
+  isDeleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '0: Hoạt động, 1: Xóa mềm',
   PRIMARY KEY (maVaiTro),
-  UNIQUE KEY uq_vaitro_ten (tenVaiTro)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY uq_vaitro_ten (tenVaiTro),
+  CONSTRAINT chk_vt_md CHECK (laMacDinh IN (0, 1)),
+  CONSTRAINT chk_vt_del CHECK (isDeleted IN (0, 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='6 vai trò hệ thống chuẩn theo đặc tả Use Case';
 
-INSERT INTO vaitro (maVaiTro, tenVaiTro, moTa, ngayTao) VALUES
-('VT01', 'Admin', 'Quản trị hệ thống: quản lý tài khoản, vai trò, danh mục master data', '2026-10-01'),
-('VT02', 'QuanLyKho', 'Phê duyệt yêu cầu nhập/xuất, ban hành lệnh điều phối, xem báo cáo tồn kho', '2026-10-01'),
-('VT03', 'NhanVienKho', 'Thực hiện nhập/xuất thực tế, lập phiếu nhập kho, phiếu xuất kho, sắp xếp vị trí kệ', '2026-10-01'),
-('VT04', 'DieuPhoiVien', 'Lập lệnh điều phối nhập/xuất theo nguyên tắc FEFO', '2026-10-01'),
-('VT05', 'KiemKe', 'Thực hiện kiểm đếm thực tế, lập biên bản kiểm kê và ghi nhận chênh lệch', '2026-10-01'),
-('VT06', 'QC', 'Kiểm định chất lượng lô nguyên liệu/thành phẩm, lập biên bản kiểm định', '2026-10-01'),
-('VT07', 'BanGiamDoc', 'Xem báo cáo thống kê toàn hệ thống, phê duyệt xử lý chênh lệch và tiêu hủy hàng hỏng', '2026-10-01');
+INSERT INTO vaitro (maVaiTro, tenVaiTro, moTa, ngayTao, laMacDinh, isDeleted) VALUES
+('VT01', 'Quản trị viên', 'Quản trị hệ thống: quản lý tài khoản, vai trò và ma trận phân quyền, danh mục', '2026-10-01', 1, 0),
+('VT02', 'Quản lý kho', 'Tiếp nhận Import Excel (UC 1.1), điều phối nhập/xuất FEFO, quản lý danh mục/kho/vị trí, lập hồ sơ chênh lệch/hàng hỏng/tiêu hủy, xem báo cáo', '2026-10-01', 1, 0),
+('VT03', 'Nhân viên kho', 'Trực tiếp lập phiếu nhập kho, phiếu xuất kho, phiếu xuất tiêu hủy, cập nhật vị trí lưu trữ (không điều phối)', '2026-10-01', 1, 0),
+('VT04', 'Nhóm kiểm kê', 'Thực hiện kiểm đếm thực địa, lập biên bản kiểm kê và ghi nhận chênh lệch', '2026-10-01', 1, 0),
+('VT05', 'Bộ phận QC', 'Kiểm định chất lượng lô nguyên liệu & thành phẩm theo bộ tiêu chí, lập biên bản kiểm định', '2026-10-01', 1, 0),
+('VT06', 'Ban giám đốc', 'Ban hành đợt kiểm kê, phê duyệt xử lý chênh lệch/tiêu hủy/hàng hỏng/xuất bổ sung, xem báo cáo thống kê', '2026-10-01', 1, 0);
 
--- ---------------------------------------------------------------------
--- BẢNG 02: nhanvien (Trần Thanh Toàn - UC 2.5)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS nhanvien;
+-- BẢNG 02: nhanvien
 CREATE TABLE nhanvien (
-  maNV VARCHAR(20) NOT NULL,
+  maNV VARCHAR(20) NOT NULL COMMENT 'PK: NVxxx',
   hoTen VARCHAR(100) NOT NULL,
-  vaiTro VARCHAR(20) NOT NULL,
+  vaiTro VARCHAR(20) NOT NULL COMMENT 'Mã chức danh tham chiếu (Phân quyền chính lấy từ taikhoan.maVaiTro)',
   soDienThoai VARCHAR(15) NOT NULL,
   email VARCHAR(100) NOT NULL,
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động',
+  maKho VARCHAR(20) DEFAULT NULL COMMENT 'FK -> kho(maKho): Kho vật lý nhân viên kho phụ trách (NULL với Admin/QLK/QC/Kiểm kê/BGD)',
   PRIMARY KEY (maNV),
-  UNIQUE KEY uq_nhanvien_sdt (soDienThoai),
-  UNIQUE KEY uq_nhanvien_email (email),
-  KEY fk_nhanvien_vaitro (vaiTro),
-  CONSTRAINT fk_nhanvien_vaitro FOREIGN KEY (vaiTro) REFERENCES vaitro (maVaiTro)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY uq_nv_sdt (soDienThoai),
+  UNIQUE KEY uq_nv_email (email),
+  KEY fk_nv_kho (maKho),
+  CONSTRAINT fk_nv_kho FOREIGN KEY (maKho) REFERENCES kho (maKho)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Hồ sơ nhân viên vận hành kho';
 
-INSERT INTO nhanvien (maNV, hoTen, vaiTro, soDienThoai, email, trangThai) VALUES
-('NV001', 'Lê Minh Thiện Phúc', 'VT06', '0901000001', 'phuc@iuh.edu.vn', 'Hoạt động'),
-('NV002', 'Võ Thị Tuyết Ngân', 'VT05', '0901000002', 'ngan@iuh.edu.vn', 'Hoạt động'),
-('NV003', 'Trần Bích Thuận', 'VT02', '0901000003', 'thuan@iuh.edu.vn', 'Hoạt động'),
-('NV004', 'Trần Thanh Toàn', 'VT02', '0901000004', 'toan@iuh.edu.vn', 'Hoạt động'),
-('NV005', 'Trần Văn Sang', 'VT03', '0901000005', 'sang@iuh.edu.vn', 'Hoạt động'),
-('NV006', 'Nguyễn Hữu Lộc', 'VT03', '0901000006', 'loc@iuh.edu.vn', 'Hoạt động'),
-('NV007', 'Lý Minh Khang', 'VT04', '0901000007', 'khang.dp@kho.vn', 'Hoạt động'),
-('NV010', 'Đỗ Thành Đạt', 'VT01', '0909999000', 'admin@kho.vn', 'Hoạt động'),
-('NV011', 'Nguyễn Văn An', 'VT02', '0909999001', 'quanly@kho.vn', 'Hoạt động'),
-('NV012', 'Trần Thị Bình', 'VT03', '0909999002', 'nhanvienkho@kho.vn', 'Hoạt động'),
-('NV013', 'Lê Hoàng Cường', 'VT06', '0909999003', 'qc@kho.vn', 'Hoạt động'),
-('NV014', 'Phạm Minh Dũng', 'VT05', '0909999004', 'kiemke@kho.vn', 'Hoạt động'),
-('NV015', 'Hoàng Văn Giang', 'VT07', '0909999005', 'giamdoc@kho.vn', 'Hoạt động'),
-('NV016', 'Vũ Thị Hạnh', 'VT03', '0909999006', 'hanh.kho@kho.vn', 'Ngừng hoạt động');
+INSERT INTO nhanvien (maNV, hoTen, vaiTro, soDienThoai, email, maKho) VALUES
+('NV001', 'Lê Minh Thiện Phúc', 'VT05', '0901000001', 'phuc@iuh.edu.vn', NULL),
+('NV002', 'Võ Thị Tuyết Ngân', 'VT04', '0901000002', 'ngan@iuh.edu.vn', NULL),
+('NV003', 'Trần Bích Thuận', 'VT02', '0901000003', 'thuan@iuh.edu.vn', NULL),
+('NV004', 'Trần Thanh Toàn', 'VT02', '0901000004', 'toan@iuh.edu.vn', NULL),
+('NV005', 'Trần Văn Sang', 'VT03', '0901000005', 'sang@iuh.edu.vn', 'KHO_NVL_01'),
+('NV006', 'Nguyễn Hữu Lộc', 'VT03', '0901000006', 'loc@iuh.edu.vn', 'KHO_TP_01'),
+('NV010', 'Đỗ Thành Đạt', 'VT01', '0909999000', 'admin@kho.vn', NULL),
+('NV011', 'Nguyễn Văn An', 'VT02', '0909999001', 'quanly@kho.vn', NULL),
+('NV012', 'Trần Thị Bình', 'VT03', '0909999002', 'nhanvienkho@kho.vn', 'KHO_TP_02'),
+('NV013', 'Lê Hoàng Cường', 'VT05', '0909999003', 'qc@kho.vn', NULL),
+('NV014', 'Phạm Minh Dũng', 'VT04', '0909999004', 'kiemke@kho.vn', NULL),
+('NV015', 'Hoàng Văn Giang', 'VT06', '0909999005', 'giamdoc@kho.vn', NULL),
+('NV016', 'Vũ Thị Hạnh', 'VT03', '0909999006', 'hanh.kho@kho.vn', 'KHO_NVL_02');
 
--- ---------------------------------------------------------------------
--- BẢNG 03: taikhoan (Nguyễn Hữu Lộc - UC 1.5)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS taikhoan;
+-- BẢNG 03: taikhoan
 CREATE TABLE taikhoan (
-  maTaiKhoan VARCHAR(20) NOT NULL,
-  maNV VARCHAR(20) NOT NULL,
-  maVaiTro VARCHAR(20) NOT NULL,
+  maTaiKhoan VARCHAR(20) NOT NULL COMMENT 'PK: TKxxx',
+  maNV VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) 1-1',
+  maVaiTro VARCHAR(20) NOT NULL COMMENT 'FK -> vaitro(maVaiTro) nguồn phân quyền chính',
   tenDangNhap VARCHAR(50) NOT NULL,
-  matKhau VARCHAR(255) NOT NULL,
+  matKhau VARCHAR(255) NOT NULL COMMENT 'Mật khẩu (demo 123456; app hỗ trợ password_hash/verify)',
   ngayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động' COMMENT 'Hoạt động | Khóa | Chờ kích hoạt',
   PRIMARY KEY (maTaiKhoan),
-  UNIQUE KEY uq_taikhoan_manv (maNV),
-  UNIQUE KEY uq_taikhoan_tendangnhap (tenDangNhap),
-  KEY fk_taikhoan_vaitro (maVaiTro),
-  CONSTRAINT fk_taikhoan_nhanvien FOREIGN KEY (maNV) REFERENCES nhanvien (maNV),
-  CONSTRAINT fk_taikhoan_vaitro FOREIGN KEY (maVaiTro) REFERENCES vaitro (maVaiTro)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY uq_tk_nv (maNV),
+  UNIQUE KEY uq_tk_user (tenDangNhap),
+  KEY fk_tk_vt (maVaiTro),
+  CONSTRAINT fk_tk_nv FOREIGN KEY (maNV) REFERENCES nhanvien (maNV),
+  CONSTRAINT fk_tk_vt FOREIGN KEY (maVaiTro) REFERENCES vaitro (maVaiTro),
+  CONSTRAINT chk_tk_acc_tt CHECK (trangThai IN ('Hoạt động', 'Khóa', 'Chờ kích hoạt'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Tài khoản đăng nhập hệ thống (mỗi nhân viên 1 tài khoản)';
 
 INSERT INTO taikhoan (maTaiKhoan, maNV, maVaiTro, tenDangNhap, matKhau, ngayTao, trangThai) VALUES
-('TK001', 'NV001', 'VT06', 'phuc_qc', '123456', '2026-10-01 08:00:00', 'Hoạt động'),
-('TK002', 'NV002', 'VT05', 'ngan_kiemke', '123456', '2026-10-01 08:05:00', 'Hoạt động'),
+('TK001', 'NV001', 'VT05', 'phuc_qc', '123456', '2026-10-01 08:00:00', 'Hoạt động'),
+('TK002', 'NV002', 'VT04', 'ngan_kiemke', '123456', '2026-10-01 08:05:00', 'Hoạt động'),
 ('TK003', 'NV003', 'VT02', 'thuan_qlk', '123456', '2026-10-01 08:10:00', 'Hoạt động'),
 ('TK004', 'NV004', 'VT02', 'toan_qlk', '123456', '2026-10-01 08:15:00', 'Hoạt động'),
 ('TK005', 'NV005', 'VT03', 'sang_kho', '123456', '2026-10-01 08:20:00', 'Hoạt động'),
 ('TK006', 'NV006', 'VT03', 'loc_kho', '123456', '2026-10-01 08:25:00', 'Hoạt động'),
-('TK007', 'NV007', 'VT04', 'khang_dp', '123456', '2026-10-02 09:00:00', 'Hoạt động'),
 ('TK010', 'NV010', 'VT01', 'admin', '123456', '2026-10-01 07:30:00', 'Hoạt động'),
 ('TK011', 'NV011', 'VT02', 'quanly', '123456', '2026-10-01 07:35:00', 'Hoạt động'),
 ('TK012', 'NV012', 'VT03', 'nhanvienkho', '123456', '2026-10-01 07:40:00', 'Hoạt động'),
-('TK013', 'NV013', 'VT06', 'qc', '123456', '2026-10-01 07:45:00', 'Hoạt động'),
-('TK014', 'NV014', 'VT05', 'kiemke', '123456', '2026-10-01 07:50:00', 'Hoạt động'),
-('TK015', 'NV015', 'VT07', 'giamdoc', '123456', '2026-10-01 07:55:00', 'Hoạt động'),
+('TK013', 'NV013', 'VT05', 'qc', '123456', '2026-10-01 07:45:00', 'Hoạt động'),
+('TK014', 'NV014', 'VT04', 'kiemke', '123456', '2026-10-01 07:50:00', 'Hoạt động'),
+('TK015', 'NV015', 'VT06', 'giamdoc', '123456', '2026-10-01 07:55:00', 'Hoạt động'),
 ('TK016', 'NV016', 'VT03', 'hanh_kho', '123456', '2026-10-05 10:00:00', 'Khóa');
 
+-- BẢNG 04: chucnang
+CREATE TABLE chucnang (
+  maChucNang VARCHAR(20) NOT NULL COMMENT 'PK: CNxxx',
+  tenChucNang VARCHAR(100) NOT NULL,
+  maModule VARCHAR(20) NOT NULL COMMENT 'MOD01..MOD06',
+  tenModule VARCHAR(100) NOT NULL,
+  PRIMARY KEY (maChucNang)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Danh mục chức năng nghiệp vụ cho ma trận phân quyền RBAC';
+
+INSERT INTO chucnang (maChucNang, tenChucNang, maModule, tenModule) VALUES
+('CN001', 'Tiếp nhận & Import Excel phiếu yêu cầu (UC 1.1)', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
+('CN002', 'Quản lý danh mục nguyên liệu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
+('CN003', 'Điều phối nhập nguyên liệu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
+('CN004', 'Lập phiếu nhập nguyên liệu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
+('CN005', 'Quản lý tài khoản người dùng', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
+('CN006', 'Xem báo cáo thống kê nhập/xuất & tồn kho', 'MOD02', 'Xuất NVL, Báo cáo & Phân quyền'),
+('CN007', 'Lập phiếu xuất nguyên liệu', 'MOD02', 'Xuất NVL, Báo cáo & Phân quyền'),
+('CN008', 'Điều phối xuất nguyên liệu theo FEFO', 'MOD02', 'Xuất NVL, Báo cáo & Phân quyền'),
+('CN009', 'Quản lý vai trò và phân quyền', 'MOD02', 'Xuất NVL, Báo cáo & Phân quyền'),
+('CN010', 'Điều phối & Lập phiếu nhập thành phẩm', 'MOD03', 'Thành phẩm & Nhập kho'),
+('CN011', 'Quản lý danh mục thành phẩm', 'MOD03', 'Thành phẩm & Nhập kho'),
+('CN012', 'Điều phối & Lập phiếu xuất thành phẩm FEFO', 'MOD04', 'Xuất TP & Xử lý sự cố'),
+('CN013', 'Xử lý hàng hư hỏng (NL & TP)', 'MOD04', 'Xuất TP & Xử lý sự cố'),
+('CN014', 'Phê duyệt yêu cầu xuất bổ sung', 'MOD04', 'Xuất TP & Xử lý sự cố'),
+('CN015', 'Quản lý kho, vị trí kệ & Đợt kiểm kê', 'MOD05', 'Quản lý Kho & Kiểm kê'),
+('CN016', 'Lập biên bản kiểm kê thực địa', 'MOD05', 'Quản lý Kho & Kiểm kê'),
+('CN017', 'Lập biên bản kiểm định QC (NL & TP)', 'MOD06', 'QC & Phê duyệt Ban giám đốc'),
+('CN018', 'Xử lý chênh lệch, tiêu hủy & Phê duyệt BGD', 'MOD06', 'QC & Phê duyệt Ban giám đốc');
+
+-- BẢNG 05: phanquyen
+CREATE TABLE phanquyen (
+  maVaiTro VARCHAR(20) NOT NULL,
+  maChucNang VARCHAR(20) NOT NULL,
+  xem TINYINT(1) NOT NULL DEFAULT 0,
+  them TINYINT(1) NOT NULL DEFAULT 0,
+  sua TINYINT(1) NOT NULL DEFAULT 0,
+  xoa TINYINT(1) NOT NULL DEFAULT 0,
+  duyet TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (maVaiTro, maChucNang),
+  KEY fk_pq_cn (maChucNang),
+  CONSTRAINT fk_pq_vt FOREIGN KEY (maVaiTro) REFERENCES vaitro (maVaiTro) ON DELETE CASCADE,
+  CONSTRAINT fk_pq_cn FOREIGN KEY (maChucNang) REFERENCES chucnang (maChucNang) ON DELETE CASCADE,
+  CONSTRAINT chk_pq_logic CHECK (xem = 1 OR (them = 0 AND sua = 0 AND xoa = 0 AND duyet = 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Ma trận phân quyền: có bất kỳ quyền Thêm/Sửa/Xóa/Duyệt thì bắt buộc có quyền Xem';
+
+INSERT INTO phanquyen (maVaiTro, maChucNang, xem, them, sua, xoa, duyet) VALUES
+-- VT01: Quản trị viên
+('VT01', 'CN005', 1, 1, 1, 1, 0),
+('VT01', 'CN009', 1, 1, 1, 1, 1),
+-- VT02: Quản lý kho
+('VT02', 'CN001', 1, 1, 1, 1, 0),
+('VT02', 'CN002', 1, 1, 1, 0, 0),
+('VT02', 'CN003', 1, 1, 1, 0, 1),
+('VT02', 'CN006', 1, 0, 0, 0, 0),
+('VT02', 'CN008', 1, 1, 1, 0, 1),
+('VT02', 'CN010', 1, 1, 1, 0, 1),
+('VT02', 'CN011', 1, 1, 1, 0, 0),
+('VT02', 'CN012', 1, 1, 1, 0, 1),
+('VT02', 'CN013', 1, 1, 1, 0, 0),
+('VT02', 'CN015', 1, 1, 1, 0, 0),
+('VT02', 'CN018', 1, 1, 1, 0, 0),
+-- VT03: Nhân viên kho
+('VT03', 'CN004', 1, 1, 0, 0, 0),
+('VT03', 'CN007', 1, 1, 0, 0, 0),
+('VT03', 'CN010', 1, 1, 0, 0, 0),
+('VT03', 'CN012', 1, 1, 0, 0, 0),
+('VT03', 'CN015', 1, 0, 1, 0, 0),
+('VT03', 'CN018', 1, 1, 0, 0, 0),
+-- VT04: Nhóm kiểm kê
+('VT04', 'CN016', 1, 1, 1, 0, 0),
+-- VT05: Bộ phận QC
+('VT05', 'CN017', 1, 1, 1, 0, 1),
+-- VT06: Ban giám đốc
+('VT06', 'CN006', 1, 0, 0, 0, 0),
+('VT06', 'CN014', 1, 0, 0, 0, 1),
+('VT06', 'CN015', 1, 1, 0, 0, 1),
+('VT06', 'CN018', 1, 0, 0, 0, 1);
+
 
 -- =====================================================================
--- PHẦN 2: DANH MỤC MASTER DATA & KHO BÃI (7 BẢNG: 04 -> 10)
+-- PHẦN 2: DANH MỤC MASTER DATA & HẠ TẦNG KHO (7 BẢNG: 06 -> 12)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 04: nhacungcap (Trần Văn Sang - UC 1.1, 1.3)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS nhacungcap;
+-- BẢNG 06: nhacungcap
 CREATE TABLE nhacungcap (
-  maNCC VARCHAR(20) NOT NULL,
+  maNCC VARCHAR(20) NOT NULL COMMENT 'PK: NCCxx',
   tenNCC VARCHAR(150) NOT NULL,
   soDienThoai VARCHAR(15) DEFAULT NULL,
   diaChi VARCHAR(255) DEFAULT NULL,
@@ -135,442 +211,369 @@ INSERT INTO nhacungcap (maNCC, tenNCC, soDienThoai, diaChi, email) VALUES
 ('NCC03', 'Công ty CP Đường Biên Hòa (SBT)', '02513836123', 'KCN Biên Hòa 1, Đồng Nai', 'contact@ttcsugar.com.vn'),
 ('NCC04', 'Công ty TNHH Ba Huân (Trứng gà sạch)', '02838555666', 'Huyện Cần Giuộc, Long An', 'kinhdoanh@bahuan.vn'),
 ('NCC05', 'Puratos Grand-Place Vietnam (Socola & Phụ gia)', '02743782999', 'KCN VSIP 1, Thuận An, Bình Dương', 'info@puratos.vn'),
-('NCC06', 'Công ty TNHH Mauri Lafrancaise (Men bánh mì)', '02513891444', 'KCN Amata, Biên Hòa, Đồng Nai', 'sales@abmauri.com.vn'),
+('NCC06', 'Công ty TNHH Mauri Lafrancaise', '02513891444', 'KCN Amata, Biên Hòa, Đồng Nai', 'sales@abmauri.com.vn'),
 ('NCC07', 'Công ty TNHH Thực Phẩm Alsa Pháp', '02837772233', 'KCN Cát Lái, TP. Thủ Đức, TP.HCM', 'support@alsa.com.vn'),
 ('NCC08', 'Công ty Muối Tinh Bạc Liêu (Bacosalt)', '02913822111', 'Phường 2, TP. Bạc Liêu', 'sales@bacosalt.com.vn'),
 ('NCC09', 'Công ty TNHH Chế Biến Dừa Bến Tre (Betrimex)', '02753822333', 'KCN Giao Long, Châu Thành, Bến Tre', 'sales@betrimex.com.vn');
 
--- ---------------------------------------------------------------------
--- BẢNG 05: nguyenlieu (Trần Văn Sang - UC 1.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS nguyenlieu;
+-- BẢNG 07: nguyenlieu
 CREATE TABLE nguyenlieu (
-  maNL VARCHAR(20) NOT NULL,
+  maNL VARCHAR(20) NOT NULL COMMENT 'PK: NLxxx',
   tenNL VARCHAR(150) NOT NULL,
-  donViTinh VARCHAR(20) NOT NULL,
-  loaiKhoBaoQuan VARCHAR(50) NOT NULL DEFAULT 'Kho khô',
+  donViTinh VARCHAR(20) NOT NULL COMMENT 'Khóa không cho sửa khi đã phát sinh giao dịch',
+  loaiKhoBaoQuan VARCHAR(50) NOT NULL DEFAULT 'Kho khô' COMMENT 'Kho khô | Kho mát | Kho lạnh (phải khớp kho.dieuKienBaoQuan)',
   nhietDoTieuChuan FLOAT DEFAULT NULL,
   doAmTieuChuan FLOAT DEFAULT NULL,
   dinhMucToiThieu DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-  soLuongTon DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động' COMMENT 'Hoạt động | Ngừng sử dụng',
+  soLuongTon DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT 'Tổng tồn dẫn xuất đồng bộ từ tonkho',
   PRIMARY KEY (maNL),
-  UNIQUE KEY uq_nguyenlieu_ten (tenNL)
+  UNIQUE KEY uq_nl_ten (tenNL),
+  CONSTRAINT chk_nl_kho CHECK (loaiKhoBaoQuan IN ('Kho khô', 'Kho mát', 'Kho lạnh')),
+  CONSTRAINT chk_nl_min CHECK (dinhMucToiThieu >= 0),
+  CONSTRAINT chk_nl_ton CHECK (soLuongTon >= 0),
+  CONSTRAINT chk_nl_tt CHECK (trangThai IN ('Hoạt động', 'Ngừng sử dụng'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO nguyenlieu (maNL, tenNL, donViTinh, loaiKhoBaoQuan, nhietDoTieuChuan, doAmTieuChuan, dinhMucToiThieu, soLuongTon, trangThai) VALUES
-('NL001', 'Bột mì đa dụng thượng hạng số 8', 'Kg', 'Kho khô', 25.0, 60.0, 500.00, 4500.00, 'Hoạt động'),
-('NL002', 'Bột mì chuyên dụng làm bánh quy số 11', 'Kg', 'Kho khô', 25.0, 60.0, 400.00, 2200.00, 'Hoạt động'),
-('NL003', 'Bơ lạt Anchor New Zealand (Thùng 25kg)', 'Kg', 'Kho lạnh', 4.0, 55.0, 200.00, 1200.00, 'Hoạt động'),
-('NL004', 'Đường tinh luyện Biên Hòa Pure', 'Kg', 'Kho khô', 26.0, 55.0, 600.00, 5500.00, 'Hoạt động'),
-('NL005', 'Sữa bột béo nguyên kem Fonterra', 'Kg', 'Kho khô', 24.0, 58.0, 150.00, 1400.00, 'Hoạt động'),
-('NL006', 'Trứng gà tươi công nghiệp Ba Huân', 'Quả', 'Kho lạnh', 5.0, 60.0, 2000.00, 5500.00, 'Hoạt động'),
-('NL007', 'Socola hạt chip đen nguyên chất Hershey', 'Kg', 'Kho mát', 18.0, 55.0, 100.00, 600.00, 'Hoạt động'),
-('NL008', 'Bột nở làm bánh Alsa Pháp cao cấp', 'Kg', 'Kho khô', 25.0, 55.0, 50.00, 350.00, 'Hoạt động'),
-('NL009', 'Men khô ngọt Mauri Instant', 'Kg', 'Kho mát', 16.0, 55.0, 50.00, 280.00, 'Hoạt động'),
-('NL010', 'Hương vani tự nhiên dạng lỏng Rayner', 'Lít', 'Kho mát', 18.0, 60.0, 20.00, 15.00, 'Hoạt động'), -- Tồn dưới định mức tối thiểu (15 < 20) để test cảnh báo đỏ
-('NL011', 'Bột dừa sấy khô béo Bến Tre', 'Kg', 'Kho khô', 25.0, 60.0, 100.00, 800.00, 'Hoạt động'),
-('NL012', 'Muối tinh sấy I-ốt Bạc Liêu', 'Kg', 'Kho khô', 26.0, 55.0, 80.00, 650.00, 'Hoạt động'),
-('NL013', 'Hạt mè trắng rang thơm thượng hạng', 'Kg', 'Kho khô', 24.0, 58.0, 60.0, 420.00, 'Hoạt động'),
-('NL014', 'Bột ca cao nguyên chất Đắk Lắk', 'Kg', 'Kho khô', 24.0, 58.0, 100.00, 750.00, 'Hoạt động'),
-('NL015', 'Hương bơ nhân tạo tổng hợp (Mẫu cũ)', 'Lít', 'Kho khô', 25.0, 60.0, 10.00, 0.00, 'Ngừng sử dụng');
+INSERT INTO nguyenlieu (maNL, tenNL, donViTinh, loaiKhoBaoQuan, nhietDoTieuChuan, doAmTieuChuan, dinhMucToiThieu, trangThai, soLuongTon) VALUES
+('NL001', 'Bột mì đa dụng thượng hạng số 8', 'Kg', 'Kho khô', 25.0, 60.0, 500.00, 'Hoạt động', 3700.00),
+('NL002', 'Bột mì chuyên dụng làm bánh quy số 11', 'Kg', 'Kho khô', 25.0, 60.0, 400.00, 'Hoạt động', 0.00),
+('NL003', 'Bơ lạt Anchor New Zealand (Thùng 25kg)', 'Kg', 'Kho lạnh', 4.0, 55.0, 200.00, 'Hoạt động', 1200.00),
+('NL004', 'Đường tinh luyện Biên Hòa Pure', 'Kg', 'Kho khô', 26.0, 55.0, 600.00, 'Hoạt động', 2400.00),
+('NL005', 'Sữa bột béo nguyên kem Fonterra', 'Kg', 'Kho khô', 24.0, 58.0, 150.00, 'Hoạt động', 0.00),
+('NL006', 'Trứng gà tươi công nghiệp Ba Huân', 'Quả', 'Kho lạnh', 5.0, 60.0, 2000.00, 'Hoạt động', 5500.00),
+('NL007', 'Socola hạt chip đen nguyên chất Hershey', 'Kg', 'Kho mát', 18.0, 55.0, 100.00, 'Hoạt động', 0.00),
+('NL008', 'Bột nở làm bánh Alsa Pháp cao cấp', 'Kg', 'Kho khô', 25.0, 55.0, 50.00, 'Hoạt động', 0.00),
+('NL009', 'Men khô ngọt Mauri Instant', 'Kg', 'Kho mát', 16.0, 55.0, 50.00, 'Hoạt động', 0.00),
+('NL010', 'Hương vani tự nhiên dạng lỏng Rayner', 'Lít', 'Kho mát', 18.0, 60.0, 20.00, 'Hoạt động', 0.00),
+('NL011', 'Bột dừa sấy khô béo Bến Tre', 'Kg', 'Kho khô', 25.0, 60.0, 100.00, 'Hoạt động', 0.00),
+('NL012', 'Muối tinh sấy I-ốt Bạc Liêu', 'Kg', 'Kho khô', 26.0, 55.0, 80.00, 'Hoạt động', 0.00),
+('NL013', 'Hạt mè trắng rang thơm thượng hạng', 'Kg', 'Kho khô', 24.0, 58.0, 60.00, 'Hoạt động', 0.00),
+('NL014', 'Bột ca cao nguyên chất Đắk Lắk', 'Kg', 'Kho khô', 24.0, 58.0, 100.00, 'Hoạt động', 0.00),
+('NL015', 'Hương bơ nhân tạo tổng hợp (Mẫu cũ)', 'Lít', 'Kho khô', 25.0, 60.0, 10.00, 'Ngừng sử dụng', 0.00);
 
--- ---------------------------------------------------------------------
--- BẢNG 06: nhomthanhpham (Nguyễn Hữu Lộc - UC 3.3)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS nhomthanhpham;
+-- BẢNG 08: nhomthanhpham
 CREATE TABLE nhomthanhpham (
-  maNhom VARCHAR(20) NOT NULL,
+  maNhom VARCHAR(20) NOT NULL COMMENT 'PK: NTPxx',
   tenNhom VARCHAR(100) NOT NULL,
   moTa VARCHAR(255) DEFAULT NULL,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động',
   PRIMARY KEY (maNhom),
-  UNIQUE KEY uq_nhomthanhpham_ten (tenNhom)
+  UNIQUE KEY uq_ntp_ten (tenNhom),
+  CONSTRAINT chk_ntp_tt CHECK (trangThai IN ('Hoạt động', 'Ngừng hoạt động'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO nhomthanhpham (maNhom, tenNhom, moTa, trangThai) VALUES
-('NTP01', 'Bánh quy bơ cao cấp', 'Dòng bánh quy nướng bơ truyền thống hộp thiếc sang trọng quà biếu', 'Hoạt động'),
-('NTP02', 'Bánh quy giòn dinh dưỡng', 'Dòng bánh quy mè, lúa mì dinh dưỡng ít ngọt cho gia đình', 'Hoạt động'),
-('NTP03', 'Bánh quy socola kẹp kem', 'Dòng bánh quy đen kẹp kem vani và socola giới trẻ ưa chuộng', 'Hoạt động'),
-('NTP04', 'Bánh quy dừa & hương vị tự nhiên', 'Dòng bánh quy nướng đặc sản dừa nướng, gừng quế ấm cúng', 'Hoạt động');
+('NTP01', 'Bánh quy bơ cao cấp', 'Dòng bánh quy nướng bơ truyền thống hộp thiếc sang trọng', 'Hoạt động'),
+('NTP02', 'Bánh quy giòn dinh dưỡng', 'Dòng bánh quy mè, lúa mì dinh dưỡng ít ngọt', 'Hoạt động'),
+('NTP03', 'Bánh quy socola kẹp kem', 'Dòng bánh quy đen kẹp kem vani và socola', 'Hoạt động'),
+('NTP04', 'Bánh quy dừa & hương vị tự nhiên', 'Dòng bánh quy nướng đặc sản dừa nướng, gừng quế', 'Hoạt động');
 
--- ---------------------------------------------------------------------
--- BẢNG 07: thanhpham (Nguyễn Hữu Lộc - UC 3.3)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS thanhpham;
+-- BẢNG 09: thanhpham
 CREATE TABLE thanhpham (
-  maTP VARCHAR(20) NOT NULL,
+  maTP VARCHAR(20) NOT NULL COMMENT 'PK: TPxxx',
   tenTP VARCHAR(150) NOT NULL,
   maNhom VARCHAR(20) NOT NULL,
   donViTinh VARCHAR(20) NOT NULL,
   quyCachDongGoi VARCHAR(100) DEFAULT NULL,
   moTa VARCHAR(500) DEFAULT NULL,
-  soLuongToiThieu INT NOT NULL DEFAULT 100,
+  soLuongToiThieu INT NOT NULL DEFAULT 0,
   soLuongToiDa INT NOT NULL DEFAULT 10000,
-  soLuongTon DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động',
+  soLuongTon DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT 'Tổng tồn dẫn xuất đồng bộ từ tonkho',
   PRIMARY KEY (maTP),
-  UNIQUE KEY uq_thanhpham_ten (tenTP),
-  KEY fk_thanhpham_nhom (maNhom),
-  CONSTRAINT fk_thanhpham_nhom FOREIGN KEY (maNhom) REFERENCES nhomthanhpham (maNhom)
+  UNIQUE KEY uq_tp_ten (tenTP),
+  KEY fk_tp_nhom (maNhom),
+  CONSTRAINT fk_tp_nhom FOREIGN KEY (maNhom) REFERENCES nhomthanhpham (maNhom),
+  CONSTRAINT chk_tp_min CHECK (soLuongToiThieu >= 0),
+  CONSTRAINT chk_tp_max CHECK (soLuongToiDa >= soLuongToiThieu),
+  CONSTRAINT chk_tp_ton CHECK (soLuongTon >= 0),
+  CONSTRAINT chk_tp_tt CHECK (trangThai IN ('Hoạt động', 'Ngừng hoạt động'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO thanhpham (maTP, tenTP, maNhom, donViTinh, quyCachDongGoi, moTa, soLuongToiThieu, soLuongToiDa, soLuongTon, trangThai) VALUES
-('TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 'NTP01', 'Hộp', '24 hộp/thùng', 'Bảo quản nơi khô ráo thoáng mát (< 25°C), tránh va đập móp hộp thiếc.', 200, 5000, 2450.00, 'Hoạt động'),
-('TP002', 'Bánh quy bơ Danisa Hộp thiếc 454g', 'NTP01', 'Hộp', '12 hộp/thùng', 'Hộp thiếc cao cấp quà biếu, xếp tối đa 5 thùng carton/pallet.', 150, 4000, 1300.00, 'Hoạt động'),
-('TP003', 'Bánh quy bơ Danisa Đại Hộp thiếc 681g', 'NTP01', 'Hộp', '6 hộp/thùng', 'Hộp thiếc cỡ đại 681g, lưu trữ kệ tầng thấp Dãy B1 Kho Thành Phẩm 1.', 100, 2500, 950.00, 'Hoạt động'),
-('TP004', 'Bánh quy Cosy Marie Kinh Đô 300g', 'NTP02', 'Gói', '20 gói/thùng', 'Tránh đè nén vật nặng lên thùng carton làm vỡ bánh giòn bên trong.', 300, 6000, 2700.00, 'Hoạt động'),
-('TP005', 'Bánh quy Cosy Mè dinh dưỡng 250g', 'NTP02', 'Gói', '24 gói/thùng', 'Dòng bánh quy mè dinh dưỡng ít ngọt, độ ẩm kho < 65%.', 250, 5000, 1800.00, 'Hoạt động'),
-('TP006', 'Bánh quy Socola Oreo Vani 133g', 'NTP03', 'Thanh', '24 thanh/thùng', 'Nhiệt độ kho bảo quản 18°C – 24°C để tránh chảy lớp nhân kem vani.', 400, 8000, 4500.00, 'Hoạt động'),
-('TP007', 'Bánh quy kem Socola Oreo 256.5g', 'NTP03', 'Hộp', '12 hộp/thùng', 'Tránh ánh nắng trực tiếp và nguồn nhiệt cao gây biến dạng lớp kem.', 200, 4000, 1600.00, 'Hoạt động'),
-('TP008', 'Bánh cracker AFC Lúa mì dinh dưỡng 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Bảo quản nơi khô thoáng, cách tường tối thiểu 20cm và đặt trên pallet.', 250, 5000, 1100.00, 'Hoạt động'),
-('TP009', 'Bánh cracker AFC Tảo biển xanh 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Kiểm tra độ kín màng co trước khi xếp lên kệ Kho Thành Phẩm 2.', 200, 4500, 1250.00, 'Hoạt động'),
-('TP010', 'Bánh quy dừa nướng giòn Bến Tre 180g', 'NTP04', 'Gói', '24 gói/thùng', 'Dòng bánh quy nướng đặc sản dừa nướng giòn, ưu tiên xuất kho theo FEFO.', 150, 3500, 950.00, 'Hoạt động'),
-('TP011', 'Bánh quy gừng quế Noel ấm cúng 220g', 'NTP04', 'Hộp', '12 hộp/thùng', 'Sản phẩm mùa vụ Giáng Sinh, lưu trữ khu vực khô ráo riêng biệt.', 100, 2000, 750.00, 'Hoạt động'),
-('TP012', 'Bánh quy Choreo chip socola giòn 150g', 'NTP03', 'Hộp', '20 hộp/thùng', 'Hạt chip socola dễ mềm ở nhiệt độ trên 28°C, bảo quản ngăn mát tiêu chuẩn.', 200, 4000, 1400.00, 'Hoạt động'),
-('TP013', 'Bánh quy bơ Hạt Điều Bình Phước 250g (Mẫu thử)', 'NTP01', 'Hộp', '12 hộp/thùng', 'Mặt hàng đã xuất hết tồn kho (Tồn = 0), dùng để test luồng Ngừng hoạt động.', 50, 1000, 0.00, 'Hoạt động');
+INSERT INTO thanhpham (maTP, tenTP, maNhom, donViTinh, quyCachDongGoi, moTa, soLuongToiThieu, soLuongToiDa, trangThai, soLuongTon) VALUES
+('TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 'NTP01', 'Hộp', '24 hộp/thùng', 'Bảo quản nơi khô ráo thoáng mát (< 25°C), tránh móp hộp thiếc.', 200, 5000, 'Hoạt động', 2465.00),
+('TP002', 'Bánh quy bơ Danisa Hộp thiếc 454g', 'NTP01', 'Hộp', '12 hộp/thùng', 'Hộp thiếc cao cấp quà biếu, xếp tối đa 5 thùng/pallet.', 150, 4000, 'Hoạt động', 1300.00),
+('TP003', 'Bánh quy bơ Danisa Đại Hộp thiếc 681g', 'NTP01', 'Hộp', '6 hộp/thùng', 'Hộp thiếc cỡ đại 681g, lưu trữ kệ tầng thấp Dãy B1.', 100, 2500, 'Hoạt động', 0.00),
+('TP004', 'Bánh quy Cosy Marie Kinh Đô 300g', 'NTP02', 'Gói', '20 gói/thùng', 'Tránh đè nén vật nặng lên thùng carton làm vỡ bánh.', 300, 6000, 'Hoạt động', 1200.00),
+('TP005', 'Bánh quy Cosy Mè dinh dưỡng 250g', 'NTP02', 'Gói', '24 gói/thùng', 'Dòng bánh quy mè dinh dưỡng ít ngọt, độ ẩm kho < 65%.', 250, 5000, 'Hoạt động', 0.00),
+('TP006', 'Bánh quy Socola Oreo Vani 133g', 'NTP03', 'Thanh', '24 thanh/thùng', 'Nhiệt độ kho bảo quản 18°C – 24°C tránh chảy kem vani.', 400, 8000, 'Hoạt động', 2000.00),
+('TP007', 'Bánh quy kem Socola Oreo 256.5g', 'NTP03', 'Hộp', '12 hộp/thùng', 'Tránh ánh nắng trực tiếp và nguồn nhiệt cao.', 200, 4000, 'Hoạt động', 0.00),
+('TP008', 'Bánh cracker AFC Lúa mì dinh dưỡng 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Bảo quản khô thoáng, cách tường tối thiểu 20cm.', 250, 5000, 'Hoạt động', 1100.00),
+('TP009', 'Bánh cracker AFC Tảo biển xanh 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Kiểm tra độ kín màng co trước khi xếp lên kệ.', 200, 4500, 'Hoạt động', 0.00),
+('TP010', 'Bánh quy dừa nướng giòn Bến Tre 180g', 'NTP04', 'Gói', '24 gói/thùng', 'Đặc sản dừa nướng giòn, ưu tiên xuất kho theo FEFO.', 150, 3500, 'Hoạt động', 700.00),
+('TP011', 'Bánh quy gừng quế Noel ấm cúng 220g', 'NTP04', 'Hộp', '12 hộp/thùng', 'Sản phẩm mùa vụ Giáng Sinh.', 100, 2000, 'Hoạt động', 0.00),
+('TP012', 'Bánh quy Choreo chip socola giòn 150g', 'NTP03', 'Hộp', '20 hộp/thùng', 'Bảo quản mát dưới 28°C tránh mềm hạt chip.', 200, 4000, 'Hoạt động', 0.00),
+('TP013', 'Bánh quy bơ Hạt Điều Bình Phước 250g (Mẫu thử)', 'NTP01', 'Hộp', '12 hộp/thùng', 'Mặt hàng tồn = 0 dùng test luồng Ngừng hoạt động.', 50, 1000, 'Hoạt động', 0.00);
 
--- ---------------------------------------------------------------------
--- BẢNG 08: kehoachsanxuat (Trần Văn Sang - UC 1.1, 2.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS kehoachsanxuat;
+-- BẢNG 10: kehoachsanxuat
 CREATE TABLE kehoachsanxuat (
-  maKeHoach VARCHAR(20) NOT NULL,
+  maKeHoach VARCHAR(20) NOT NULL COMMENT 'PK: KHSX...',
   maPhanXuong VARCHAR(20) NOT NULL,
   ngayBatDau DATE NOT NULL,
   ngayKetThuc DATE NOT NULL,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Lập kế hoạch',
-  PRIMARY KEY (maKeHoach)
+  PRIMARY KEY (maKeHoach),
+  CONSTRAINT chk_khsx_ngay CHECK (ngayKetThuc >= ngayBatDau),
+  CONSTRAINT chk_khsx_tt CHECK (trangThai IN ('Lập kế hoạch', 'Đang sản xuất', 'Hoàn thành', 'Hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO kehoachsanxuat (maKeHoach, maPhanXuong, ngayBatDau, ngayKetThuc, trangThai) VALUES
-('KHSX-2026-Q4-01', 'PX-NUONG-01', '2026-10-01', '2026-10-31', 'Đang sản xuất'),
-('KHSX-2026-Q4-02', 'PX-DONGGOI-02', '2026-10-10', '2026-11-10', 'Đang sản xuất'),
-('KHSX-2026-Q4-03', 'PX-KEPKEM-03', '2026-10-15', '2026-11-15', 'Đang sản xuất'),
-('KHSX-2026-Q4-04', 'PX-DACSAN-04', '2026-10-20', '2026-11-20', 'Đang sản xuất'),
-('KHSX-2026-Q4-05', 'PX-NUONG-01', '2026-11-01', '2026-11-30', 'Lập kế hoạch');
+('KHSX2026100101', 'PX-NUONG-01', '2026-10-01', '2026-10-31', 'Đang sản xuất'),
+('KHSX2026101002', 'PX-DONGGOI-02', '2026-10-10', '2026-11-10', 'Đang sản xuất'),
+('KHSX2026101503', 'PX-KEPKEM-03', '2026-10-15', '2026-11-15', 'Đang sản xuất'),
+('KHSX2026102004', 'PX-DACSAN-04', '2026-10-20', '2026-11-20', 'Đang sản xuất'),
+('KHSX2026110105', 'PX-NUONG-01', '2026-11-01', '2026-11-30', 'Lập kế hoạch');
 
--- ---------------------------------------------------------------------
--- BẢNG 09: kho (Võ Thị Tuyết Ngân - UC 5.1)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS kho;
+-- BẢNG 11: kho
 CREATE TABLE kho (
-  maKho VARCHAR(20) NOT NULL,
+  maKho VARCHAR(20) NOT NULL COMMENT 'PK: KHO_xxx',
   tenKho VARCHAR(100) NOT NULL,
-  loaiKho VARCHAR(50) NOT NULL,
-  dieuKienBaoQuan VARCHAR(100) DEFAULT 'Kho khô',
+  loaiKho VARCHAR(50) NOT NULL COMMENT 'Kho NVL | Kho Thành phẩm | Kho Hàng lỗi',
+  dieuKienBaoQuan VARCHAR(50) NOT NULL DEFAULT 'Thường' COMMENT 'Kho khô | Kho mát | Kho lạnh | Thường (đối chiếu với nguyenlieu.loaiKhoBaoQuan)',
   diaChi VARCHAR(200) DEFAULT NULL,
   sucChuaToiDa INT NOT NULL DEFAULT 1000,
   sucChuaHienTai INT NOT NULL DEFAULT 0,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoạt động',
-  PRIMARY KEY (maKho)
+  PRIMARY KEY (maKho),
+  CONSTRAINT chk_kho_loai CHECK (loaiKho IN ('Kho NVL', 'Kho Thành phẩm', 'Kho Hàng lỗi')),
+  CONSTRAINT chk_kho_dk CHECK (dieuKienBaoQuan IN ('Kho khô', 'Kho mát', 'Kho lạnh', 'Thường')),
+  CONSTRAINT chk_kho_sc CHECK (sucChuaToiDa > 0 AND sucChuaHienTai >= 0),
+  CONSTRAINT chk_kho_tt CHECK (trangThai IN ('Hoạt động', 'Bảo trì', 'Tạm đóng'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO kho (maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai) VALUES
-('KHO_NVL_01', 'Kho Nguyên Liệu Khô 1', 'Kho NVL', 'Kho khô thoáng gió (< 60% ẩm)', 'Khu A1 - Nhà máy Bánh Quy', 15000, 5600, 'Hoạt động'),
-('KHO_NVL_02', 'Kho Nguyên Liệu Lạnh & Mát', 'Kho NVL', 'Kho lạnh 2-8°C & Kho mát 16-20°C', 'Khu A2 - Nhà máy Bánh Quy', 10000, 6700, 'Hoạt động'),
-('KHO_TP_01', 'Kho Thành Phẩm Bánh Quy 1', 'Kho Thành phẩm', 'Kho thoáng mát 20-25°C', 'Khu B1 - Nhà máy Bánh Quy', 20000, 8150, 'Hoạt động'),
-('KHO_TP_02', 'Kho Thành Phẩm Bánh Quy 2', 'Kho Thành phẩm', 'Kho thoáng mát 20-25°C', 'Khu B2 - Nhà máy Bánh Quy', 15000, 2900, 'Hoạt động'),
-('KHO_LOI_01', 'Kho Hàng Lỗi & Cách Ly', 'Kho Hàng lỗi', 'Kho cách ly tiêu chuẩn chờ xử lý', 'Khu C - Nhà máy Bánh Quy', 3000, 250, 'Hoạt động'),
-('KHO_TP_03', 'Kho Thành Phẩm Dự Phòng 3', 'Kho Thành phẩm', 'Kho thoáng mát 22-26°C', 'Khu B3 - Nhà máy Bánh Quy', 8000, 0, 'Tạm đóng');
+('KHO_NVL_01', 'Kho Nguyên Liệu Khô 1', 'Kho NVL', 'Kho khô', 'Khu A1 - Nhà máy Bánh Quy', 15000, 6100, 'Hoạt động'),
+('KHO_NVL_02', 'Kho Nguyên Liệu Lạnh', 'Kho NVL', 'Kho lạnh', 'Khu A2 - Nhà máy Bánh Quy', 10000, 6700, 'Hoạt động'),
+('KHO_NVL_03', 'Kho Nguyên Liệu Mát', 'Kho NVL', 'Kho mát', 'Khu A3 - Nhà máy Bánh Quy', 8000, 0, 'Hoạt động'),
+('KHO_TP_01', 'Kho Thành Phẩm Bánh Quy 1', 'Kho Thành phẩm', 'Thường', 'Khu B1 - Nhà máy Bánh Quy', 20000, 8150, 'Hoạt động'),
+('KHO_TP_02', 'Kho Thành Phẩm Bánh Quy 2', 'Kho Thành phẩm', 'Thường', 'Khu B2 - Nhà máy Bánh Quy', 15000, 700, 'Hoạt động'),
+('KHO_LOI_01', 'Kho Hàng Lỗi & Cách Ly', 'Kho Hàng lỗi', 'Thường', 'Khu C - Nhà máy Bánh Quy', 3000, 15, 'Hoạt động'),
+('KHO_TP_03', 'Kho Thành Phẩm Dự Phòng 3', 'Kho Thành phẩm', 'Thường', 'Khu B3 - Nhà máy Bánh Quy', 8000, 0, 'Tạm đóng');
 
--- ---------------------------------------------------------------------
--- BẢNG 10: vitrikho (Võ Thị Tuyết Ngân - UC 5.1, Lê Minh Thiện Phúc - UC 6.3)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS vitrikho;
+-- BẢNG 12: vitrikho
 CREATE TABLE vitrikho (
-  maViTri VARCHAR(20) NOT NULL,
+  maViTri VARCHAR(20) NOT NULL COMMENT 'PK: Dx-Kxx-Txx',
   maKho VARCHAR(20) NOT NULL,
   day VARCHAR(10) NOT NULL,
   ke VARCHAR(10) NOT NULL,
   tang VARCHAR(10) NOT NULL,
-  sucChuaKhaDung INT NOT NULL DEFAULT 500,
-  trangThaiSuDung VARCHAR(50) NOT NULL DEFAULT 'Trống',
-  trangThaiChuaHang VARCHAR(50) NOT NULL DEFAULT 'Khả dụng',
+  sucChuaKhaDung INT NOT NULL DEFAULT 1000,
+  trangThaiSuDung VARCHAR(50) NOT NULL DEFAULT 'Trống' COMMENT 'Trống | Đang chứa | Đầy',
+  trangThaiChuaHang VARCHAR(50) NOT NULL DEFAULT 'Khả dụng' COMMENT 'Khả dụng | Khóa | Bảo trì',
   PRIMARY KEY (maViTri),
-  KEY fk_vitrikho_kho (maKho),
-  CONSTRAINT fk_vitrikho_kho FOREIGN KEY (maKho) REFERENCES kho (maKho)
+  KEY fk_vtk_kho (maKho),
+  CONSTRAINT fk_vtk_kho FOREIGN KEY (maKho) REFERENCES kho (maKho),
+  CONSTRAINT chk_vtk_sc CHECK (sucChuaKhaDung >= 0),
+  CONSTRAINT chk_vtk_sd CHECK (trangThaiSuDung IN ('Trống', 'Đang chứa', 'Đầy')),
+  CONSTRAINT chk_vtk_ch CHECK (trangThaiChuaHang IN ('Khả dụng', 'Khóa', 'Bảo trì'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO vitrikho (maViTri, maKho, day, ke, tang, sucChuaKhaDung, trangThaiSuDung, trangThaiChuaHang) VALUES
--- Kho Nguyên Liệu Khô 1 (KHO_NVL_01 - Dãy A1, A2)
-('A1-K01-T01', 'KHO_NVL_01', 'A1', 'K01', 'T01', 600, 'Đang chứa', 'Khả dụng'),
-('A1-K01-T02', 'KHO_NVL_01', 'A1', 'K01', 'T02', 600, 'Đang chứa', 'Khả dụng'),
-('A1-K01-T03', 'KHO_NVL_01', 'A1', 'K01', 'T03', 600, 'Trống', 'Khả dụng'),
-('A1-K02-T01', 'KHO_NVL_01', 'A1', 'K02', 'T01', 600, 'Đầy', 'Khả dụng'),
-('A1-K02-T02', 'KHO_NVL_01', 'A1', 'K02', 'T02', 600, 'Đang chứa', 'Khả dụng'),
-('A1-K02-T03', 'KHO_NVL_01', 'A1', 'K02', 'T03', 600, 'Đang chứa', 'Khả dụng'),
-('A1-K03-T01', 'KHO_NVL_01', 'A1', 'K03', 'T01', 600, 'Đầy', 'Khả dụng'),
-('A1-K03-T02', 'KHO_NVL_01', 'A1', 'K03', 'T02', 600, 'Đầy', 'Khả dụng'),
-('A1-K03-T03', 'KHO_NVL_01', 'A1', 'K03', 'T03', 600, 'Trống', 'Khả dụng'),
-('A1-K04-T01', 'KHO_NVL_01', 'A1', 'K04', 'T01', 600, 'Trống', 'Khả dụng'),
-('A1-K04-T02', 'KHO_NVL_01', 'A1', 'K04', 'T02', 600, 'Trống', 'Khả dụng'),
-('A1-K04-T03', 'KHO_NVL_01', 'A1', 'K04', 'T03', 600, 'Trống', 'Khả dụng'),
-('A1-K05-T01', 'KHO_NVL_01', 'A1', 'K05', 'T01', 600, 'Trống', 'Khả dụng'),
-('A1-K05-T02', 'KHO_NVL_01', 'A1', 'K05', 'T02', 600, 'Trống', 'Khả dụng'),
-('A1-K05-T03', 'KHO_NVL_01', 'A1', 'K05', 'T03', 600, 'Trống', 'Bảo trì'),
-('A2-K01-T01', 'KHO_NVL_01', 'A2', 'K01', 'T01', 600, 'Đầy', 'Khả dụng'),
-('A2-K01-T02', 'KHO_NVL_01', 'A2', 'K01', 'T02', 600, 'Đầy', 'Khả dụng'),
-('A2-K01-T03', 'KHO_NVL_01', 'A2', 'K01', 'T03', 600, 'Trống', 'Khả dụng'),
-('A2-K02-T01', 'KHO_NVL_01', 'A2', 'K02', 'T01', 600, 'Đầy', 'Khả dụng'),
-('A2-K02-T02', 'KHO_NVL_01', 'A2', 'K02', 'T02', 600, 'Đầy', 'Khả dụng'),
-('A2-K02-T03', 'KHO_NVL_01', 'A2', 'K02', 'T03', 600, 'Trống', 'Khả dụng'),
-('A2-K03-T01', 'KHO_NVL_01', 'A2', 'K03', 'T01', 600, 'Trống', 'Khả dụng'),
-('A2-K03-T02', 'KHO_NVL_01', 'A2', 'K03', 'T02', 600, 'Trống', 'Khả dụng'),
-('A2-K03-T03', 'KHO_NVL_01', 'A2', 'K03', 'T03', 600, 'Trống', 'Khả dụng'),
-('A2-K04-T01', 'KHO_NVL_01', 'A2', 'K04', 'T01', 600, 'Trống', 'Khả dụng'),
-('A2-K04-T02', 'KHO_NVL_01', 'A2', 'K04', 'T02', 600, 'Trống', 'Khả dụng'),
-('A2-K04-T03', 'KHO_NVL_01', 'A2', 'K04', 'T03', 600, 'Trống', 'Khả dụng'),
-('A2-K05-T01', 'KHO_NVL_01', 'A2', 'K05', 'T01', 600, 'Trống', 'Khả dụng'),
-('A2-K05-T02', 'KHO_NVL_01', 'A2', 'K05', 'T02', 600, 'Trống', 'Khả dụng'),
-('A2-K05-T03', 'KHO_NVL_01', 'A2', 'K05', 'T03', 600, 'Trống', 'Khả dụng'),
--- Kho Nguyên Liệu Lạnh & Mát (KHO_NVL_02 - Dãy L1)
-('L1-K01-T01', 'KHO_NVL_02', 'L1', 'K01', 'T01', 400, 'Đầy', 'Khả dụng'),
-('L1-K01-T02', 'KHO_NVL_02', 'L1', 'K01', 'T02', 400, 'Đầy', 'Khả dụng'),
-('L1-K01-T03', 'KHO_NVL_02', 'L1', 'K01', 'T03', 400, 'Trống', 'Khả dụng'),
-('L1-K02-T01', 'KHO_NVL_02', 'L1', 'K02', 'T01', 400, 'Đầy', 'Khả dụng'),
-('L1-K02-T02', 'KHO_NVL_02', 'L1', 'K02', 'T02', 400, 'Trống', 'Khả dụng'),
-('L1-K02-T03', 'KHO_NVL_02', 'L1', 'K02', 'T03', 400, 'Trống', 'Khả dụng'),
-('L1-K03-T01', 'KHO_NVL_02', 'L1', 'K03', 'T01', 3000, 'Đang chứa', 'Khả dụng'),
-('L1-K03-T02', 'KHO_NVL_02', 'L1', 'K03', 'T02', 3000, 'Trống', 'Khả dụng'),
-('L1-K03-T03', 'KHO_NVL_02', 'L1', 'K03', 'T03', 3000, 'Trống', 'Khả dụng'),
-('L1-K04-T01', 'KHO_NVL_02', 'L1', 'K04', 'T01', 3000, 'Đầy', 'Khả dụng'),
-('L1-K04-T02', 'KHO_NVL_02', 'L1', 'K04', 'T02', 3000, 'Trống', 'Khả dụng'),
-('L1-K04-T03', 'KHO_NVL_02', 'L1', 'K04', 'T03', 3000, 'Trống', 'Khả dụng'),
--- Kho Thành Phẩm Bánh Quy 1 (KHO_TP_01 - Dãy B1, B2)
-('B1-K01-T01', 'KHO_TP_01', 'B1', 'K01', 'T01', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K01-T02', 'KHO_TP_01', 'B1', 'K01', 'T02', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K01-T03', 'KHO_TP_01', 'B1', 'K01', 'T03', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K02-T01', 'KHO_TP_01', 'B1', 'K02', 'T01', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K02-T02', 'KHO_TP_01', 'B1', 'K02', 'T02', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K02-T03', 'KHO_TP_01', 'B1', 'K02', 'T03', 800, 'Trống', 'Khả dụng'),
-('B1-K03-T01', 'KHO_TP_01', 'B1', 'K03', 'T01', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K03-T02', 'KHO_TP_01', 'B1', 'K03', 'T02', 800, 'Trống', 'Khả dụng'),
-('B1-K03-T03', 'KHO_TP_01', 'B1', 'K03', 'T03', 800, 'Trống', 'Khả dụng'),
-('B1-K04-T01', 'KHO_TP_01', 'B1', 'K04', 'T01', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K04-T02', 'KHO_TP_01', 'B1', 'K04', 'T02', 800, 'Đang chứa', 'Khả dụng'),
-('B1-K04-T03', 'KHO_TP_01', 'B1', 'K04', 'T03', 800, 'Trống', 'Khả dụng'),
-('B1-K05-T01', 'KHO_TP_01', 'B1', 'K05', 'T01', 800, 'Trống', 'Khả dụng'),
-('B1-K05-T02', 'KHO_TP_01', 'B1', 'K05', 'T02', 800, 'Trống', 'Khả dụng'),
-('B1-K05-T03', 'KHO_TP_01', 'B1', 'K05', 'T03', 800, 'Trống', 'Khả dụng'),
-('B2-K01-T01', 'KHO_TP_01', 'B2', 'K01', 'T01', 800, 'Đang chứa', 'Khả dụng'),
-('B2-K01-T02', 'KHO_TP_01', 'B2', 'K01', 'T02', 800, 'Đang chứa', 'Khả dụng'),
-('B2-K01-T03', 'KHO_TP_01', 'B2', 'K01', 'T03', 800, 'Trống', 'Khả dụng'),
-('B2-K02-T01', 'KHO_TP_01', 'B2', 'K02', 'T01', 800, 'Đầy', 'Khả dụng'),
-('B2-K02-T02', 'KHO_TP_01', 'B2', 'K02', 'T02', 800, 'Đang chứa', 'Khả dụng'),
-('B2-K02-T03', 'KHO_TP_01', 'B2', 'K02', 'T03', 800, 'Đang chứa', 'Khả dụng'),
-('B2-K03-T01', 'KHO_TP_01', 'B2', 'K03', 'T01', 800, 'Đang chứa', 'Khả dụng'),
-('B2-K03-T02', 'KHO_TP_01', 'B2', 'K03', 'T02', 800, 'Đang chứa', 'Khả dụng'),
-('B2-K03-T03', 'KHO_TP_01', 'B2', 'K03', 'T03', 800, 'Trống', 'Khả dụng'),
-('B2-K04-T01', 'KHO_TP_01', 'B2', 'K04', 'T01', 800, 'Trống', 'Khả dụng'),
-('B2-K04-T02', 'KHO_TP_01', 'B2', 'K04', 'T02', 800, 'Trống', 'Khả dụng'),
-('B2-K04-T03', 'KHO_TP_01', 'B2', 'K04', 'T03', 800, 'Trống', 'Khả dụng'),
-('B2-K05-T01', 'KHO_TP_01', 'B2', 'K05', 'T01', 800, 'Trống', 'Khả dụng'),
-('B2-K05-T02', 'KHO_TP_01', 'B2', 'K05', 'T02', 800, 'Trống', 'Khả dụng'),
-('B2-K05-T03', 'KHO_TP_01', 'B2', 'K05', 'T03', 800, 'Trống', 'Khả dụng'),
--- Kho Thành Phẩm Bánh Quy 2 (KHO_TP_02 - Dãy C1)
-('C1-K01-T01', 'KHO_TP_02', 'C1', 'K01', 'T01', 750, 'Đang chứa', 'Khả dụng'),
-('C1-K01-T02', 'KHO_TP_02', 'C1', 'K01', 'T02', 750, 'Trống', 'Khả dụng'),
-('C1-K01-T03', 'KHO_TP_02', 'C1', 'K01', 'T03', 750, 'Trống', 'Khả dụng'),
-('C1-K02-T01', 'KHO_TP_02', 'C1', 'K02', 'T01', 750, 'Trống', 'Khả dụng'),
-('C1-K02-T02', 'KHO_TP_02', 'C1', 'K02', 'T02', 750, 'Trống', 'Khả dụng'),
-('C1-K02-T03', 'KHO_TP_02', 'C1', 'K02', 'T03', 750, 'Trống', 'Khả dụng'),
-('C1-K03-T01', 'KHO_TP_02', 'C1', 'K03', 'T01', 750, 'Trống', 'Khả dụng'),
-('C1-K03-T02', 'KHO_TP_02', 'C1', 'K03', 'T02', 750, 'Trống', 'Khả dụng'),
-('C1-K03-T03', 'KHO_TP_02', 'C1', 'K03', 'T03', 750, 'Trống', 'Khả dụng'),
-('C1-K04-T01', 'KHO_TP_02', 'C1', 'K04', 'T01', 750, 'Trống', 'Khả dụng'),
-('C1-K04-T02', 'KHO_TP_02', 'C1', 'K04', 'T02', 750, 'Trống', 'Khả dụng'),
-('C1-K04-T03', 'KHO_TP_02', 'C1', 'K04', 'T03', 750, 'Trống', 'Khả dụng'),
--- Kho Hàng Lỗi & Cách Ly (KHO_LOI_01 - Dãy X1)
-('X1-K01-T01', 'KHO_LOI_01', 'X1', 'K01', 'T01', 300, 'Đang chứa', 'Khả dụng'),
-('X1-K01-T02', 'KHO_LOI_01', 'X1', 'K01', 'T02', 300, 'Trống', 'Khả dụng'),
-('X1-K01-T03', 'KHO_LOI_01', 'X1', 'K01', 'T03', 300, 'Trống', 'Khả dụng'),
-('X1-K02-T01', 'KHO_LOI_01', 'X1', 'K02', 'T01', 300, 'Trống', 'Khả dụng'),
-('X1-K02-T02', 'KHO_LOI_01', 'X1', 'K02', 'T02', 300, 'Trống', 'Khả dụng'),
-('X1-K02-T03', 'KHO_LOI_01', 'X1', 'K02', 'T03', 300, 'Trống', 'Khả dụng');
+('A1-K01-T01', 'KHO_NVL_01', 'A1', 'K01', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K01-T02', 'KHO_NVL_01', 'A1', 'K01', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K01-T03', 'KHO_NVL_01', 'A1', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A1-K02-T01', 'KHO_NVL_01', 'A1', 'K02', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K02-T02', 'KHO_NVL_01', 'A1', 'K02', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K02-T03', 'KHO_NVL_01', 'A1', 'K02', 'T03', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K03-T01', 'KHO_NVL_01', 'A1', 'K03', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K03-T02', 'KHO_NVL_01', 'A1', 'K03', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('A1-K03-T03', 'KHO_NVL_01', 'A1', 'K03', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A1-K04-T01', 'KHO_NVL_01', 'A1', 'K04', 'T01', 1000, 'Trống', 'Bảo trì'),
+('A2-K01-T01', 'KHO_NVL_01', 'A2', 'K01', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('A2-K01-T02', 'KHO_NVL_01', 'A2', 'K01', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('A2-K02-T01', 'KHO_NVL_01', 'A2', 'K02', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('A2-K02-T02', 'KHO_NVL_01', 'A2', 'K02', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('A2-K02-T03', 'KHO_NVL_01', 'A2', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('L1-K01-T01', 'KHO_NVL_02', 'L1', 'K01', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('L1-K01-T02', 'KHO_NVL_02', 'L1', 'K01', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('L1-K02-T01', 'KHO_NVL_02', 'L1', 'K02', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('L1-K02-T02', 'KHO_NVL_02', 'L1', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('L1-K03-T01', 'KHO_NVL_02', 'L1', 'K03', 'T01', 3500, 'Đang chứa', 'Khả dụng'),
+('L1-K04-T01', 'KHO_NVL_02', 'L1', 'K04', 'T01', 3500, 'Đang chứa', 'Khả dụng'),
+('M1-K01-T01', 'KHO_NVL_03', 'M1', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('M1-K01-T02', 'KHO_NVL_03', 'M1', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('B1-K01-T01', 'KHO_TP_01', 'B1', 'K01', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K01-T02', 'KHO_TP_01', 'B1', 'K01', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K01-T03', 'KHO_TP_01', 'B1', 'K01', 'T03', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K02-T01', 'KHO_TP_01', 'B1', 'K02', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K02-T02', 'KHO_TP_01', 'B1', 'K02', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K02-T03', 'KHO_TP_01', 'B1', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('B1-K03-T01', 'KHO_TP_01', 'B1', 'K03', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K03-T02', 'KHO_TP_01', 'B1', 'K03', 'T02', 1000, 'Trống', 'Khả dụng'),
+('B1-K04-T01', 'KHO_TP_01', 'B1', 'K04', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('B1-K04-T02', 'KHO_TP_01', 'B1', 'K04', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K01-T01', 'KHO_TP_01', 'B2', 'K01', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K01-T02', 'KHO_TP_01', 'B2', 'K01', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K02-T01', 'KHO_TP_01', 'B2', 'K02', 'T01', 1000, 'Đầy', 'Khả dụng'),
+('B2-K02-T02', 'KHO_TP_01', 'B2', 'K02', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K02-T03', 'KHO_TP_01', 'B2', 'K02', 'T03', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K03-T01', 'KHO_TP_01', 'B2', 'K03', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K03-T02', 'KHO_TP_01', 'B2', 'K03', 'T02', 1000, 'Đang chứa', 'Khả dụng'),
+('B2-K03-T03', 'KHO_TP_01', 'B2', 'K03', 'T03', 1000, 'Trống', 'Khả dụng'),
+('C1-K01-T01', 'KHO_TP_02', 'C1', 'K01', 'T01', 1000, 'Đang chứa', 'Khả dụng'),
+('C1-K01-T02', 'KHO_TP_02', 'C1', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('C1-K01-T03', 'KHO_TP_02', 'C1', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('X1-K01-T01', 'KHO_LOI_01', 'X1', 'K01', 'T01', 500, 'Đang chứa', 'Khả dụng'),
+('X1-K01-T02', 'KHO_LOI_01', 'X1', 'K01', 'T02', 500, 'Trống', 'Khả dụng');
 
 
 -- =====================================================================
--- PHẦN 3: QUẢN LÝ LÔ HÀNG & TỒN KHO THỜI GIAN THỰC (3 BẢNG: 11 -> 13)
+-- PHẦN 3: LÔ HÀNG & TỒN KHO CHI TIẾT THEO VỊ TRÍ (3 BẢNG: 13 -> 15)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 11: longuyenlieu (Trần Văn Sang - UC 1.1, 1.3, 1.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS longuyenlieu;
+-- BẢNG 13: longuyenlieu
 CREATE TABLE longuyenlieu (
-  maLoNL VARCHAR(30) NOT NULL,
+  maLoNL VARCHAR(30) NOT NULL COMMENT 'PK: LONL_YYYYMMDD_xxx',
   maNL VARCHAR(20) NOT NULL,
   maNCC VARCHAR(20) DEFAULT NULL,
   ngaySanXuat DATE NOT NULL,
   hanSuDung DATE NOT NULL,
-  soLuongLo DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  soLuongLo DECIMAL(12,2) NOT NULL COMMENT 'Số lượng ban đầu của lô khi Import Excel (UC 1.1) để QC kiểm định',
   soLuongTon DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   trangThaiKiemDinh VARCHAR(50) NOT NULL DEFAULT 'Chờ kiểm định',
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ điều phối',
   PRIMARY KEY (maLoNL),
-  KEY fk_longuyenlieu_nguyenlieu (maNL),
-  KEY fk_longuyenlieu_ncc (maNCC),
-  CONSTRAINT fk_longuyenlieu_nguyenlieu FOREIGN KEY (maNL) REFERENCES nguyenlieu (maNL),
-  CONSTRAINT fk_longuyenlieu_ncc FOREIGN KEY (maNCC) REFERENCES nhacungcap (maNCC)
+  KEY fk_lonl_nl (maNL),
+  KEY fk_lonl_ncc (maNCC),
+  CONSTRAINT fk_lonl_nl FOREIGN KEY (maNL) REFERENCES nguyenlieu (maNL),
+  CONSTRAINT fk_lonl_ncc FOREIGN KEY (maNCC) REFERENCES nhacungcap (maNCC),
+  CONSTRAINT chk_lonl_hsd CHECK (hanSuDung > ngaySanXuat),
+  CONSTRAINT chk_lonl_sl CHECK (soLuongLo > 0 AND soLuongTon >= 0),
+  CONSTRAINT chk_lonl_kd CHECK (trangThaiKiemDinh IN ('Chờ kiểm định', 'Đạt', 'Không đạt')),
+  CONSTRAINT chk_lonl_tt CHECK (trangThai IN ('Chờ điều phối', 'Chờ nhập kho', 'Đã lưu kho', 'Đang xuất kho', 'Đã xuất hết', 'Khóa'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
--- 1. Các lô ĐÃ LƯU KHO (Dùng cho FEFO xuất NVL, báo cáo cận hạn, kiểm kê & tiêu hủy)
-('LONL_20261001_001', 'NL001', 'NCC01', '2026-09-01', '2026-11-25', 1000.00, 1000.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261001_002', 'NL001', 'NCC01', '2026-09-15', '2026-12-10', 1500.00, 1500.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261001_003', 'NL001', 'NCC01', '2026-10-01', '2027-03-15', 2000.00, 2000.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261005_001', 'NL003', 'NCC02', '2026-09-10', '2026-11-28', 800.00, 800.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261001_001', 'NL001', 'NCC01', '2026-09-01', '2026-12-08', 1000.00, 1000.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261001_002', 'NL001', 'NCC01', '2026-09-15', '2026-12-20', 1500.00, 1500.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261001_003', 'NL001', 'NCC01', '2026-10-01', '2027-03-15', 2000.00, 1200.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261005_001', 'NL003', 'NCC02', '2026-09-10', '2026-12-10', 800.00, 800.00, 'Đạt', 'Đã lưu kho'),
 ('LONL_20261005_002', 'NL003', 'NCC02', '2026-10-01', '2027-01-15', 1200.00, 400.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261008_001', 'NL004', 'NCC03', '2026-09-05', '2026-12-05', 2500.00, 1200.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261008_001', 'NL004', 'NCC03', '2026-09-05', '2026-12-15', 2500.00, 1200.00, 'Đạt', 'Đã lưu kho'),
 ('LONL_20261008_002', 'NL004', 'NCC03', '2026-10-05', '2027-04-10', 3000.00, 1200.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261010_001', 'NL006', 'NCC04', '2026-10-08', '2026-11-22', 5000.00, 2500.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261010_002', 'NL006', 'NCC04', '2026-10-18', '2026-12-01', 6000.00, 3000.00, 'Đạt', 'Đã lưu kho'),
-('LONL_20261012_001', 'NL007', 'NCC05', '2026-09-15', '2026-12-20', 600.00, 600.00, 'Đạt', 'Đã lưu kho'),
--- 2. Các lô ĐẠT QC - CHỜ ĐIỀU PHỐI (Dành cho Sang test UC 1.3 Điều phối nhập nguyên liệu)
+('LONL_20261010_001', 'NL006', 'NCC04', '2026-10-08', '2026-12-05', 5000.00, 2500.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261010_002', 'NL006', 'NCC04', '2026-10-18', '2026-12-25', 6000.00, 3000.00, 'Đạt', 'Đã lưu kho'),
 ('LONL_20261021_001', 'NL001', 'NCC01', '2026-10-18', '2027-04-18', 1800.00, 0.00, 'Đạt', 'Chờ điều phối'),
 ('LONL_20261021_002', 'NL003', 'NCC02', '2026-10-19', '2027-02-19', 700.00, 0.00, 'Đạt', 'Chờ điều phối'),
--- 3. Các lô ĐẠT QC - CHỜ NHẬP KHO (Dành cho Sang test UC 1.4 Lập phiếu nhập nguyên liệu)
 ('LONL_20261022_001', 'NL001', 'NCC01', '2026-10-15', '2027-04-15', 2000.00, 0.00, 'Đạt', 'Chờ nhập kho'),
 ('LONL_20261022_002', 'NL002', 'NCC01', '2026-10-16', '2027-04-16', 1500.00, 0.00, 'Đạt', 'Chờ nhập kho'),
 ('LONL_20261023_001', 'NL003', 'NCC02', '2026-10-18', '2027-02-18', 900.00, 0.00, 'Đạt', 'Chờ nhập kho'),
 ('LONL_20261023_002', 'NL004', 'NCC03', '2026-10-20', '2027-04-20', 2200.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LONL_20261024_001', 'NL005', 'NCC02', '2026-10-19', '2027-04-19', 1100.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LONL_20261024_002', 'NL008', 'NCC07', '2026-10-10', '2027-10-10', 300.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LONL_20261025_001', 'NL009', 'NCC06', '2026-10-12', '2027-04-12', 250.00, 0.00, 'Đạt', 'Chờ nhập kho'),
--- 4. Các lô CHỜ KIỂM ĐỊNH / IMPORT TỪ EXCEL BỔ SUNG UC 1.1 (Dành cho Sang UC 1.1 & Phúc QC UC 6.1)
-('LONL_20261026_001', 'NL001', 'NCC01', '2026-10-24', '2027-04-24', 2500.00, 0.00, 'Chờ kiểm định QC', 'Chờ điều phối'),
-('LONL_20261026_002', 'NL002', 'NCC01', '2026-10-25', '2027-04-25', 1800.00, 0.00, 'Chờ kiểm định QC', 'Chờ điều phối'),
-('LONL_20261026_003', 'NL003', 'NCC02', '2026-10-23', '2027-02-23', 1200.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
-('LONL_20261026_004', 'NL004', 'NCC03', '2026-10-25', '2027-04-25', 3000.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
-('LONL_20261026_005', 'NL005', 'NCC02', '2026-10-22', '2027-04-22', 800.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
-('LONL_20261026_006', 'NL006', 'NCC04', '2026-10-26', '2026-11-26', 4000.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
-('LONL_20261026_007', 'NL007', 'NCC05', '2026-10-20', '2027-01-20', 700.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
-('LONL_20261026_008', 'NL011', 'NCC09', '2026-10-22', '2027-04-22', 600.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
--- 5. Lô KHÔNG ĐẠT QC (Test quy trình lập biên bản không đạt / trả NCC)
+('LONL_20261026_001', 'NL001', 'NCC01', '2026-10-24', '2027-04-24', 2500.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
+('LONL_20261026_002', 'NL002', 'NCC01', '2026-10-25', '2027-04-25', 1800.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
+('LONL_20261026_003', 'NL006', 'NCC04', '2026-10-26', '2026-12-26', 4000.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
+('LONL_20261026_004', 'NL011', 'NCC09', '2026-10-22', '2027-04-22', 600.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
 ('LONL_20261025_099', 'NL001', 'NCC01', '2026-10-10', '2027-04-10', 500.00, 0.00, 'Không đạt', 'Khóa');
 
--- ---------------------------------------------------------------------
--- BẢNG 12: lothanhpham (Nguyễn Hữu Lộc - UC 3.1, 3.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS lothanhpham;
+-- BẢNG 14: lothanhpham
 CREATE TABLE lothanhpham (
-  maLoTP VARCHAR(30) NOT NULL,
+  maLoTP VARCHAR(30) NOT NULL COMMENT 'PK: LOTP_YYYYMMDD_xxx',
   maTP VARCHAR(20) NOT NULL,
-  phanXuong VARCHAR(100) DEFAULT NULL,
+  maKeHoach VARCHAR(20) DEFAULT NULL,
   ngaySanXuat DATE NOT NULL,
   hanSuDung DATE NOT NULL,
-  soLuongLo DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  soLuongLo DECIMAL(12,2) NOT NULL COMMENT 'Số lượng mẻ bánh phân xưởng bàn giao để QC kiểm định',
   soLuongTon DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   trangThaiKiemDinh VARCHAR(50) NOT NULL DEFAULT 'Chờ kiểm định',
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ điều phối',
   PRIMARY KEY (maLoTP),
-  KEY fk_lothanhpham_thanhpham (maTP),
-  CONSTRAINT fk_lothanhpham_thanhpham FOREIGN KEY (maTP) REFERENCES thanhpham (maTP)
+  KEY fk_lotp_tp (maTP),
+  KEY fk_lotp_khsx (maKeHoach),
+  CONSTRAINT fk_lotp_tp FOREIGN KEY (maTP) REFERENCES thanhpham (maTP),
+  CONSTRAINT fk_lotp_khsx FOREIGN KEY (maKeHoach) REFERENCES kehoachsanxuat (maKeHoach),
+  CONSTRAINT chk_lotp_hsd CHECK (hanSuDung > ngaySanXuat),
+  CONSTRAINT chk_lotp_sl CHECK (soLuongLo > 0 AND soLuongTon >= 0),
+  CONSTRAINT chk_lotp_kd CHECK (trangThaiKiemDinh IN ('Chờ kiểm định', 'Đạt', 'Không đạt')),
+  CONSTRAINT chk_lotp_tt CHECK (trangThai IN ('Chờ điều phối', 'Chờ nhập kho', 'Đã lưu kho', 'Đang xuất kho', 'Đã xuất hết', 'Khóa'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO lothanhpham (maLoTP, maTP, phanXuong, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
--- 1. Lô ĐÃ LƯU KHO (Dùng cho Thuận FEFO xuất TP, báo cáo cận hạn & kiểm kê)
-('LOTP_20261002_001', 'TP001', 'Phân xưởng nướng số 1', '2026-10-02', '2026-11-26', 600.00, 600.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261005_001', 'TP001', 'Phân xưởng nướng số 1', '2026-10-05', '2026-12-15', 850.00, 850.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261015_001', 'TP001', 'Phân xưởng nướng số 1', '2026-10-15', '2027-04-15', 1000.00, 1000.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261003_001', 'TP002', 'Phân xưởng nướng số 1', '2026-10-03', '2026-11-28', 500.00, 500.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261012_001', 'TP002', 'Phân xưởng nướng số 1', '2026-10-12', '2027-03-20', 800.00, 800.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261004_001', 'TP004', 'Phân xưởng đóng gói số 2', '2026-10-04', '2026-11-24', 1200.00, 1200.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261014_001', 'TP004', 'Phân xưởng đóng gói số 2', '2026-10-14', '2027-02-14', 1500.00, 1500.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261006_001', 'TP006', 'Phân xưởng bánh kẹp kem số 3', '2026-10-06', '2026-12-02', 2000.00, 2000.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261016_001', 'TP006', 'Phân xưởng bánh kẹp kem số 3', '2026-10-16', '2027-03-30', 2500.00, 2500.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261008_001', 'TP008', 'Phân xưởng bánh nướng số 2', '2026-10-08', '2026-12-08', 1100.00, 1100.00, 'Đạt', 'Đã lưu kho'),
-('LOTP_20261009_001', 'TP010', 'Phân xưởng nướng đặc sản 4', '2026-10-09', '2027-02-09', 700.00, 700.00, 'Đạt', 'Đã lưu kho'),
--- 2. Lô ĐÃ KIỂM ĐỊNH (ĐẠT & KHÔNG ĐẠT) - CHỜ ĐIỀU PHỐI (Dành cho Lộc test UC 3.1 Điều phối nhập TP)
-('LOTP_20261025_001', 'TP001', 'Phân xưởng nướng số 1', '2026-10-25', '2027-04-25', 900.00, 0.00, 'Đạt', 'Chờ điều phối'),
-('LOTP_20261025_002', 'TP003', 'Phân xưởng nướng số 1', '2026-10-25', '2027-04-25', 250.00, 0.00, 'Không đạt', 'Chờ điều phối'), -- Test Luồng 5.1 điều phối về Kho Hàng Lỗi
--- 3. Lô ĐẠT QC - CHỜ NHẬP KHO (Dành cho Lộc test UC 3.2 Lập phiếu nhập thành phẩm)
-('LOTP_20261026_001', 'TP001', 'Phân xưởng nướng số 1', '2026-10-25', '2027-04-25', 1200.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_002', 'TP002', 'Phân xưởng nướng số 1', '2026-10-25', '2027-04-25', 800.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_003', 'TP004', 'Phân xưởng đóng gói số 2', '2026-10-26', '2027-04-26', 1500.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_004', 'TP005', 'Phân xưởng đóng gói số 2', '2026-10-26', '2027-04-26', 1000.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_005', 'TP006', 'Phân xưởng bánh kẹp kem số 3', '2026-10-25', '2027-03-25', 2000.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_006', 'TP008', 'Phân xưởng bánh nướng số 2', '2026-10-26', '2027-04-26', 1400.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_007', 'TP009', 'Phân xưởng bánh nướng số 2', '2026-10-26', '2027-04-26', 1100.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_008', 'TP010', 'Phân xưởng nướng đặc sản 4', '2026-10-24', '2027-02-24', 900.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_009', 'TP011', 'Phân xưởng nướng đặc sản 4', '2026-10-25', '2027-01-25', 600.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261026_010', 'TP012', 'Phân xưởng nướng số 1', '2026-10-26', '2027-04-26', 1250.00, 0.00, 'Đạt', 'Chờ nhập kho'),
--- 4. Lô CHỜ KIỂM ĐỊNH (Dành cho Phúc test UC 6.2 Lập biên bản kiểm định thành phẩm)
-('LOTP_20261027_001', 'TP001', 'Phân xưởng nướng số 1', '2026-10-27', '2027-04-27', 1000.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
-('LOTP_20261027_002', 'TP006', 'Phân xưởng bánh kẹp kem số 3', '2026-10-27', '2027-03-27', 1500.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối');
+INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20261002_001', 'TP001', 'KHSX2026100101', '2026-10-02', '2026-12-09', 600.00, 600.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261005_001', 'TP001', 'KHSX2026100101', '2026-10-05', '2026-12-22', 865.00, 865.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261015_001', 'TP001', 'KHSX2026100101', '2026-10-15', '2027-04-15', 1000.00, 1000.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261003_001', 'TP002', 'KHSX2026100101', '2026-10-03', '2026-12-11', 500.00, 500.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261012_001', 'TP002', 'KHSX2026100101', '2026-10-12', '2027-03-20', 800.00, 800.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261004_001', 'TP004', 'KHSX2026101002', '2026-10-04', '2026-12-07', 1200.00, 1200.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261006_001', 'TP006', 'KHSX2026101503', '2026-10-06', '2026-12-18', 2000.00, 2000.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261008_001', 'TP008', 'KHSX2026101002', '2026-10-08', '2026-12-28', 1100.00, 1100.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261009_001', 'TP010', 'KHSX2026102004', '2026-10-09', '2027-02-09', 700.00, 700.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261025_001', 'TP001', 'KHSX2026100101', '2026-10-25', '2027-04-25', 900.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261025_002', 'TP003', 'KHSX2026100101', '2026-10-25', '2027-04-25', 250.00, 0.00, 'Không đạt', 'Chờ điều phối'),
+('LOTP_20261026_001', 'TP001', 'KHSX2026100101', '2026-10-25', '2027-04-25', 1200.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261026_002', 'TP004', 'KHSX2026101002', '2026-10-26', '2027-04-26', 1500.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261026_003', 'TP006', 'KHSX2026101503', '2026-10-25', '2027-03-25', 2000.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261027_001', 'TP001', 'KHSX2026100101', '2026-10-27', '2027-04-27', 1000.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
+('LOTP_20261027_002', 'TP006', 'KHSX2026101503', '2026-10-27', '2027-03-27', 1500.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối');
 
--- ---------------------------------------------------------------------
--- BẢNG 13: tonkho (Võ Thị Tuyết Ngân - UC 5.2, 6.3)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS tonkho;
+-- BẢNG 15: tonkho (Bỏ version, giữ soLuongTamGiu, tách 2 UNIQUE chuẩn MySQL)
 CREATE TABLE tonkho (
-  maTonKho VARCHAR(20) NOT NULL,
-  loaiHang VARCHAR(20) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
-  maViTri VARCHAR(20) NOT NULL,
-  slTon DECIMAL(18,2) NOT NULL DEFAULT 0.00,
-  soLuongTamGiu DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  maTonKho VARCHAR(30) NOT NULL COMMENT 'PK: TK_YYYYMMDD_xxx',
+  maLoNL VARCHAR(30) DEFAULT NULL COMMENT 'FK -> longuyenlieu(maLoNL) XOR maLoTP',
+  maLoTP VARCHAR(30) DEFAULT NULL COMMENT 'FK -> lothanhpham(maLoTP) XOR maLoNL',
+  maViTri VARCHAR(20) NOT NULL COMMENT 'FK -> vitrikho(maViTri)',
+  slTon DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT 'Tồn vật lý tại ô kệ',
+  soLuongTamGiu DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT 'Cộng khi tạo LenhDieuPhoiXuat (Chờ xuất kho) hoặc khóa hàng hỏng/chờ hủy; trừ khi lập PhieuXuatKho/hủy lệnh',
   ngayCapNhat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Khả dụng',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Khả dụng' COMMENT 'Khả dụng | Đang giữ | Chờ hủy',
   PRIMARY KEY (maTonKho),
-  UNIQUE KEY uq_tonkho_lo_vitri (maLo, maViTri),
-  KEY fk_tonkho_vitri (maViTri),
-  CONSTRAINT fk_tonkho_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY uq_tk_lonl_vt (maLoNL, maViTri),
+  UNIQUE KEY uq_tk_lotp_vt (maLoTP, maViTri),
+  KEY fk_tk_vitri (maViTri),
+  CONSTRAINT fk_tk_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_tk_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_tk_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT chk_tk_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_tk_sl CHECK (slTon >= 0 AND soLuongTamGiu >= 0),
+  CONSTRAINT chk_tk_tt CHECK (trangThai IN ('Khả dụng', 'Đang giữ', 'Chờ hủy'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Tồn kho theo lô tại từng kệ. Số lượng khả dụng = slTon - soLuongTamGiu';
 
-INSERT INTO tonkho (maTonKho, loaiHang, maLo, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
--- Tồn kho nguyên liệu khô (Kho NVL 01)
-('TK_NL_001', 'NL', 'LONL_20261001_001', 'A1-K01-T01', 500.00, 0.00, '2026-10-20 08:30:00', 'Khả dụng'),
-('TK_NL_002', 'NL', 'LONL_20261001_001', 'A1-K01-T02', 500.00, 0.00, '2026-10-20 08:30:00', 'Khả dụng'),
-('TK_NL_003', 'NL', 'LONL_20261001_002', 'A1-K02-T01', 600.00, 20.00, '2026-10-21 09:00:00', 'Đang giữ'),
-('TK_NL_004', 'NL', 'LONL_20261001_002', 'A1-K02-T02', 500.00, 0.00, '2026-10-21 09:00:00', 'Khả dụng'),
-('TK_NL_005', 'NL', 'LONL_20261001_002', 'A1-K02-T03', 400.00, 0.00, '2026-10-21 09:00:00', 'Khả dụng'),
-('TK_NL_006', 'NL', 'LONL_20261001_003', 'A1-K03-T01', 600.00, 0.00, '2026-10-22 10:15:00', 'Khả dụng'),
-('TK_NL_007', 'NL', 'LONL_20261001_003', 'A1-K03-T02', 600.00, 0.00, '2026-10-22 10:15:00', 'Khả dụng'),
-('TK_NL_008', 'NL', 'LONL_20261008_001', 'A2-K01-T01', 600.00, 0.00, '2026-10-22 11:00:00', 'Khả dụng'),
-('TK_NL_009', 'NL', 'LONL_20261008_001', 'A2-K01-T02', 600.00, 0.00, '2026-10-22 11:00:00', 'Khả dụng'),
-('TK_NL_010', 'NL', 'LONL_20261008_002', 'A2-K02-T01', 600.00, 0.00, '2026-10-23 14:00:00', 'Khả dụng'),
-('TK_NL_011', 'NL', 'LONL_20261008_002', 'A2-K02-T02', 600.00, 0.00, '2026-10-23 14:00:00', 'Khả dụng'),
--- Tồn kho nguyên liệu lạnh (Kho NVL 02)
-('TK_NL_012', 'NL', 'LONL_20261005_001', 'L1-K01-T01', 400.00, 0.00, '2026-10-20 15:30:00', 'Khả dụng'),
-('TK_NL_013', 'NL', 'LONL_20261005_001', 'L1-K01-T02', 400.00, 0.00, '2026-10-20 15:30:00', 'Khả dụng'),
-('TK_NL_014', 'NL', 'LONL_20261005_002', 'L1-K02-T01', 400.00, 0.00, '2026-10-22 16:00:00', 'Khả dụng'),
-('TK_NL_015', 'NL', 'LONL_20261010_001', 'L1-K03-T01', 2500.00, 40.00, '2026-10-24 08:00:00', 'Chờ hủy'),
-('TK_NL_016', 'NL', 'LONL_20261010_002', 'L1-K04-T01', 3000.00, 0.00, '2026-10-25 09:00:00', 'Khả dụng'),
--- Tồn kho thành phẩm (Kho TP 01 & Kho TP 02 & Kho Lỗi)
-('TK_TP_001', 'TP', 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 0.00, '2026-10-20 10:00:00', 'Khả dụng'),
-('TK_TP_002', 'TP', 'LOTP_20261005_001', 'B1-K01-T02', 500.00, 15.00, '2026-10-21 11:30:00', 'Chờ hủy'),
-('TK_TP_003', 'TP', 'LOTP_20261005_001', 'B1-K01-T03', 350.00, 0.00, '2026-10-21 11:30:00', 'Khả dụng'),
-('TK_TP_004', 'TP', 'LOTP_20261015_001', 'B1-K02-T01', 500.00, 0.00, '2026-10-23 13:00:00', 'Khả dụng'),
-('TK_TP_005', 'TP', 'LOTP_20261015_001', 'B1-K02-T02', 500.00, 0.00, '2026-10-23 13:00:00', 'Khả dụng'),
-('TK_TP_006', 'TP', 'LOTP_20261003_001', 'B1-K03-T01', 500.00, 0.00, '2026-10-20 14:00:00', 'Khả dụng'),
-('TK_TP_007', 'TP', 'LOTP_20261012_001', 'B1-K04-T01', 400.00, 0.00, '2026-10-22 15:00:00', 'Khả dụng'),
-('TK_TP_008', 'TP', 'LOTP_20261012_001', 'B1-K04-T02', 400.00, 0.00, '2026-10-22 15:00:00', 'Khả dụng'),
-('TK_TP_009', 'TP', 'LOTP_20261004_001', 'B2-K01-T01', 600.00, 0.00, '2026-10-21 16:00:00', 'Khả dụng'),
-('TK_TP_010', 'TP', 'LOTP_20261004_001', 'B2-K01-T02', 600.00, 0.00, '2026-10-21 16:00:00', 'Khả dụng'),
-('TK_TP_011', 'TP', 'LOTP_20261006_001', 'B2-K02-T01', 800.00, 0.00, '2026-10-22 09:30:00', 'Khả dụng'),
-('TK_TP_012', 'TP', 'LOTP_20261006_001', 'B2-K02-T02', 700.00, 0.00, '2026-10-22 09:30:00', 'Khả dụng'),
-('TK_TP_013', 'TP', 'LOTP_20261006_001', 'B2-K02-T03', 500.00, 0.00, '2026-10-22 09:30:00', 'Khả dụng'),
-('TK_TP_014', 'TP', 'LOTP_20261008_001', 'B2-K03-T01', 600.00, 0.00, '2026-10-23 10:45:00', 'Khả dụng'),
-('TK_TP_015', 'TP', 'LOTP_20261008_001', 'B2-K03-T02', 500.00, 0.00, '2026-10-23 10:45:00', 'Khả dụng'),
-('TK_TP_016', 'TP', 'LOTP_20261009_001', 'C1-K01-T01', 700.00, 0.00, '2026-10-23 14:20:00', 'Khả dụng'),
-('TK_TP_017', 'TP', 'LOTP_20261005_001', 'X1-K01-T01', 15.00, 15.00, '2026-10-26 15:40:00', 'Chờ hủy');
+INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
+('TK_20261020_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00, 0.00, '2026-10-20 08:30:00', 'Khả dụng'),
+('TK_20261020_002', 'LONL_20261001_001', NULL, 'A1-K01-T02', 500.00, 0.00, '2026-10-20 08:30:00', 'Khả dụng'),
+('TK_20261021_003', 'LONL_20261001_002', NULL, 'A1-K02-T01', 600.00, 20.00, '2026-10-21 09:00:00', 'Đang giữ'),
+('TK_20261021_004', 'LONL_20261001_002', NULL, 'A1-K02-T02', 500.00, 0.00, '2026-10-21 09:00:00', 'Khả dụng'),
+('TK_20261021_005', 'LONL_20261001_002', NULL, 'A1-K02-T03', 400.00, 0.00, '2026-10-21 09:00:00', 'Khả dụng'),
+('TK_20261022_006', 'LONL_20261001_003', NULL, 'A1-K03-T01', 600.00, 0.00, '2026-10-22 10:15:00', 'Khả dụng'),
+('TK_20261022_007', 'LONL_20261001_003', NULL, 'A1-K03-T02', 600.00, 0.00, '2026-10-22 10:15:00', 'Khả dụng'),
+('TK_20261022_008', 'LONL_20261008_001', NULL, 'A2-K01-T01', 600.00, 300.00, '2026-10-27 08:30:00', 'Đang giữ'),
+('TK_20261022_009', 'LONL_20261008_001', NULL, 'A2-K01-T02', 600.00, 0.00, '2026-10-22 11:00:00', 'Khả dụng'),
+('TK_20261023_010', 'LONL_20261008_002', NULL, 'A2-K02-T01', 600.00, 0.00, '2026-10-23 14:00:00', 'Khả dụng'),
+('TK_20261023_011', 'LONL_20261008_002', NULL, 'A2-K02-T02', 600.00, 0.00, '2026-10-23 14:00:00', 'Khả dụng'),
+('TK_20261020_012', 'LONL_20261005_001', NULL, 'L1-K01-T01', 400.00, 0.00, '2026-10-20 15:30:00', 'Khả dụng'),
+('TK_20261020_013', 'LONL_20261005_001', NULL, 'L1-K01-T02', 400.00, 0.00, '2026-10-20 15:30:00', 'Khả dụng'),
+('TK_20261022_014', 'LONL_20261005_002', NULL, 'L1-K02-T01', 400.00, 0.00, '2026-10-22 16:00:00', 'Khả dụng'),
+('TK_20261024_015', 'LONL_20261010_001', NULL, 'L1-K03-T01', 2500.00, 40.00, '2026-10-24 08:00:00', 'Chờ hủy'),
+('TK_20261025_016', 'LONL_20261010_002', NULL, 'L1-K04-T01', 3000.00, 0.00, '2026-10-25 09:00:00', 'Khả dụng'),
+('TK_20261020_017', NULL, 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 0.00, '2026-10-20 10:00:00', 'Khả dụng'),
+('TK_20261021_018', NULL, 'LOTP_20261005_001', 'B1-K01-T02', 500.00, 5.00, '2026-10-21 11:30:00', 'Đang giữ'),
+('TK_20261021_019', NULL, 'LOTP_20261005_001', 'B1-K01-T03', 350.00, 0.00, '2026-10-21 11:30:00', 'Khả dụng'),
+('TK_20261023_020', NULL, 'LOTP_20261015_001', 'B1-K02-T01', 500.00, 0.00, '2026-10-23 13:00:00', 'Khả dụng'),
+('TK_20261023_021', NULL, 'LOTP_20261015_001', 'B1-K02-T02', 500.00, 0.00, '2026-10-23 13:00:00', 'Khả dụng'),
+('TK_20261020_022', NULL, 'LOTP_20261003_001', 'B1-K03-T01', 500.00, 500.00, '2026-10-27 09:15:00', 'Đang giữ'),
+('TK_20261022_023', NULL, 'LOTP_20261012_001', 'B1-K04-T01', 400.00, 200.00, '2026-10-27 09:15:00', 'Đang giữ'),
+('TK_20261022_024', NULL, 'LOTP_20261012_001', 'B1-K04-T02', 400.00, 0.00, '2026-10-22 15:00:00', 'Khả dụng'),
+('TK_20261021_025', NULL, 'LOTP_20261004_001', 'B2-K01-T01', 600.00, 0.00, '2026-10-21 16:00:00', 'Khả dụng'),
+('TK_20261021_026', NULL, 'LOTP_20261004_001', 'B2-K01-T02', 600.00, 0.00, '2026-10-21 16:00:00', 'Khả dụng'),
+('TK_20261022_027', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 800.00, 0.00, '2026-10-22 09:30:00', 'Khả dụng'),
+('TK_20261022_028', NULL, 'LOTP_20261006_001', 'B2-K02-T02', 700.00, 0.00, '2026-10-22 09:30:00', 'Khả dụng'),
+('TK_20261022_029', NULL, 'LOTP_20261006_001', 'B2-K02-T03', 500.00, 0.00, '2026-10-22 09:30:00', 'Khả dụng'),
+('TK_20261023_030', NULL, 'LOTP_20261008_001', 'B2-K03-T01', 600.00, 0.00, '2026-10-23 10:45:00', 'Khả dụng'),
+('TK_20261023_031', NULL, 'LOTP_20261008_001', 'B2-K03-T02', 500.00, 0.00, '2026-10-23 10:45:00', 'Khả dụng'),
+('TK_20261023_032', NULL, 'LOTP_20261009_001', 'C1-K01-T01', 700.00, 0.00, '2026-10-23 14:20:00', 'Khả dụng'),
+('TK_20261026_033', NULL, 'LOTP_20261005_001', 'X1-K01-T01', 15.00, 15.00, '2026-10-26 15:40:00', 'Chờ hủy');
 
 
 -- =====================================================================
--- PHẦN 4: KIỂM ĐỊNH CHẤT LƯỢNG QC (3 BẢNG: 14 -> 16)
+-- PHẦN 4: KIỂM ĐỊNH CHẤT LƯỢNG QC (3 BẢNG: 16 -> 18)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 14: tieuchikiemdinh (Lê Minh Thiện Phúc - UC 6.1, 6.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS tieuchikiemdinh;
+-- BẢNG 16: tieuchikiemdinh
 CREATE TABLE tieuchikiemdinh (
-  maTieuChi VARCHAR(20) NOT NULL,
+  maTieuChi VARCHAR(20) NOT NULL COMMENT 'PK: TCxxxxxx',
   tenTieuChi VARCHAR(100) NOT NULL,
   quyChuan VARCHAR(500) NOT NULL,
-  loaiHang VARCHAR(50) NOT NULL DEFAULT 'Nguyên liệu',
   maNL VARCHAR(20) DEFAULT NULL,
   maTP VARCHAR(20) DEFAULT NULL,
   batBuoc TINYINT(1) NOT NULL DEFAULT 1,
@@ -579,140 +582,132 @@ CREATE TABLE tieuchikiemdinh (
   KEY fk_tckd_nl (maNL),
   KEY fk_tckd_tp (maTP),
   CONSTRAINT fk_tckd_nl FOREIGN KEY (maNL) REFERENCES nguyenlieu (maNL),
-  CONSTRAINT fk_tckd_tp FOREIGN KEY (maTP) REFERENCES thanhpham (maTP)
+  CONSTRAINT fk_tckd_tp FOREIGN KEY (maTP) REFERENCES thanhpham (maTP),
+  CONSTRAINT chk_tckd_xor CHECK ((maNL IS NOT NULL AND maTP IS NULL) OR (maNL IS NULL AND maTP IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO tieuchikiemdinh (maTieuChi, tenTieuChi, quyChuan, loaiHang, maNL, maTP, batBuoc, trangThai) VALUES
-('TC000001', 'Độ ẩm bột mì tiêu chuẩn', 'Độ ẩm ≤ 14.0%, bột tơi mịn không vón cục', 'Nguyên liệu', 'NL001', NULL, 1, 1),
-('TC000002', 'Chỉ số Gluten ướt', 'Hàm lượng Gluten ướt từ 9.5% đến 11.5%', 'Nguyên liệu', 'NL001', NULL, 1, 1),
-('TC000003', 'Cảm quan màu sắc & tạp chất bột mì', 'Trắng ngà tự nhiên, không sâu mọt, không mùi lạ', 'Nguyên liệu', 'NL001', NULL, 1, 1),
-('TC000004', 'Hàm lượng chất béo bơ lạt', 'Chất béo sữa ≥ 82.0%, cấu trúc đồng nhất', 'Nguyên liệu', 'NL003', NULL, 1, 1),
-('TC000005', 'Nhiệt độ giao nhận xe lạnh', 'Nhiệt độ tâm sản phẩm từ 2°C đến 6°C', 'Nguyên liệu', 'NL003', NULL, 1, 1),
-('TC000006', 'Độ tinh khiết đường Saccharose', 'Độ Pol ≥ 99.7%, tinh thể trắng sáng khô ráo', 'Nguyên liệu', 'NL004', NULL, 1, 1),
-('TC000007', 'Độ tươi trứng gà (chỉ số Haugh)', 'Haugh unit ≥ 72 (Hạng AA), vỏ sạch không nứt vỡ', 'Nguyên liệu', 'NL006', NULL, 1, 1),
-('TC000008', 'Cảm quan độ giòn và mùi vị bánh', 'Bánh nướng vàng đều, giòn xốp, thơm bơ tự nhiên', 'Thành phẩm', NULL, 'TP001', 1, 1),
-('TC000009', 'Độ ẩm bánh quy thành phẩm', 'Độ ẩm bánh ≤ 3.5% sau khi làm nguội', 'Thành phẩm', NULL, 'TP001', 1, 1),
-('TC000010', 'Quy cách đóng gói & độ kín hộp thiếc', 'Hộp thiếc không móp méo, màng co niêm phong kín khí', 'Thành phẩm', NULL, 'TP001', 1, 1),
-('TC000011', 'Cảm quan vỏ bánh socola & nhân kem', 'Vỏ socola giòn đắng đặc trưng, nhân kem vani mịn', 'Thành phẩm', NULL, 'TP006', 1, 1),
-('TC000012', 'Kiểm tra ngoại quan thùng carton vận chuyển', 'Thùng carton nguyên vẹn, in rõ NSX/HSD', 'Thành phẩm', NULL, 'TP001', 0, 1);
+INSERT INTO tieuchikiemdinh (maTieuChi, tenTieuChi, quyChuan, maNL, maTP, batBuoc, trangThai) VALUES
+('TC000001', 'Độ ẩm bột mì tiêu chuẩn', 'Độ ẩm <= 14.0%, bột tơi mịn không vón cục', 'NL001', NULL, 1, 1),
+('TC000002', 'Chỉ số Gluten ướt', 'Hàm lượng Gluten ướt từ 9.5% đến 11.5%', 'NL001', NULL, 1, 1),
+('TC000003', 'Cảm quan màu sắc & tạp chất bột mì', 'Trắng ngà tự nhiên, không sâu mọt, không mùi lạ', 'NL001', NULL, 1, 1),
+('TC000004', 'Hàm lượng chất béo bơ lạt', 'Chất béo sữa >= 82.0%, cấu trúc đồng nhất', 'NL003', NULL, 1, 1),
+('TC000005', 'Nhiệt độ giao nhận xe lạnh', 'Nhiệt độ tâm sản phẩm từ 2°C đến 6°C', 'NL003', NULL, 1, 1),
+('TC000006', 'Độ tinh khiết đường Saccharose', 'Độ Pol >= 99.7%, tinh thể trắng sáng khô ráo', 'NL004', NULL, 1, 1),
+('TC000007', 'Độ tươi trứng gà (chỉ số Haugh)', 'Haugh unit >= 72 (Hạng AA), vỏ sạch không nứt vỡ', 'NL006', NULL, 1, 1),
+('TC000008', 'Cảm quan độ giòn và mùi vị bánh', 'Bánh nướng vàng đều, giòn xốp, thơm bơ tự nhiên', NULL, 'TP001', 1, 1),
+('TC000009', 'Độ ẩm bánh quy thành phẩm', 'Độ ẩm bánh <= 3.5% sau khi làm nguội', NULL, 'TP001', 1, 1),
+('TC000010', 'Quy cách đóng gói & độ kín hộp thiếc', 'Hộp thiếc không móp méo, màng co niêm phong kín khí', NULL, 'TP001', 1, 1),
+('TC000011', 'Cảm quan vỏ bánh socola & nhân kem', 'Vỏ socola giòn đắng đặc trưng, nhân kem vani mịn', NULL, 'TP006', 1, 1),
+('TC000012', 'Ngoại quan thùng carton vận chuyển', 'Thùng carton nguyên vẹn, in rõ NSX/HSD', NULL, 'TP001', 0, 1);
 
--- ---------------------------------------------------------------------
--- BẢNG 15: bienbankiemdinh (Lê Minh Thiện Phúc - UC 6.1, 6.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS bienbankiemdinh;
+-- BẢNG 17: bienbankiemdinh
 CREATE TABLE bienbankiemdinh (
-  maBienBan VARCHAR(20) NOT NULL,
-  loaiKiemDinh TINYINT NOT NULL,
+  maBienBan VARCHAR(30) NOT NULL COMMENT 'PK: KDxxxxxx',
+  loaiKiemDinh VARCHAR(30) NOT NULL COMMENT 'Nguyên liệu | Thành phẩm',
   maLoNL VARCHAR(30) DEFAULT NULL,
   maLoTP VARCHAR(30) DEFAULT NULL,
   ngayKiemDinh DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiKiemDinh VARCHAR(20) NOT NULL,
-  ketQuaTongThe TINYINT(1) DEFAULT NULL,
+  nguoiKiemDinh VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Bộ phận QC',
+  ketQuaTongThe VARCHAR(30) DEFAULT NULL COMMENT 'Đạt | Không đạt (NULL khi Nháp)',
   lyDoKhongDat VARCHAR(500) DEFAULT NULL,
   ghiChu VARCHAR(500) DEFAULT NULL,
-  trangThaiBienBan TINYINT NOT NULL DEFAULT 0,
+  trangThaiBienBan VARCHAR(50) NOT NULL DEFAULT 'Nháp' COMMENT 'Nháp | Đã xác nhận',
   PRIMARY KEY (maBienBan),
   KEY fk_bbkd_lonl (maLoNL),
   KEY fk_bbkd_lotp (maLoTP),
   KEY fk_bbkd_nv (nguoiKiemDinh),
   CONSTRAINT fk_bbkd_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
   CONSTRAINT fk_bbkd_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
-  CONSTRAINT fk_bbkd_nv FOREIGN KEY (nguoiKiemDinh) REFERENCES nhanvien (maNV)
+  CONSTRAINT fk_bbkd_nv FOREIGN KEY (nguoiKiemDinh) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_bbkd_loai CHECK (loaiKiemDinh IN ('Nguyên liệu', 'Thành phẩm')),
+  CONSTRAINT chk_bbkd_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_bbkd_kq CHECK (ketQuaTongThe IS NULL OR ketQuaTongThe IN ('Đạt', 'Không đạt')),
+  CONSTRAINT chk_bbkd_tt CHECK (trangThaiBienBan IN ('Nháp', 'Đã xác nhận'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO bienbankiemdinh (maBienBan, loaiKiemDinh, maLoNL, maLoTP, ngayKiemDinh, nguoiKiemDinh, ketQuaTongThe, lyDoKhongDat, ghiChu, trangThaiBienBan) VALUES
-('KD000001', 1, 'LONL_20261001_001', NULL, '2026-09-02 08:30:00', 'NV001', 1, NULL, 'Lô bột mì số 8 đạt chất lượng cao, đủ điều kiện nhập kho', 1),
-('KD000002', 1, 'LONL_20261005_001', NULL, '2026-09-12 09:15:00', 'NV001', 1, NULL, 'Bơ lạt Anchor giữ lạnh 4°C đạt chuẩn', 1),
-('KD000003', 1, 'LONL_20261008_001', NULL, '2026-09-06 14:00:00', 'NV013', 1, NULL, 'Đường Biên Hòa nguyên bao bì, khô tơi', 1),
-('KD000004', 1, 'LONL_20261010_001', NULL, '2026-10-09 10:20:00', 'NV001', 1, NULL, 'Trứng gà Ba Huân đạt chuẩn AA', 1),
-('KD000005', 1, 'LONL_20261025_099', NULL, '2026-10-25 14:30:00', 'NV001', 0, 'Độ ẩm bột mì đo được 16.4% vượt ngưỡng 14.0%, có dấu hiệu vón cục ẩm mốc', 'Lập biên bản trả lại nhà cung cấp NCC01', 1),
-('KD000006', 2, NULL, 'LOTP_20261002_001', '2026-10-02 09:00:00', 'NV001', 1, NULL, 'Bánh quy Danisa 200g vàng giòn đạt chuẩn xuất xưởng', 1),
-('KD000007', 2, NULL, 'LOTP_20261006_001', '2026-10-06 10:15:00', 'NV013', 1, NULL, 'Bánh quy Oreo Vani đạt chuẩn cảm quan & bao bì', 1),
-('KD000008', 2, NULL, 'LOTP_20261025_002', '2026-10-25 16:00:00', 'NV001', 0, 'Bánh nướng quá lửa 15% mẻ hàng, hộp thiếc hở mép không đạt độ kín khí', 'Chuyển điều phối về Kho Hàng Lỗi cách ly', 1),
-('KD000009', 1, 'LONL_20261026_001', NULL, '2026-10-27 08:15:00', 'NV001', NULL, NULL, 'Biên bản nháp đang đo chỉ tiêu mẫu bột mì số 8', 0),
-('KD000010', 2, NULL, 'LOTP_20261027_001', '2026-10-27 09:00:00', 'NV013', NULL, NULL, 'Biên bản nháp đang kiểm tra mẻ bánh quy Danisa mới ra lò', 0);
+('KD000001', 'Nguyên liệu', 'LONL_20261001_001', NULL, '2026-09-02 08:30:00', 'NV001', 'Đạt', NULL, 'Bột mì số 8 đạt chất lượng cao', 'Đã xác nhận'),
+('KD000002', 'Nguyên liệu', 'LONL_20261005_001', NULL, '2026-09-12 09:15:00', 'NV001', 'Đạt', NULL, 'Bơ lạt Anchor giữ lạnh 4°C đạt chuẩn', 'Đã xác nhận'),
+('KD000003', 'Nguyên liệu', 'LONL_20261008_001', NULL, '2026-09-06 14:00:00', 'NV013', 'Đạt', NULL, 'Đường Biên Hòa khô tơi nguyên bao', 'Đã xác nhận'),
+('KD000004', 'Nguyên liệu', 'LONL_20261010_001', NULL, '2026-10-09 10:20:00', 'NV001', 'Đạt', NULL, 'Trứng gà Ba Huân đạt hạng AA', 'Đã xác nhận'),
+('KD000005', 'Nguyên liệu', 'LONL_20261025_099', NULL, '2026-10-25 14:30:00', 'NV001', 'Không đạt', 'Độ ẩm 16.4% vượt ngưỡng 14.0%, có vón cục ẩm mốc', 'Lập biên bản trả NCC01', 'Đã xác nhận'),
+('KD000006', 'Thành phẩm', NULL, 'LOTP_20261002_001', '2026-10-02 09:00:00', 'NV001', 'Đạt', NULL, 'Bánh quy Danisa 200g vàng giòn đạt chuẩn', 'Đã xác nhận'),
+('KD000007', 'Thành phẩm', NULL, 'LOTP_20261006_001', '2026-10-06 10:15:00', 'NV013', 'Đạt', NULL, 'Oreo Vani đạt chuẩn cảm quan & bao bì', 'Đã xác nhận'),
+('KD000008', 'Thành phẩm', NULL, 'LOTP_20261025_002', '2026-10-25 16:00:00', 'NV001', 'Không đạt', 'Bánh nướng quá lửa 15% mẻ, hộp thiếc hở mép', 'Điều phối về Kho Hàng Lỗi cách ly', 'Đã xác nhận');
 
--- ---------------------------------------------------------------------
--- BẢNG 16: chitietkiemdinh (Lê Minh Thiện Phúc - Bổ sung theo feedback GVHD)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietkiemdinh;
+-- BẢNG 18: chitietkiemdinh
 CREATE TABLE chitietkiemdinh (
-  maChiTiet VARCHAR(20) NOT NULL,
-  maBienBan VARCHAR(20) NOT NULL,
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTKDxxxxxx',
+  maBienBan VARCHAR(30) NOT NULL,
   maTieuChi VARCHAR(20) NOT NULL,
   giaTriDoThucTe VARCHAR(100) DEFAULT NULL,
-  danhGia TINYINT(1) DEFAULT NULL,
+  danhGia TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1: Đạt, 0: Không đạt',
   ghiChu VARCHAR(255) DEFAULT NULL,
   PRIMARY KEY (maChiTiet),
   UNIQUE KEY uq_ctkd_bb_tc (maBienBan, maTieuChi),
   KEY fk_ctkd_tc (maTieuChi),
   CONSTRAINT fk_ctkd_bb FOREIGN KEY (maBienBan) REFERENCES bienbankiemdinh (maBienBan) ON DELETE CASCADE,
-  CONSTRAINT fk_ctkd_tc FOREIGN KEY (maTieuChi) REFERENCES tieuchikiemdinh (maTieuChi)
+  CONSTRAINT fk_ctkd_tc FOREIGN KEY (maTieuChi) REFERENCES tieuchikiemdinh (maTieuChi),
+  CONSTRAINT chk_ctkd_dg CHECK (danhGia IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO chitietkiemdinh (maChiTiet, maBienBan, maTieuChi, giaTriDoThucTe, danhGia, ghiChu) VALUES
-('CTKD000001', 'KD000001', 'TC000001', '13.1%', 1, 'Đạt độ ẩm tiêu chuẩn'),
-('CTKD000002', 'KD000001', 'TC000002', '10.5%', 1, 'Hàm lượng Gluten tốt'),
+('CTKD000001', 'KD000001', 'TC000001', '13.1%', 1, 'Đạt độ ẩm'),
+('CTKD000002', 'KD000001', 'TC000002', '10.5%', 1, 'Gluten tốt'),
 ('CTKD000003', 'KD000001', 'TC000003', 'Trắng ngà mịn', 1, 'Không tạp chất'),
-('CTKD000004', 'KD000002', 'TC000004', '82.6%', 1, 'Đạt độ béo sữa'),
-('CTKD000005', 'KD000002', 'TC000005', '3.8°C', 1, 'Xe lạnh duy trì nhiệt tốt'),
-('CTKD000006', 'KD000003', 'TC000006', '99.8%', 1, 'Đường trắng tinh khiết'),
-('CTKD000007', 'KD000004', 'TC000007', 'Haugh 76', 1, 'Trứng tươi đạt chuẩn AA'),
-('CTKD000008', 'KD000005', 'TC000001', '16.4%', 0, 'Vượt ngưỡng độ ẩm cho phép (≤ 14.0%)'),
+('CTKD000004', 'KD000002', 'TC000004', '82.6%', 1, 'Đạt độ béo'),
+('CTKD000005', 'KD000002', 'TC000005', '3.8°C', 1, 'Nhiệt độ xe lạnh đạt'),
+('CTKD000006', 'KD000003', 'TC000006', '99.8%', 1, 'Đường tinh khiết'),
+('CTKD000007', 'KD000004', 'TC000007', 'Haugh 76', 1, 'Trứng hạng AA'),
+('CTKD000008', 'KD000005', 'TC000001', '16.4%', 0, 'Vượt ngưỡng <= 14.0%'),
 ('CTKD000009', 'KD000005', 'TC000003', 'Vón cục nhẹ', 0, 'Không đạt cảm quan'),
-('CTKD000010', 'KD000006', 'TC000008', 'Vàng giòn thơm bơ', 1, 'Đạt chuẩn cảm quan'),
-('CTKD000011', 'KD000006', 'TC000009', '2.8%', 1, 'Độ ẩm bánh đạt chuẩn'),
-('CTKD000012', 'KD000006', 'TC000010', 'Kín khí 100%', 1, 'Hộp thiếc nguyên vẹn'),
+('CTKD000010', 'KD000006', 'TC000008', 'Vàng giòn thơm bơ', 1, 'Đạt chuẩn'),
+('CTKD000011', 'KD000006', 'TC000009', '2.8%', 1, 'Đạt độ ẩm bánh'),
+('CTKD000012', 'KD000006', 'TC000010', 'Kín khí 100%', 1, 'Hộp nguyên vẹn'),
 ('CTKD000013', 'KD000007', 'TC000011', 'Giòn thơm nhân mịn', 1, 'Đạt chuẩn'),
-('CTKD000014', 'KD000008', 'TC000008', 'Màu sẫm cháy cạnh', 0, 'Bánh nướng quá nhiệt'),
-('CTKD000015', 'KD000008', 'TC000010', 'Hở nắp 12 hộp', 0, 'Không đạt kín khí'),
-('CTKD000016', 'KD000009', 'TC000001', '13.4%', 1, 'Đã đo xong độ ẩm'),
-('CTKD000017', 'KD000009', 'TC000002', NULL, NULL, 'Đang chờ kết quả phòng Lab'),
-('CTKD000018', 'KD000010', 'TC000008', 'Vàng đều thơm bơ', 1, 'Đã kiểm cảm quan');
+('CTKD000014', 'KD000008', 'TC000008', 'Sẫm màu cháy cạnh', 0, 'Quá nhiệt lò'),
+('CTKD000015', 'KD000008', 'TC000010', 'Hở nắp 12 hộp', 0, 'Không đạt kín khí');
 
 
 -- =====================================================================
--- PHẦN 5: YÊU CẦU NHẬP, IMPORT EXCEL BỔ SUNG (UC 1.1), ĐIỀU PHỐI & NHẬP KHO (4 BẢNG: 17 -> 20)
+-- PHẦN 5: TIẾP NHẬN EXCEL (UC 1.1), ĐIỀU PHỐI NHẬP & NHẬP KHO (4 BẢNG: 19 -> 22)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 17: phieuyeucaunhap (Trần Văn Sang - UC 1.1: Hỗ trợ Import Excel Nhập bổ sung)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS phieuyeucaunhap;
+-- BẢNG 19: phieuyeucaunhap
 CREATE TABLE phieuyeucaunhap (
-  maPhieuYeuCau VARCHAR(30) NOT NULL,
+  maPhieuYeuCau VARCHAR(30) NOT NULL COMMENT 'PK: PYCN_YYYYMMDD_xxx (Nguồn tạo từ Import Excel UC 1.1)',
   ngayYeuCau DATE NOT NULL,
   ngayGiaoDuKien DATE DEFAULT NULL,
   nguoiYeuCau VARCHAR(100) NOT NULL,
-  loaiYeuCau VARCHAR(50) NOT NULL DEFAULT 'Nhập nguyên liệu từ NCC',
+  loaiYeuCau VARCHAR(50) NOT NULL DEFAULT 'Nhập mới từ NCC',
   maNCC VARCHAR(20) DEFAULT NULL,
-  maChungTuGoc VARCHAR(50) DEFAULT NULL,
+  maKeHoach VARCHAR(20) DEFAULT NULL,
+  maChungTuGoc VARCHAR(50) DEFAULT NULL COMMENT 'Số PO, mã xưởng hoặc mã file Excel Import (UC 1.1)',
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ kiểm định',
   PRIMARY KEY (maPhieuYeuCau),
   KEY fk_pycn_ncc (maNCC),
-  CONSTRAINT fk_pycn_ncc FOREIGN KEY (maNCC) REFERENCES nhacungcap (maNCC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY fk_pycn_khsx (maKeHoach),
+  CONSTRAINT fk_pycn_ncc FOREIGN KEY (maNCC) REFERENCES nhacungcap (maNCC),
+  CONSTRAINT fk_pycn_khsx FOREIGN KEY (maKeHoach) REFERENCES kehoachsanxuat (maKeHoach),
+  CONSTRAINT chk_pycn_loai CHECK (loaiYeuCau IN ('Nhập mới từ NCC', 'Nhập bổ sung', 'Nhập điều chỉnh', 'Nhập thành phẩm từ sản xuất')),
+  CONSTRAINT chk_pycn_tt CHECK (trangThai IN ('Chờ kiểm định', 'Đã kiểm định - Đạt', 'Đã kiểm định - Không đạt', 'Đang điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Phiếu yêu cầu nhập tiếp nhận qua Import Excel UC 1.1 (NCC hoặc Phân xưởng)';
 
-INSERT INTO phieuyeucaunhap (maPhieuYeuCau, ngayYeuCau, ngayGiaoDuKien, nguoiYeuCau, loaiYeuCau, maNCC, maChungTuGoc, trangThai) VALUES
--- Phiếu nhập nguyên liệu định kỳ từ Nhà cung cấp
-('PYCN20261021001', '2026-10-21', '2026-10-23', 'Trần Văn Sang', 'Nhập nguyên liệu từ NCC', 'NCC01', 'PO-LMVN-2026-088', 'Đã điều phối'),
-('PYCN20261022001', '2026-10-22', '2026-10-25', 'Trần Văn Sang', 'Nhập nguyên liệu từ NCC', 'NCC02', 'PO-FONT-2026-091', 'Đã điều phối'),
-('PYCN20261025001', '2026-10-25', '2026-10-27', 'Trần Thanh Toàn', 'Nhập nguyên liệu từ NCC', 'NCC03', 'PO-SBT-2026-102', 'Chờ kiểm định'),
--- Phiếu NHẬP BỔ SUNG đầu vào từ Import File Excel thông qua Use Case 1.1
-('PYCN20261027001', '2026-10-27', '2026-10-28', 'Trần Văn Sang', 'Nhập bổ sung', 'NCC01', 'EXCEL-IMPORT-20261027-01', 'Chờ kiểm định'),
-('PYCN20261027002', '2026-10-27', '2026-10-29', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC04', 'EXCEL-IMPORT-20261027-02', 'Chờ kiểm định'),
--- Phiếu yêu cầu nhập thành phẩm từ phân xưởng sản xuất (cho Lộc test UC 3.1 Điều phối nhập TP)
-('PYCN20261025002', '2026-10-25', '2026-10-26', 'Nguyễn Hữu Lộc', 'Nhập thành phẩm từ phân xưởng', NULL, 'KHSX-2026-Q4-01', 'Đã kiểm định - Đạt'),
-('PYCN20261026001', '2026-10-26', '2026-10-27', 'Nguyễn Hữu Lộc', 'Nhập thành phẩm từ phân xưởng', NULL, 'KHSX-2026-Q4-02', 'Đã điều phối');
+INSERT INTO phieuyeucaunhap (maPhieuYeuCau, ngayYeuCau, ngayGiaoDuKien, nguoiYeuCau, loaiYeuCau, maNCC, maKeHoach, maChungTuGoc, trangThai) VALUES
+('PYCN_20261021_001', '2026-10-21', '2026-10-23', 'Trần Thanh Toàn', 'Nhập mới từ NCC', 'NCC01', NULL, 'EXCEL-NCC-20261021-01', 'Đã điều phối'),
+('PYCN_20261022_001', '2026-10-22', '2026-10-25', 'Trần Bích Thuận', 'Nhập mới từ NCC', 'NCC02', NULL, 'EXCEL-NCC-20261022-01', 'Đã điều phối'),
+('PYCN_20261027_001', '2026-10-27', '2026-10-28', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC01', NULL, 'EXCEL-IMPORT-20261027-01', 'Chờ kiểm định'),
+('PYCN_20261027_002', '2026-10-27', '2026-10-29', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC04', NULL, 'EXCEL-IMPORT-20261027-02', 'Chờ kiểm định'),
+('PYCN_20261025_001', '2026-10-25', '2026-10-26', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026100101', 'EXCEL-PX1-20261025', 'Đã kiểm định - Đạt'),
+('PYCN_20261026_001', '2026-10-26', '2026-10-27', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101002', 'EXCEL-PX2-20261026', 'Đã điều phối');
 
--- ---------------------------------------------------------------------
--- BẢNG 18: chitietyeucaunhap (Trần Văn Sang - UC 1.1 Chi tiết dòng Import Excel & Yêu cầu nhập)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietyeucaunhap;
+-- BẢNG 20: chitietyeucaunhap
 CREATE TABLE chitietyeucaunhap (
-  maChiTiet VARCHAR(30) NOT NULL,
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTYCNxxxxxx',
   maPhieuYeuCau VARCHAR(30) NOT NULL,
-  maMatHang VARCHAR(20) NOT NULL,
+  maNL VARCHAR(20) DEFAULT NULL,
+  maTP VARCHAR(20) DEFAULT NULL,
   soLuongYeuCau DECIMAL(12,2) NOT NULL,
   donViTinh VARCHAR(20) NOT NULL,
   quyCachDongGoi VARCHAR(100) DEFAULT NULL,
@@ -720,340 +715,331 @@ CREATE TABLE chitietyeucaunhap (
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ xử lý',
   PRIMARY KEY (maChiTiet),
   KEY fk_ctycn_phieu (maPhieuYeuCau),
-  CONSTRAINT fk_ctycn_phieu FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucaunhap (maPhieuYeuCau) ON DELETE CASCADE
+  KEY fk_ctycn_nl (maNL),
+  KEY fk_ctycn_tp (maTP),
+  CONSTRAINT fk_ctycn_phieu FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucaunhap (maPhieuYeuCau) ON DELETE CASCADE,
+  CONSTRAINT fk_ctycn_nl FOREIGN KEY (maNL) REFERENCES nguyenlieu (maNL),
+  CONSTRAINT fk_ctycn_tp FOREIGN KEY (maTP) REFERENCES thanhpham (maTP),
+  CONSTRAINT chk_ctycn_xor CHECK ((maNL IS NOT NULL AND maTP IS NULL) OR (maNL IS NULL AND maTP IS NOT NULL)),
+  CONSTRAINT chk_ctycn_sl CHECK (soLuongYeuCau > 0),
+  CONSTRAINT chk_ctycn_tt CHECK (trangThai IN ('Chờ xử lý', 'Đã điều phối', 'Hoàn tất'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietyeucaunhap (maChiTiet, maPhieuYeuCau, maMatHang, soLuongYeuCau, donViTinh, quyCachDongGoi, maLo, trangThai) VALUES
--- Chi tiết phiếu nhập từ NCC
-('CTYCN000001', 'PYCN20261021001', 'NL001', 2000.00, 'Kg', 'Bao PP 25kg (80 bao)', 'LONL_20261022_001', 'Đã điều phối'),
-('CTYCN000002', 'PYCN20261021001', 'NL002', 1500.00, 'Kg', 'Bao PP 25kg (60 bao)', 'LONL_20261022_002', 'Đã điều phối'),
-('CTYCN000003', 'PYCN20261022001', 'NL003', 900.00, 'Kg', 'Thùng carton lạnh 25kg', 'LONL_20261023_001', 'Đã điều phối'),
-('CTYCN000004', 'PYCN20261025001', 'NL004', 3000.00, 'Kg', 'Bao tải 50kg (60 bao)', 'LONL_20261026_004', 'Chờ xử lý'),
--- Chi tiết dòng hàng NHẬP BỔ SUNG được Import từ Excel (Use Case 1.1)
-('CTYCN000005', 'PYCN20261027001', 'NL001', 2500.00, 'Kg', 'Bao 25kg - Bổ sung ca nướng tăng cường', 'LONL_20261026_001', 'Chờ xử lý'),
-('CTYCN000006', 'PYCN20261027001', 'NL002', 1800.00, 'Kg', 'Bao 25kg - Bổ sung nguyên liệu Q4', 'LONL_20261026_002', 'Chờ xử lý'),
-('CTYCN000007', 'PYCN20261027002', 'NL006', 4000.00, 'Quả', 'Khay nhựa 30 quả - Nhập bổ sung khẩn', 'LONL_20261026_006', 'Chờ xử lý'),
-('CTYCN000008', 'PYCN20261027002', 'NL011', 600.00, 'Kg', 'Bao hút chân không 20kg', 'LONL_20261026_008', 'Chờ xử lý'),
--- Chi tiết phiếu nhập thành phẩm từ phân xưởng (Cho Lộc test UC 3.1 Điều phối nhập TP)
-('CTYCN000009', 'PYCN20261025002', 'TP001', 900.00, 'Hộp', '24 hộp/thùng (37.5 thùng)', 'LOTP_20261025_001', 'Chờ xử lý'),
-('CTYCN000010', 'PYCN20261025002', 'TP003', 250.00, 'Hộp', '6 hộp/thùng (Lô lỗi QC cách ly)', 'LOTP_20261025_002', 'Chờ xử lý'),
-('CTYCN000011', 'PYCN20261026001', 'TP001', 1200.00, 'Hộp', '24 hộp/thùng (50 thùng)', 'LOTP_20261026_001', 'Đã điều phối'),
-('CTYCN000012', 'PYCN20261026001', 'TP004', 1500.00, 'Gói', '20 gói/thùng (75 thùng)', 'LOTP_20261026_003', 'Đã điều phối');
+INSERT INTO chitietyeucaunhap (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh, quyCachDongGoi, maLo, trangThai) VALUES
+('CTYCN000001', 'PYCN_20261021_001', 'NL001', NULL, 2000.00, 'Kg', 'Bao PP 25kg (80 bao)', 'LONL_20261022_001', 'Đã điều phối'),
+('CTYCN000002', 'PYCN_20261021_001', 'NL002', NULL, 1500.00, 'Kg', 'Bao PP 25kg (60 bao)', 'LONL_20261022_002', 'Đã điều phối'),
+('CTYCN000003', 'PYCN_20261022_001', 'NL003', NULL, 900.00, 'Kg', 'Thùng lạnh 25kg', 'LONL_20261023_001', 'Đã điều phối'),
+('CTYCN000004', 'PYCN_20261027_001', 'NL001', NULL, 2500.00, 'Kg', 'Import Excel bổ sung ca nướng', 'LONL_20261026_001', 'Chờ xử lý'),
+('CTYCN000005', 'PYCN_20261027_001', 'NL002', NULL, 1800.00, 'Kg', 'Import Excel bổ sung Q4', 'LONL_20261026_002', 'Chờ xử lý'),
+('CTYCN000006', 'PYCN_20261027_002', 'NL006', NULL, 4000.00, 'Quả', 'Khay 30 quả - Excel bổ sung', 'LONL_20261026_003', 'Chờ xử lý'),
+('CTYCN000007', 'PYCN_20261027_002', 'NL011', NULL, 600.00, 'Kg', 'Bao hút chân không 20kg', 'LONL_20261026_004', 'Chờ xử lý'),
+('CTYCN000008', 'PYCN_20261025_001', NULL, 'TP001', 900.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261025_001', 'Chờ xử lý'),
+('CTYCN000009', 'PYCN_20261025_001', NULL, 'TP003', 250.00, 'Hộp', '6 hộp/thùng (Lô lỗi QC)', 'LOTP_20261025_002', 'Chờ xử lý'),
+('CTYCN000010', 'PYCN_20261026_001', NULL, 'TP001', 1200.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261026_001', 'Đã điều phối'),
+('CTYCN000011', 'PYCN_20261026_001', NULL, 'TP004', 1500.00, 'Gói', '20 gói/thùng', 'LOTP_20261026_002', 'Đã điều phối');
 
--- ---------------------------------------------------------------------
--- BẢNG 19: lenhdieuphoinhap (Trần Văn Sang - UC 1.3 & Nguyễn Hữu Lộc - UC 3.1)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS lenhdieuphoinhap;
+-- BẢNG 21: lenhdieuphoinhap
 CREATE TABLE lenhdieuphoinhap (
-  maLenhDieuPhoi VARCHAR(30) NOT NULL,
-  maPhieuYeuCau VARCHAR(30) DEFAULT NULL,
-  loaiHang VARCHAR(20) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
+  maLenhDieuPhoi VARCHAR(30) NOT NULL COMMENT 'PK: LDPN_YYYYMMDD_xxx',
+  maPhieuYeuCau VARCHAR(30) NOT NULL,
+  maLoNL VARCHAR(30) DEFAULT NULL,
+  maLoTP VARCHAR(30) DEFAULT NULL,
   maKhoTiepNhan VARCHAR(20) NOT NULL,
   soLuongPhanBo DECIMAL(12,2) NOT NULL,
   ngayDieuPhoi DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiDieuPhoi VARCHAR(100) NOT NULL,
+  nguoiDieuPhoi VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Quản lý kho',
   lyDoGiaiTrinh VARCHAR(255) DEFAULT NULL,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ nhập kho',
   PRIMARY KEY (maLenhDieuPhoi),
-  KEY fk_lenhdieuphoinhap_kho (maKhoTiepNhan),
-  KEY fk_lenhdieuphoinhap_pycn (maPhieuYeuCau),
-  CONSTRAINT fk_lenhdieuphoinhap_kho FOREIGN KEY (maKhoTiepNhan) REFERENCES kho (maKho),
-  CONSTRAINT fk_lenhdieuphoinhap_pycn FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucaunhap (maPhieuYeuCau)
+  KEY fk_ldpn_pycn (maPhieuYeuCau),
+  KEY fk_ldpn_lonl (maLoNL),
+  KEY fk_ldpn_lotp (maLoTP),
+  KEY fk_ldpn_kho (maKhoTiepNhan),
+  KEY fk_ldpn_nv (nguoiDieuPhoi),
+  CONSTRAINT fk_ldpn_pycn FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucaunhap (maPhieuYeuCau),
+  CONSTRAINT fk_ldpn_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_ldpn_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_ldpn_kho FOREIGN KEY (maKhoTiepNhan) REFERENCES kho (maKho),
+  CONSTRAINT fk_ldpn_nv FOREIGN KEY (nguoiDieuPhoi) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_ldpn_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_ldpn_sl CHECK (soLuongPhanBo > 0),
+  CONSTRAINT chk_ldpn_tt CHECK (trangThai IN ('Chờ nhập kho', 'Đã nhập kho', 'Đã hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, loaiHang, maLo, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
--- 1. Lệnh nhập THÀNH PHẨM (Dành cho Lộc test UC 3.2 Lập phiếu nhập TP)
-('LDPN_TP_001', 'PYCN20261026001', 'TP', 'LOTP_20261026_001', 'KHO_TP_01', 1200.00, '2026-10-26 08:30:00', 'NV003', 'Tiếp nhận mẻ bánh quy bơ Danisa 200g từ PX1', 'Chờ nhập kho'),
-('LDPN_TP_002', 'PYCN20261026001', 'TP', 'LOTP_20261026_002', 'KHO_TP_01', 800.00, '2026-10-26 09:15:00', 'NV003', 'Tiếp nhận mẻ bánh quy bơ Danisa Hộp thiếc 454g', 'Chờ nhập kho'),
-('LDPN_TP_003', 'PYCN20261026001', 'TP', 'LOTP_20261026_003', 'KHO_TP_01', 1500.00, '2026-10-26 10:00:00', 'NV004', 'Nhập kho bánh quy Cosy Marie Kinh Đô 300g đóng thùng', 'Chờ nhập kho'),
-('LDPN_TP_004', 'PYCN20261026001', 'TP', 'LOTP_20261026_004', 'KHO_TP_01', 1000.00, '2026-10-26 11:20:00', 'NV004', 'Tiếp nhận bánh quy Cosy Mè dinh dưỡng từ PX2', 'Chờ nhập kho'),
-('LDPN_TP_005', 'PYCN20261026001', 'TP', 'LOTP_20261026_005', 'KHO_TP_01', 2000.00, '2026-10-26 13:45:00', 'NV003', 'Nhập kho lô bánh quy Oreo Vani từ xưởng kẹp kem PX3', 'Chờ nhập kho'),
-('LDPN_TP_006', 'PYCN20261026001', 'TP', 'LOTP_20261026_006', 'KHO_TP_01', 1400.00, '2026-10-26 14:30:00', 'NV004', 'Tiếp nhận bánh cracker AFC Lúa mì dinh dưỡng', 'Chờ nhập kho'),
-('LDPN_TP_007', 'PYCN20261026001', 'TP', 'LOTP_20261026_007', 'KHO_TP_02', 1100.00, '2026-10-26 15:10:00', 'NV003', 'Tiếp nhận mẻ bánh cracker AFC Tảo biển xanh', 'Chờ nhập kho'),
-('LDPN_TP_008', 'PYCN20261026001', 'TP', 'LOTP_20261026_008', 'KHO_TP_02', 900.00, '2026-10-26 15:50:00', 'NV004', 'Nhập kho bánh quy dừa nướng Bến Tre thơm giòn', 'Chờ nhập kho'),
-('LDPN_TP_009', 'PYCN20261026001', 'TP', 'LOTP_20261026_009', 'KHO_TP_02', 600.00, '2026-10-26 16:30:00', 'NV003', 'Nhập mẻ bánh gừng quế mùa vụ Giáng Sinh', 'Chờ nhập kho'),
-('LDPN_TP_010', 'PYCN20261026001', 'TP', 'LOTP_20261026_010', 'KHO_TP_01', 1250.00, '2026-10-26 17:00:00', 'NV004', 'Tiếp nhận bánh quy socola chip Choreo giòn tan', 'Chờ nhập kho'),
-('LDPN_TP_DONE_01', 'PYCN20261025002', 'TP', 'LOTP_20261002_001', 'KHO_TP_01', 600.00, '2026-10-02 08:30:00', 'NV003', 'Đã nhập xong mẻ Danisa 200g đầu tháng', 'Hoàn tất nhập kho'),
-('LDPN_TP_DONE_02', 'PYCN20261025002', 'TP', 'LOTP_20261006_001', 'KHO_TP_01', 2000.00, '2026-10-06 09:00:00', 'NV004', 'Đã nhập xong lô bánh Oreo kem vani', 'Hoàn tất nhập kho (Hao hụt)'),
--- 2. Lệnh nhập NGUYÊN LIỆU (Dành cho Sang test UC 1.4 Lập phiếu nhập NL)
-('LDPN_NL_001', 'PYCN20261021001', 'NL', 'LONL_20261022_001', 'KHO_NVL_01', 2000.00, '2026-10-22 09:00:00', 'NV004', 'Điều phối nhập kho 2 tấn bột mì số 8 từ NCC Lúa Mì VN', 'Chờ nhập kho'),
-('LDPN_NL_002', 'PYCN20261021001', 'NL', 'LONL_20261022_002', 'KHO_NVL_01', 1500.00, '2026-10-22 10:30:00', 'NV004', 'Điều phối 1.5 tấn bột mì số 11 làm bánh Cosy', 'Chờ nhập kho'),
-('LDPN_NL_003', 'PYCN20261022001', 'NL', 'LONL_20261023_001', 'KHO_NVL_02', 900.00, '2026-10-23 11:15:00', 'NV003', 'Nhập kho lạnh 900kg bơ lạt Anchor giao bằng xe lạnh', 'Chờ nhập kho'),
-('LDPN_NL_004', 'PYCN20261022001', 'NL', 'LONL_20261023_002', 'KHO_NVL_01', 2200.00, '2026-10-23 14:00:00', 'NV004', 'Điều phối nhập đường tinh luyện Biên Hòa Pure', 'Chờ nhập kho'),
-('LDPN_NL_005', 'PYCN20261022001', 'NL', 'LONL_20261024_001', 'KHO_NVL_01', 1100.00, '2026-10-24 15:30:00', 'NV003', 'Nhập sữa bột béo nguyên kem Fonterra New Zealand', 'Chờ nhập kho'),
-('LDPN_NL_006', 'PYCN20261022001', 'NL', 'LONL_20261024_002', 'KHO_NVL_01', 300.00, '2026-10-24 16:15:00', 'NV004', 'Nhập bột nở Alsa Pháp phục vụ dây chuyền nướng', 'Chờ nhập kho'),
-('LDPN_NL_DONE_01', 'PYCN20261021001', 'NL', 'LONL_20261001_001', 'KHO_NVL_01', 1000.00, '2026-10-01 08:30:00', 'NV004', 'Đã nhập xong bột mì số 8 lô 001', 'Hoàn tất nhập kho'),
-('LDPN_NL_DONE_02', 'PYCN20261022001', 'NL', 'LONL_20261005_001', 'KHO_NVL_02', 800.00, '2026-10-05 09:45:00', 'NV003', 'Đã nhập xong bơ lạt Anchor lô 001', 'Hoàn tất nhập kho');
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261026_001', 'PYCN_20261026_001', NULL, 'LOTP_20261026_001', 'KHO_TP_01', 1200.00, '2026-10-26 08:30:00', 'NV003', 'Tiếp nhận mẻ Danisa 200g từ PX1', 'Chờ nhập kho'),
+('LDPN_20261026_002', 'PYCN_20261026_001', NULL, 'LOTP_20261026_002', 'KHO_TP_01', 1500.00, '2026-10-26 10:00:00', 'NV004', 'Nhập kho bánh quy Cosy Marie 300g', 'Chờ nhập kho'),
+('LDPN_20261026_003', 'PYCN_20261026_001', NULL, 'LOTP_20261026_003', 'KHO_TP_01', 2000.00, '2026-10-26 13:45:00', 'NV003', 'Nhập kho lô Oreo Vani từ PX3', 'Chờ nhập kho'),
+('LDPN_20261002_001', 'PYCN_20261025_001', NULL, 'LOTP_20261002_001', 'KHO_TP_01', 600.00, '2026-10-02 08:30:00', 'NV003', 'Đã nhập mẻ Danisa đầu tháng', 'Đã nhập kho'),
+('LDPN_20261006_001', 'PYCN_20261025_001', NULL, 'LOTP_20261006_001', 'KHO_TP_01', 2000.00, '2026-10-06 09:00:00', 'NV004', 'Đã nhập lô Oreo Vani', 'Đã nhập kho'),
+('LDPN_20261022_001', 'PYCN_20261021_001', 'LONL_20261022_001', NULL, 'KHO_NVL_01', 2000.00, '2026-10-22 09:00:00', 'NV004', 'Điều phối 2 tấn bột mì số 8 vào Kho khô', 'Chờ nhập kho'),
+('LDPN_20261022_002', 'PYCN_20261021_001', 'LONL_20261022_002', NULL, 'KHO_NVL_01', 1500.00, '2026-10-22 10:30:00', 'NV004', 'Điều phối 1.5 tấn bột mì số 11 vào Kho khô', 'Chờ nhập kho'),
+('LDPN_20261023_001', 'PYCN_20261022_001', 'LONL_20261023_001', NULL, 'KHO_NVL_02', 900.00, '2026-10-23 11:15:00', 'NV003', 'Điều phối 900kg bơ Anchor vào Kho lạnh', 'Chờ nhập kho'),
+('LDPN_20261001_001', 'PYCN_20261021_001', 'LONL_20261001_001', NULL, 'KHO_NVL_01', 1000.00, '2026-10-01 08:30:00', 'NV004', 'Đã nhập bột mì số 8 lô 001', 'Đã nhập kho'),
+('LDPN_20261005_001', 'PYCN_20261022_001', 'LONL_20261005_001', NULL, 'KHO_NVL_02', 800.00, '2026-10-05 09:45:00', 'NV003', 'Đã nhập bơ Anchor lô 001', 'Đã nhập kho');
 
--- ---------------------------------------------------------------------
--- BẢNG 20: phieunhapkho (Nguyễn Hữu Lộc - UC 3.2 & Trần Văn Sang - UC 1.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS phieunhapkho;
+-- BẢNG 22: phieunhapkho
 CREATE TABLE phieunhapkho (
-  maPNK VARCHAR(30) NOT NULL,
+  maPNK VARCHAR(30) NOT NULL COMMENT 'PK: PNK_YYYYMMDD_xxx',
   maLenhDieuPhoi VARCHAR(30) NOT NULL,
   maViTri VARCHAR(20) NOT NULL,
   ngayNhapThucTe DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiLap VARCHAR(100) NOT NULL,
+  nguoiLap VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Nhân viên kho',
   slThucNhap DECIMAL(12,2) NOT NULL,
   soLuongChenhLech DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   lyDoChenhLech VARCHAR(255) DEFAULT NULL,
   ghiChu VARCHAR(500) DEFAULT NULL,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Hoàn tất',
   PRIMARY KEY (maPNK),
-  KEY fk_phieunhapkho_lenh (maLenhDieuPhoi),
-  KEY fk_phieunhapkho_vitri (maViTri),
-  CONSTRAINT fk_phieunhapkho_lenh FOREIGN KEY (maLenhDieuPhoi) REFERENCES lenhdieuphoinhap (maLenhDieuPhoi),
-  CONSTRAINT fk_phieunhapkho_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri)
+  KEY fk_pnk_ldpn (maLenhDieuPhoi),
+  KEY fk_pnk_vitri (maViTri),
+  KEY fk_pnk_nv (nguoiLap),
+  CONSTRAINT fk_pnk_ldpn FOREIGN KEY (maLenhDieuPhoi) REFERENCES lenhdieuphoinhap (maLenhDieuPhoi),
+  CONSTRAINT fk_pnk_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT fk_pnk_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_pnk_sl CHECK (slThucNhap >= 0 AND soLuongChenhLech >= 0),
+  CONSTRAINT chk_pnk_tt CHECK (trangThai IN ('Hoàn tất', 'Đã hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO phieunhapkho (maPNK, maLenhDieuPhoi, maViTri, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) VALUES
-('PNK_TP_20261002_001', 'LDPN_TP_DONE_01', 'B1-K01-T01', '2026-10-02 09:30:00', 'NV006', 600.00, 0.00, NULL, 'Bao bì nguyên vẹn, xếp ngay ngắn lên kệ B1-K01-T01', 'Hoàn tất'),
-('PNK_TP_20261006_001', 'LDPN_TP_DONE_02', 'B2-K02-T01', '2026-10-06 10:45:00', 'NV006', 1980.00, 20.00, 'Hao hụt 20 thanh do móp méo va đập trong khay xe nâng', 'Đã lập biên bản hao hụt khi nhập kho', 'Hoàn tất'),
-('PNK_NL_20261001_001', 'LDPN_NL_DONE_01', 'A1-K01-T01', '2026-10-01 09:15:00', 'NV005', 1000.00, 0.00, NULL, 'Đủ 40 bao 25kg bột mì số 8, kê pallet gỗ sạch sẽ', 'Hoàn tất'),
-('PNK_NL_20261005_001', 'LDPN_NL_DONE_02', 'L1-K01-T01', '2026-10-05 10:30:00', 'NV005', 800.00, 0.00, NULL, 'Bơ lạt Anchor đưa thẳng vào kho mát 4 độ C', 'Hoàn tất');
+('PNK_20261002_001', 'LDPN_20261002_001', 'B1-K01-T01', '2026-10-02 09:30:00', 'NV006', 600.00, 0.00, NULL, 'Bao bì nguyên vẹn, xếp kệ B1-K01-T01', 'Hoàn tất'),
+('PNK_20261006_001', 'LDPN_20261006_001', 'B2-K02-T01', '2026-10-06 10:45:00', 'NV006', 1980.00, 20.00, 'Hao hụt 20 thanh do móp méo va đập xe nâng', 'Đã ghi nhận hao hụt thực nhập', 'Hoàn tất'),
+('PNK_20261001_001', 'LDPN_20261001_001', 'A1-K01-T01', '2026-10-01 09:15:00', 'NV005', 1000.00, 0.00, NULL, 'Đủ 40 bao 25kg bột mì số 8', 'Hoàn tất'),
+('PNK_20261005_001', 'LDPN_20261005_001', 'L1-K01-T01', '2026-10-05 10:30:00', 'NV005', 800.00, 0.00, NULL, 'Bơ lạt Anchor vào kho lạnh 4°C', 'Hoàn tất');
 
 
 -- =====================================================================
--- PHẦN 6: YÊU CẦU XUẤT, ĐIỀU PHỐI FEFO, XUẤT KHO & XUẤT BỔ SUNG (7 BẢNG: 21 -> 27)
+-- PHẦN 6: YÊU CẦU XUẤT, ĐIỀU PHỐI FEFO, XUẤT KHO & XUẤT BỔ SUNG (7 BẢNG: 23 -> 29)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 21: phieuyeucauxuat (Trần Thanh Toàn - UC 2.4 & Trần Bích Thuận - UC 4.1)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS phieuyeucauxuat;
+-- BẢNG 23: phieuyeucauxuat
 CREATE TABLE phieuyeucauxuat (
-  maPhieuYeuCau VARCHAR(30) NOT NULL,
-  loaiYeuCau VARCHAR(20) NOT NULL,
+  maPhieuYeuCau VARCHAR(30) NOT NULL COMMENT 'PK: PYCX_YYYYMMDD_xxx (Nguồn Import Excel từ Xưởng/Phòng KD qua UC 1.1)',
+  loaiYeuCau VARCHAR(50) NOT NULL DEFAULT 'Xuất nguyên liệu',
   maKeHoach VARCHAR(20) DEFAULT NULL,
-  xuongYeuCau VARCHAR(150) NOT NULL,
+  xuongYeuCau VARCHAR(100) NOT NULL,
   ngayYeuCau DATE NOT NULL,
   nguoiYeuCau VARCHAR(100) NOT NULL,
   lyDoXuat VARCHAR(255) DEFAULT NULL,
-  tongSoLuong DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  tongSoLuong DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ điều phối',
   PRIMARY KEY (maPhieuYeuCau),
   KEY fk_pycx_khsx (maKeHoach),
-  CONSTRAINT fk_pycx_khsx FOREIGN KEY (maKeHoach) REFERENCES kehoachsanxuat (maKeHoach)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  CONSTRAINT fk_pycx_khsx FOREIGN KEY (maKeHoach) REFERENCES kehoachsanxuat (maKeHoach),
+  CONSTRAINT chk_pycx_loai CHECK (loaiYeuCau IN ('Xuất nguyên liệu', 'Xuất thành phẩm')),
+  CONSTRAINT chk_pycx_sl CHECK (tongSoLuong >= 0),
+  CONSTRAINT chk_pycx_tt CHECK (trangThai IN ('Chờ điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Phiếu yêu cầu xuất nhập vào hệ thống qua Import Excel UC 1.1';
 
 INSERT INTO phieuyeucauxuat (maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai) VALUES
--- 1. Yêu cầu xuất NGUYÊN LIỆU cho sản xuất (Trần Thanh Toàn - UC 2.4)
-('PYCX_NL_20261027_001', 'NL', 'KHSX-2026-Q4-01', 'Phân xưởng nướng bánh số 1', '2026-10-27', 'Quản đốc Nguyễn Văn Hùng', 'Cấp bột mì số 8 và bơ lạt cho mẻ nướng Danisa ca sáng', 1500.00, 'Chờ điều phối'),
-('PYCX_NL_20261027_002', 'NL', 'KHSX-2026-Q4-02', 'Phân xưởng đóng gói số 2', '2026-10-27', 'Tổ trưởng Trần Thị Mai', 'Xuất bột mì số 8 và đường tinh luyện cho bánh Cosy Marie', 2000.00, 'Chờ điều phối'),
-('PYCX_NL_20261027_003', 'NL', 'KHSX-2026-Q4-03', 'Phân xưởng bánh kẹp kem số 3', '2026-10-27', 'Kỹ thuật viên Lê Quốc Bảo', 'Cấp bột mì, trứng gà tươi và socola chip làm bánh Oreo', 2500.00, 'Chờ điều phối'),
-('PYCX_NL_20261027_004', 'NL', 'KHSX-2026-Q4-04', 'Phân xưởng nướng đặc sản 4', '2026-10-27', 'Trưởng ca Đặng Thanh Tâm', 'Cấp đường tinh luyện làm bánh quy dừa Bến Tre', 300.00, 'Chờ điều phối'),
-('PYCX_NL_20261026_001', 'NL', 'KHSX-2026-Q4-01', 'Phân xưởng nướng bánh số 1', '2026-10-26', 'Quản đốc Nguyễn Văn Hùng', 'Cấp nguyên liệu định kỳ mẻ nướng đầu tuần', 1000.00, 'Hoàn tất'),
--- 2. Yêu cầu xuất THÀNH PHẨM cho đơn hàng đại lý/siêu thị (Trần Bích Thuận - UC 4.1)
-('PYCX_TP_20261027_001', 'TP', NULL, 'Hệ thống Siêu thị Co.opmart Miền Nam', '2026-10-27', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng theo hợp đồng tuần 44 - Danisa & Cosy', 1300.00, 'Chờ điều phối'),
-('PYCX_TP_20261027_002', 'TP', NULL, 'Chuỗi Cửa hàng Bách Hóa Xanh TP.HCM', '2026-10-27', 'Chuyên viên mua hàng Đỗ Quốc Nam', 'Xuất bánh quy Oreo kem vani và cracker AFC', 1800.00, 'Chờ điều phối'),
-('PYCX_TP_20261027_003', 'TP', NULL, 'Hệ thống Siêu thị WinMart Toàn Quốc', '2026-10-27', 'Giám đốc thu mua Vũ Hồng Quân', 'Xuất đơn Danisa hộp thiếc 454g', 700.00, 'Chờ điều phối'),
-('PYCX_TP_20261027_004', 'TP', NULL, 'Nhà phân phối Bánh kẹo Miền Đông (Đồng Nai)', '2026-10-27', 'Đại diện NPP Huỳnh Tấn Đạt', 'Xuất bán sỉ bánh quy Danisa 200g', 900.00, 'Chờ điều phối'),
-('PYCX_TP_20261026_001', 'TP', NULL, 'Hệ thống Siêu thị Co.opmart TP.HCM', '2026-10-26', 'Trưởng phòng KD Phạm Thu Hà', 'Đơn giao gấp tuần 43', 600.00, 'Hoàn tất');
+('PYCX_20261027_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-10-27', 'Quản đốc Nguyễn Văn Hùng', 'Cấp bột mì số 8 và bơ lạt cho mẻ nướng Danisa ca sáng', 1500.00, 'Chờ điều phối'),
+('PYCX_20261027_002', 'Xuất nguyên liệu', 'KHSX2026101002', 'Phân xưởng đóng gói số 2', '2026-10-27', 'Tổ trưởng Trần Thị Mai', 'Xuất bột mì số 8 và đường tinh luyện cho bánh Cosy Marie', 2000.00, 'Chờ điều phối'),
+('PYCX_20261027_003', 'Xuất nguyên liệu', 'KHSX2026102004', 'Phân xưởng nướng đặc sản 4', '2026-10-27', 'Trưởng ca Đặng Thanh Tâm', 'Cấp đường tinh luyện làm bánh quy dừa Bến Tre', 300.00, 'Đã điều phối'),
+('PYCX_20261026_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-10-26', 'Quản đốc Nguyễn Văn Hùng', 'Cấp nguyên liệu định kỳ mẻ nướng đầu tuần', 1000.00, 'Hoàn tất'),
+('PYCX_20261027_004', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Co.opmart Miền Nam', '2026-10-27', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng hợp đồng tuần 44 - Danisa & Cosy', 1300.00, 'Chờ điều phối'),
+('PYCX_20261027_005', 'Xuất thành phẩm', NULL, 'Chuỗi Cửa hàng Bách Hóa Xanh TP.HCM', '2026-10-27', 'Chuyên viên Đỗ Quốc Nam', 'Xuất bánh quy Oreo kem vani và cracker AFC', 1800.00, 'Chờ điều phối'),
+('PYCX_20261027_006', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị WinMart Toàn Quốc', '2026-10-27', 'Giám đốc thu mua Vũ Hồng Quân', 'Xuất đơn Danisa hộp thiếc 454g', 700.00, 'Đã điều phối'),
+('PYCX_20261026_002', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Co.opmart TP.HCM', '2026-10-26', 'Trưởng phòng KD Phạm Thu Hà', 'Đơn giao gấp tuần 43', 600.00, 'Hoàn tất');
 
--- ---------------------------------------------------------------------
--- BẢNG 22: chitietyeucauxuat (Trần Thanh Toàn - UC 2.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietyeucauxuat;
+-- BẢNG 24: chitietyeucauxuat
 CREATE TABLE chitietyeucauxuat (
-  maChiTiet VARCHAR(30) NOT NULL,
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTYCXxxxxxx',
   maPhieuYeuCau VARCHAR(30) NOT NULL,
-  maMatHang VARCHAR(20) NOT NULL,
-  tenMatHang VARCHAR(150) NOT NULL,
+  maNL VARCHAR(20) DEFAULT NULL,
+  maTP VARCHAR(20) DEFAULT NULL,
   soLuongYeuCau DECIMAL(12,2) NOT NULL,
   donViTinh VARCHAR(20) NOT NULL,
   PRIMARY KEY (maChiTiet),
-  UNIQUE KEY uq_ctycx_phieu_mh (maPhieuYeuCau, maMatHang),
-  CONSTRAINT fk_ctycx_phieu FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucauxuat (maPhieuYeuCau) ON DELETE CASCADE
+  KEY fk_ctycx_phieu (maPhieuYeuCau),
+  KEY fk_ctycx_nl (maNL),
+  KEY fk_ctycx_tp (maTP),
+  CONSTRAINT fk_ctycx_phieu FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucauxuat (maPhieuYeuCau) ON DELETE CASCADE,
+  CONSTRAINT fk_ctycx_nl FOREIGN KEY (maNL) REFERENCES nguyenlieu (maNL),
+  CONSTRAINT fk_ctycx_tp FOREIGN KEY (maTP) REFERENCES thanhpham (maTP),
+  CONSTRAINT chk_ctycx_xor CHECK ((maNL IS NOT NULL AND maTP IS NULL) OR (maNL IS NULL AND maTP IS NOT NULL)),
+  CONSTRAINT chk_ctycx_sl CHECK (soLuongYeuCau > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietyeucauxuat (maChiTiet, maPhieuYeuCau, maMatHang, tenMatHang, soLuongYeuCau, donViTinh) VALUES
-('CTYCX_NL_001', 'PYCX_NL_20261027_001', 'NL001', 'Bột mì đa dụng thượng hạng số 8', 1000.00, 'Kg'),
-('CTYCX_NL_002', 'PYCX_NL_20261027_001', 'NL003', 'Bơ lạt Anchor New Zealand (Thùng 25kg)', 500.00, 'Kg'),
-('CTYCX_NL_003', 'PYCX_NL_20261027_002', 'NL001', 'Bột mì đa dụng thượng hạng số 8', 1200.00, 'Kg'),
-('CTYCX_NL_004', 'PYCX_NL_20261027_002', 'NL004', 'Đường tinh luyện Biên Hòa Pure', 800.00, 'Kg'),
-('CTYCX_NL_005', 'PYCX_NL_20261027_003', 'NL001', 'Bột mì đa dụng thượng hạng số 8', 1500.00, 'Kg'),
-('CTYCX_NL_006', 'PYCX_NL_20261027_003', 'NL007', 'Socola hạt chip đen nguyên chất Hershey', 600.00, 'Kg'),
-('CTYCX_NL_007', 'PYCX_NL_20261027_003', 'NL006', 'Trứng gà tươi công nghiệp Ba Huân', 400.00, 'Quả'),
-('CTYCX_NL_008', 'PYCX_NL_20261027_004', 'NL004', 'Đường tinh luyện Biên Hòa Pure', 300.00, 'Kg'),
-('CTYCX_NL_009', 'PYCX_NL_20261026_001', 'NL001', 'Bột mì đa dụng thượng hạng số 8', 1000.00, 'Kg'),
-('CTYCX_TP_001', 'PYCX_TP_20261027_001', 'TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 800.00, 'Hộp'),
-('CTYCX_TP_002', 'PYCX_TP_20261027_001', 'TP004', 'Bánh quy Cosy Marie Kinh Đô 300g', 500.00, 'Gói'),
-('CTYCX_TP_003', 'PYCX_TP_20261027_002', 'TP006', 'Bánh quy Socola Oreo Vani 133g', 1200.00, 'Thanh'),
-('CTYCX_TP_004', 'PYCX_TP_20261027_002', 'TP008', 'Bánh cracker AFC Lúa mì dinh dưỡng 200g', 600.00, 'Hộp'),
-('CTYCX_TP_005', 'PYCX_TP_20261027_003', 'TP002', 'Bánh quy bơ Danisa Hộp thiếc 454g', 700.00, 'Hộp'),
-('CTYCX_TP_006', 'PYCX_TP_20261027_004', 'TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 900.00, 'Hộp'),
-('CTYCX_TP_007', 'PYCX_TP_20261026_001', 'TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 600.00, 'Hộp');
+INSERT INTO chitietyeucauxuat (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh) VALUES
+('CTYCX000001', 'PYCX_20261027_001', 'NL001', NULL, 1000.00, 'Kg'),
+('CTYCX000002', 'PYCX_20261027_001', 'NL003', NULL, 500.00, 'Kg'),
+('CTYCX000003', 'PYCX_20261027_002', 'NL001', NULL, 1200.00, 'Kg'),
+('CTYCX000004', 'PYCX_20261027_002', 'NL004', NULL, 800.00, 'Kg'),
+('CTYCX000005', 'PYCX_20261027_003', 'NL004', NULL, 300.00, 'Kg'),
+('CTYCX000006', 'PYCX_20261026_001', 'NL001', NULL, 1000.00, 'Kg'),
+('CTYCX000007', 'PYCX_20261027_004', NULL, 'TP001', 800.00, 'Hộp'),
+('CTYCX000008', 'PYCX_20261027_004', NULL, 'TP004', 500.00, 'Gói'),
+('CTYCX000009', 'PYCX_20261027_005', NULL, 'TP006', 1200.00, 'Thanh'),
+('CTYCX000010', 'PYCX_20261027_005', NULL, 'TP008', 600.00, 'Hộp'),
+('CTYCX000011', 'PYCX_20261027_006', NULL, 'TP002', 700.00, 'Hộp'),
+('CTYCX000012', 'PYCX_20261026_002', NULL, 'TP001', 600.00, 'Hộp');
 
--- ---------------------------------------------------------------------
--- BẢNG 23: lenhdieuphoixuat (Trần Thanh Toàn - UC 2.3, 2.4 & Trần Bích Thuận - UC 4.1, 4.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS lenhdieuphoixuat;
+-- BẢNG 25: lenhdieuphoixuat
 CREATE TABLE lenhdieuphoixuat (
-  maLenh VARCHAR(30) NOT NULL,
-  maPhieuYeuCau VARCHAR(30) NOT NULL,
+  maLenh VARCHAR(30) NOT NULL COMMENT 'PK: LDPX_YYYYMMDD_xxx',
+  maPhieuYeuCau VARCHAR(30) NOT NULL COMMENT 'App kiểm tra chỉ cho tối đa 1 lệnh trangThai <> Đã hủy mỗi phiếu',
   maKho VARCHAR(20) NOT NULL,
   ngayDieuPhoi DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiDieuPhoi VARCHAR(100) NOT NULL,
-  ghiChu VARCHAR(255) DEFAULT NULL,
+  nguoiDieuPhoi VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Quản lý kho',
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ xuất kho',
   PRIMARY KEY (maLenh),
-  KEY fk_lenhdieuphoixuat_phieu (maPhieuYeuCau),
-  KEY fk_lenhdieuphoixuat_kho (maKho),
-  CONSTRAINT fk_lenhdieuphoixuat_kho FOREIGN KEY (maKho) REFERENCES kho (maKho),
-  CONSTRAINT fk_lenhdieuphoixuat_phieu FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucauxuat (maPhieuYeuCau)
+  KEY fk_ldpx_pycx (maPhieuYeuCau),
+  KEY fk_ldpx_kho (maKho),
+  KEY fk_ldpx_nv (nguoiDieuPhoi),
+  CONSTRAINT fk_ldpx_pycx FOREIGN KEY (maPhieuYeuCau) REFERENCES phieuyeucauxuat (maPhieuYeuCau),
+  CONSTRAINT fk_ldpx_kho FOREIGN KEY (maKho) REFERENCES kho (maKho),
+  CONSTRAINT fk_ldpx_nv FOREIGN KEY (nguoiDieuPhoi) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_ldpx_tt CHECK (trangThai IN ('Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)', 'Đã hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO lenhdieuphoixuat (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, ghiChu, trangThai) VALUES
-('LDPX_NL_DONE_01', 'PYCX_NL_20261026_001', 'KHO_NVL_01', '2026-10-26 10:00:00', 'NV004', 'Thuật toán FEFO: Lấy lô LONL_20261001_001 hạn sớm nhất', 'Hoàn tất xuất kho'),
-('LDPX_TP_DONE_01', 'PYCX_TP_20261026_001', 'KHO_TP_01', '2026-10-26 14:30:00', 'NV003', 'FEFO: Lấy lô Danisa LOTP_20261002_001 xuất cho Coopmart', 'Hoàn tất xuất kho (Thiếu hàng)'),
--- Lệnh điều phối đang CHỜ XUẤT KHO (Để Toàn test UC 2.3 & Thuận test UC 4.2 Lập phiếu xuất)
-('LDPX_NL_WAIT_01', 'PYCX_NL_20261027_004', 'KHO_NVL_01', '2026-10-27 08:30:00', 'NV004', 'FEFO xuất 300kg đường tinh luyện cho PX4', 'Chờ xuất kho'),
-('LDPX_TP_WAIT_01', 'PYCX_TP_20261027_003', 'KHO_TP_01', '2026-10-27 09:15:00', 'NV003', 'FEFO xuất 700 hộp Danisa 454g cho WinMart', 'Chờ xuất kho');
+INSERT INTO lenhdieuphoixuat (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai) VALUES
+('LDPX_20261026_001', 'PYCX_20261026_001', 'KHO_NVL_01', '2026-10-26 10:00:00', 'NV004', 'Hoàn tất xuất kho'),
+('LDPX_20261026_002', 'PYCX_20261026_002', 'KHO_TP_01', '2026-10-26 14:30:00', 'NV003', 'Hoàn tất xuất kho (Thiếu hàng)'),
+('LDPX_20261027_001', 'PYCX_20261027_003', 'KHO_NVL_01', '2026-10-27 08:30:00', 'NV004', 'Chờ xuất kho'),
+('LDPX_20261027_002', 'PYCX_20261027_006', 'KHO_TP_01', '2026-10-27 09:15:00', 'NV003', 'Chờ xuất kho');
 
--- ---------------------------------------------------------------------
--- BẢNG 24: chitietdieuphoixuat (Trần Thanh Toàn - UC 2.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietdieuphoixuat;
+-- BẢNG 26: chitietdieuphoixuat (Tách 2 UNIQUE chuẩn MySQL)
 CREATE TABLE chitietdieuphoixuat (
-  maChiTiet VARCHAR(30) NOT NULL,
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTDPXxxxxxx',
   maLenh VARCHAR(30) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
+  maLoNL VARCHAR(30) DEFAULT NULL,
+  maLoTP VARCHAR(30) DEFAULT NULL,
   maViTri VARCHAR(20) NOT NULL,
   soLuongPhanBo DECIMAL(12,2) NOT NULL,
   PRIMARY KEY (maChiTiet),
-  UNIQUE KEY uq_ctdpx_lenh_lo_vt (maLenh, maLo, maViTri),
-  KEY fk_chitietdpx_vitri (maViTri),
-  CONSTRAINT fk_chitietdpx_lenh FOREIGN KEY (maLenh) REFERENCES lenhdieuphoixuat (maLenh) ON DELETE CASCADE,
-  CONSTRAINT fk_chitietdpx_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri)
+  UNIQUE KEY uq_ctdpx_lonl (maLenh, maLoNL, maViTri),
+  UNIQUE KEY uq_ctdpx_lotp (maLenh, maLoTP, maViTri),
+  KEY fk_ctdpx_lonl (maLoNL),
+  KEY fk_ctdpx_lotp (maLoTP),
+  KEY fk_ctdpx_vitri (maViTri),
+  CONSTRAINT fk_ctdpx_lenh FOREIGN KEY (maLenh) REFERENCES lenhdieuphoixuat (maLenh) ON DELETE CASCADE,
+  CONSTRAINT fk_ctdpx_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_ctdpx_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_ctdpx_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT chk_ctdpx_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_ctdpx_sl CHECK (soLuongPhanBo > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietdieuphoixuat (maChiTiet, maLenh, maLo, maViTri, soLuongPhanBo) VALUES
-('CTDPX_000001', 'LDPX_NL_DONE_01', 'LONL_20261001_001', 'A1-K01-T01', 500.00),
-('CTDPX_000002', 'LDPX_NL_DONE_01', 'LONL_20261001_001', 'A1-K01-T02', 500.00),
-('CTDPX_000003', 'LDPX_TP_DONE_01', 'LOTP_20261002_001', 'B1-K01-T01', 600.00),
-('CTDPX_000004', 'LDPX_NL_WAIT_01', 'LONL_20261008_001', 'A2-K01-T01', 300.00),
-('CTDPX_000005', 'LDPX_TP_WAIT_01', 'LOTP_20261003_001', 'B1-K03-T01', 500.00),
-('CTDPX_000006', 'LDPX_TP_WAIT_01', 'LOTP_20261012_001', 'B1-K04-T01', 200.00);
+INSERT INTO chitietdieuphoixuat (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo) VALUES
+('CTDPX000001', 'LDPX_20261026_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00),
+('CTDPX000002', 'LDPX_20261026_001', 'LONL_20261001_001', NULL, 'A1-K01-T02', 500.00),
+('CTDPX000003', 'LDPX_20261026_002', NULL, 'LOTP_20261002_001', 'B1-K01-T01', 600.00),
+('CTDPX000004', 'LDPX_20261027_001', 'LONL_20261008_001', NULL, 'A2-K01-T01', 300.00),
+('CTDPX000005', 'LDPX_20261027_002', NULL, 'LOTP_20261003_001', 'B1-K03-T01', 500.00),
+('CTDPX000006', 'LDPX_20261027_002', NULL, 'LOTP_20261012_001', 'B1-K04-T01', 200.00);
 
--- ---------------------------------------------------------------------
--- BẢNG 25: phieuxuatkho (Trần Bích Thuận - UC 4.2 & Trần Thanh Toàn - UC 2.3)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS phieuxuatkho;
+-- BẢNG 27: phieuxuatkho
 CREATE TABLE phieuxuatkho (
-  maPXK VARCHAR(30) NOT NULL,
+  maPXK VARCHAR(30) NOT NULL COMMENT 'PK: PXK_YYYYMMDD_xxx',
   maLenh VARCHAR(30) NOT NULL,
   maKho VARCHAR(20) NOT NULL,
   donViNhan VARCHAR(150) NOT NULL,
   ngayXuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiLap VARCHAR(20) NOT NULL,
+  nguoiLap VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Nhân viên kho',
   tongSoLuong DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   lyDoChenhLech TEXT DEFAULT NULL,
-  ghiChu VARCHAR(255) DEFAULT NULL,
   trangThai VARCHAR(30) NOT NULL DEFAULT 'Hoàn tất',
   PRIMARY KEY (maPXK),
-  KEY fk_phieuxuatkho_lenh (maLenh),
-  KEY fk_phieuxuatkho_kho (maKho),
-  KEY fk_phieuxuatkho_nv (nguoiLap),
-  CONSTRAINT fk_phieuxuatkho_lenh FOREIGN KEY (maLenh) REFERENCES lenhdieuphoixuat (maLenh),
-  CONSTRAINT fk_phieuxuatkho_kho FOREIGN KEY (maKho) REFERENCES kho (maKho),
-  CONSTRAINT fk_phieuxuatkho_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV)
+  KEY fk_pxk_lenh (maLenh),
+  KEY fk_pxk_kho (maKho),
+  KEY fk_pxk_nv (nguoiLap),
+  CONSTRAINT fk_pxk_lenh FOREIGN KEY (maLenh) REFERENCES lenhdieuphoixuat (maLenh),
+  CONSTRAINT fk_pxk_kho FOREIGN KEY (maKho) REFERENCES kho (maKho),
+  CONSTRAINT fk_pxk_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_pxk_sl CHECK (tongSoLuong >= 0),
+  CONSTRAINT chk_pxk_tt CHECK (trangThai IN ('Hoàn tất', 'Đã hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO phieuxuatkho (maPXK, maLenh, maKho, donViNhan, ngayXuat, nguoiLap, tongSoLuong, lyDoChenhLech, ghiChu, trangThai) VALUES
-('PXK_20261026_001', 'LDPX_NL_DONE_01', 'KHO_NVL_01', 'Phân xưởng nướng bánh số 1', '2026-10-26 11:00:00', 'NV005', 1000.00, NULL, 'Xuất đủ 1 tấn bột mì số 8 cho PX1 nướng bánh Danisa', 'Hoàn tất'),
-('PXK_20261026_002', 'LDPX_TP_DONE_01', 'KHO_TP_01', 'Hệ thống Siêu thị Co.opmart TP.HCM', '2026-10-26 16:00:00', 'NV006', 595.00, 'Thiếu 5 hộp do móp méo khi bốc xếp lên xe tải', 'Đã lập biên bản thiếu hàng BBTH_20261026_001 và yêu cầu xuất bổ sung', 'Hoàn tất');
+INSERT INTO phieuxuatkho (maPXK, maLenh, maKho, donViNhan, ngayXuat, nguoiLap, tongSoLuong, lyDoChenhLech, trangThai) VALUES
+('PXK_20261026_001', 'LDPX_20261026_001', 'KHO_NVL_01', 'Phân xưởng nướng bánh số 1', '2026-10-26 11:00:00', 'NV005', 1000.00, NULL, 'Hoàn tất'),
+('PXK_20261026_002', 'LDPX_20261026_002', 'KHO_TP_01', 'Hệ thống Siêu thị Co.opmart TP.HCM', '2026-10-26 16:00:00', 'NV006', 595.00, 'Thiếu 5 hộp do móp méo khi bốc xếp lên xe tải', 'Hoàn tất');
 
--- ---------------------------------------------------------------------
--- BẢNG 26: chitietphieuxuat (Trần Bích Thuận - UC 4.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietphieuxuat;
+-- BẢNG 28: chitietphieuxuat
 CREATE TABLE chitietphieuxuat (
-  maChiTiet VARCHAR(20) NOT NULL,
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTPX_xxxxx',
   maPXK VARCHAR(30) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
-  maViTri VARCHAR(20) DEFAULT NULL,
+  maLoNL VARCHAR(30) DEFAULT NULL,
+  maLoTP VARCHAR(30) DEFAULT NULL,
+  maViTri VARCHAR(20) NOT NULL COMMENT 'FK -> vitrikho(maViTri) xác định chính xác ô kệ trừ tồn',
   soLuongDuKien DECIMAL(12,2) NOT NULL,
   soLuongThucXuat DECIMAL(12,2) NOT NULL,
   soLuongPhanBo DECIMAL(12,2) NOT NULL,
   lyDoChenhLech TEXT DEFAULT NULL,
   PRIMARY KEY (maChiTiet),
   KEY fk_ctpx_pxk (maPXK),
+  KEY fk_ctpx_lonl (maLoNL),
+  KEY fk_ctpx_lotp (maLoTP),
   KEY fk_ctpx_vitri (maViTri),
   CONSTRAINT fk_ctpx_pxk FOREIGN KEY (maPXK) REFERENCES phieuxuatkho (maPXK) ON DELETE CASCADE,
-  CONSTRAINT fk_ctpx_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri)
+  CONSTRAINT fk_ctpx_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_ctpx_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_ctpx_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT chk_ctpx_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_ctpx_sl CHECK (soLuongDuKien >= 0 AND soLuongThucXuat >= 0 AND soLuongPhanBo >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietphieuxuat (maChiTiet, maPXK, maLo, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech) VALUES
-('CTPX_00001', 'PXK_20261026_001', 'LONL_20261001_001', 'A1-K01-T01', 500.00, 500.00, 500.00, NULL),
-('CTPX_00002', 'PXK_20261026_001', 'LONL_20261001_001', 'A1-K01-T02', 500.00, 500.00, 500.00, NULL),
-('CTPX_00003', 'PXK_20261026_002', 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 595.00, 600.00, 'Phát hiện 5 hộp thiếc móp nắp tại cuối kiện hàng');
+INSERT INTO chitietphieuxuat (maChiTiet, maPXK, maLoNL, maLoTP, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech) VALUES
+('CTPX_00001', 'PXK_20261026_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00, 500.00, 500.00, NULL),
+('CTPX_00002', 'PXK_20261026_001', 'LONL_20261001_001', NULL, 'A1-K01-T02', 500.00, 500.00, 500.00, NULL),
+('CTPX_00003', 'PXK_20261026_002', NULL, 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 595.00, 600.00, 'Phát hiện 5 hộp thiếc móp nắp tại cuối kiện hàng');
 
--- ---------------------------------------------------------------------
--- BẢNG 27: yeucauxuatbosung (Trần Bích Thuận - UC 4.3 Phê duyệt yêu cầu xuất bổ sung)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS yeucauxuatbosung;
+-- BẢNG 29: yeucauxuatbosung (Đầu vào từ Import Excel UC 1.1 -> Ban giám đốc duyệt ở UC 4.3)
 CREATE TABLE yeucauxuatbosung (
-  maYeuCau VARCHAR(20) NOT NULL,
-  maPXKGoc VARCHAR(30) NOT NULL,
+  maYeuCau VARCHAR(30) NOT NULL COMMENT 'PK: YCBS_YYYYMMDD_xxx (Đẩy vào hệ thống qua Import Excel UC 1.1)',
+  maPXKGoc VARCHAR(30) DEFAULT NULL COMMENT 'FK -> phieuxuatkho(maPXK); cho phép NULL nếu file Excel Import không gắn phiếu xuất gốc',
   ngayYeuCau DATE NOT NULL,
-  nguoiYeuCau VARCHAR(20) NOT NULL,
+  nguoiYeuCau VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Quản lý kho tiếp nhận Import Excel UC 1.1',
   soLuongXuatBoSung DECIMAL(12,2) NOT NULL,
   lyDoYeuCau TEXT NOT NULL,
-  minhChung TEXT DEFAULT NULL,
-  trangThai VARCHAR(30) NOT NULL DEFAULT 'Chờ phê duyệt',
+  minhChung TEXT DEFAULT NULL COMMENT 'Tên file Excel Import (UC 1.1) hoặc tài liệu đính kèm',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ duyệt' COMMENT 'Chờ duyệt | Đã duyệt | Từ chối',
   PRIMARY KEY (maYeuCau),
-  KEY fk_ycxbs_pxk (maPXKGoc),
-  KEY fk_ycxbs_nv (nguoiYeuCau),
-  CONSTRAINT fk_ycxbs_pxk FOREIGN KEY (maPXKGoc) REFERENCES phieuxuatkho (maPXK),
-  CONSTRAINT fk_ycxbs_nv FOREIGN KEY (nguoiYeuCau) REFERENCES nhanvien (maNV)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY fk_ycbs_pxk (maPXKGoc),
+  KEY fk_ycbs_nv (nguoiYeuCau),
+  CONSTRAINT fk_ycbs_pxk FOREIGN KEY (maPXKGoc) REFERENCES phieuxuatkho (maPXK),
+  CONSTRAINT fk_ycbs_nv FOREIGN KEY (nguoiYeuCau) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_ycbs_sl CHECK (soLuongXuatBoSung > 0),
+  CONSTRAINT chk_ycbs_tt CHECK (trangThai IN ('Chờ duyệt', 'Đã duyệt', 'Từ chối'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+COMMENT='Yêu cầu xuất bổ sung được Import từ Excel tại UC 1.1, chờ Ban giám đốc phê duyệt tại UC 4.3';
 
 INSERT INTO yeucauxuatbosung (maYeuCau, maPXKGoc, ngayYeuCau, nguoiYeuCau, soLuongXuatBoSung, lyDoYeuCau, minhChung, trangThai) VALUES
-('YCBS_20261026_001', 'PXK_20261026_002', '2026-10-26', 'NV006', 5.00, 'Cấp bù 5 hộp bánh quy bơ Danisa 200g bị thiếu do móp méo ở chuyến giao Coopmart', 'bb_thieu_hang_20261026.pdf', 'Chờ phê duyệt'),
-('YCBS_20261027_001', 'PXK_20261026_002', '2026-10-27', 'NV006', 10.00, 'Đề nghị xuất bổ sung thêm 10 hộp mẫu trưng bày theo phụ lục hợp đồng Coopmart', 'phuluc_hd_coopmart.pdf', 'Chờ phê duyệt');
+('YCBS_20261026_001', 'PXK_20261026_002', '2026-10-26', 'NV004', 5.00, 'Import Excel UC 1.1: Cấp bù 5 hộp Danisa 200g thiếu từ chuyến giao Co.opmart', 'EXCEL-XUATBS-20261026-01.xlsx', 'Chờ duyệt'),
+('YCBS_20261027_001', 'PXK_20261026_002', '2026-10-27', 'NV003', 10.00, 'Import Excel UC 1.1: Xuất bổ sung 10 hộp mẫu trưng bày theo phụ lục đơn hàng', 'EXCEL-XUATBS-20261027-02.xlsx', 'Chờ duyệt');
 
 
 -- =====================================================================
--- PHẦN 7: KIỂM KÊ KHO, XỬ LÝ CHÊNH LỆCH, HÀNG HỎNG & PHÊ DUYỆT (10 BẢNG: 28 -> 37)
+-- PHẦN 7: KIỂM KÊ, CHÊNH LỆCH, SỰ CỐ, PHÊ DUYỆT & TIÊU HỦY (12 BẢNG: 30 -> 41)
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- BẢNG 28: dotkiemke (Võ Thị Tuyết Ngân - UC 5.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS dotkiemke;
+-- BẢNG 30: dotkiemke
 CREATE TABLE dotkiemke (
-  maDotKiemKe VARCHAR(30) NOT NULL,
-  tenDotKiemKe VARCHAR(150) NOT NULL,
+  maDotKiemKe VARCHAR(30) NOT NULL COMMENT 'PK: KK_YYYY_xx',
+  tenDotKiemKe VARCHAR(100) NOT NULL,
   ngayBatDau DATE NOT NULL,
   ngayKetThuc DATE DEFAULT NULL,
-  maKho VARCHAR(20) DEFAULT NULL,
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Đang diễn ra',
+  nguoiBanHanh VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Ban giám đốc ban hành đợt kiểm kê',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Mới tạo',
   PRIMARY KEY (maDotKiemKe),
-  KEY fk_dotkiemke_kho (maKho),
-  CONSTRAINT fk_dotkiemke_kho FOREIGN KEY (maKho) REFERENCES kho (maKho)
+  KEY fk_dkk_nv (nguoiBanHanh),
+  CONSTRAINT fk_dkk_nv FOREIGN KEY (nguoiBanHanh) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_dkk_tt CHECK (trangThai IN ('Mới tạo', 'Đang diễn ra', 'Hoàn tất', 'Hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO dotkiemke (maDotKiemKe, tenDotKiemKe, ngayBatDau, ngayKetThuc, maKho, trangThai) VALUES
-('KK_2026_T10_NVL01', 'Kiểm kê định kỳ Kho Nguyên Liệu Khô 1 (Tháng 10/2026)', '2026-10-25', '2026-10-28', 'KHO_NVL_01', 'Đang diễn ra'),
-('KK_2026_T10_TP01', 'Kiểm kê định kỳ Kho Thành Phẩm Bánh Quy 1 (Tháng 10/2026)', '2026-10-26', '2026-10-29', 'KHO_TP_01', 'Đang diễn ra'),
-('KK_2026_T10_LANH', 'Kiểm kê đột xuất Kho Nguyên Liệu Lạnh & Mát', '2026-10-27', '2026-10-28', 'KHO_NVL_02', 'Đang diễn ra'),
-('KK_2026_T09_TP01', 'Kiểm kê định kỳ Kho Thành Phẩm Tháng 09/2026', '2026-09-28', '2026-09-30', 'KHO_TP_01', 'Hoàn tất'),
-('KK_2026_T09_NVL01', 'Kiểm kê định kỳ Kho Nguyên Liệu Tháng 09/2026', '2026-09-25', '2026-09-27', 'KHO_NVL_01', 'Hoàn tất');
+INSERT INTO dotkiemke (maDotKiemKe, tenDotKiemKe, ngayBatDau, ngayKetThuc, nguoiBanHanh, trangThai) VALUES
+('KK_2026_T10_NVL', 'Kiểm kê định kỳ Kho Nguyên Liệu Tháng 10/2026', '2026-10-25', '2026-10-28', 'NV015', 'Đang diễn ra'),
+('KK_2026_T10_TP', 'Kiểm kê định kỳ Kho Thành Phẩm Tháng 10/2026', '2026-10-26', '2026-10-29', 'NV015', 'Đang diễn ra'),
+('KK_2026_T09_TP', 'Kiểm kê định kỳ Kho Thành Phẩm Tháng 09/2026', '2026-09-28', '2026-09-30', 'NV015', 'Hoàn tất'),
+('KK_2026_T09_NVL', 'Kiểm kê định kỳ Kho Nguyên Liệu Tháng 09/2026', '2026-09-25', '2026-09-27', 'NV015', 'Hoàn tất');
 
--- ---------------------------------------------------------------------
--- BẢNG 29: bienbankiemke (Võ Thị Tuyết Ngân - UC 5.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS bienbankiemke;
+-- BẢNG 31: bienbankiemke
 CREATE TABLE bienbankiemke (
-  maBienBan VARCHAR(20) NOT NULL,
+  maBienBan VARCHAR(30) NOT NULL COMMENT 'PK: BBKK_YYYYMMDD_xxx',
   maDotKiemKe VARCHAR(30) NOT NULL,
-  tenDotKiemKe VARCHAR(150) NOT NULL,
-  loaiKiemKe VARCHAR(50) NOT NULL,
   maKho VARCHAR(20) NOT NULL,
   ngayKiemKe DATE NOT NULL,
-  nguoiKiemKe VARCHAR(20) NOT NULL,
+  nguoiKiemKe VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Nhóm kiểm kê',
   trangThai VARCHAR(50) NOT NULL DEFAULT 'Đang đếm',
   PRIMARY KEY (maBienBan),
   KEY fk_bbkk_dot (maDotKiemKe),
@@ -1061,109 +1047,97 @@ CREATE TABLE bienbankiemke (
   KEY fk_bbkk_nv (nguoiKiemKe),
   CONSTRAINT fk_bbkk_dot FOREIGN KEY (maDotKiemKe) REFERENCES dotkiemke (maDotKiemKe),
   CONSTRAINT fk_bbkk_kho FOREIGN KEY (maKho) REFERENCES kho (maKho),
-  CONSTRAINT fk_bbkk_nv FOREIGN KEY (nguoiKiemKe) REFERENCES nhanvien (maNV)
+  CONSTRAINT fk_bbkk_nv FOREIGN KEY (nguoiKiemKe) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_bbkk_tt CHECK (trangThai IN ('Đang đếm', 'Chờ duyệt', 'Đã duyệt'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO bienbankiemke (maBienBan, maDotKiemKe, tenDotKiemKe, loaiKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai) VALUES
-('BBKK_20261025_01', 'KK_2026_T10_TP01', 'Kiểm kê định kỳ Kho Thành Phẩm Bánh Quy 1 (Tháng 10/2026)', 'Kiểm kê thành phẩm', 'KHO_TP_01', '2026-10-26', 'NV002', 'Đang đếm'),
-('BBKK_20261026_01', 'KK_2026_T10_NVL01', 'Kiểm kê định kỳ Kho Nguyên Liệu Khô 1 (Tháng 10/2026)', 'Kiểm kê nguyên liệu', 'KHO_NVL_01', '2026-10-26', 'NV002', 'Chờ duyệt'),
-('BBKK_20261027_01', 'KK_2026_T10_LANH', 'Kiểm kê đột xuất Kho Nguyên Liệu Lạnh & Mát', 'Kiểm kê nguyên liệu', 'KHO_NVL_02', '2026-10-27', 'NV014', 'Đang đếm'),
-('BBKK_20260928_01', 'KK_2026_T09_TP01', 'Kiểm kê định kỳ Kho Thành Phẩm Tháng 09/2026', 'Kiểm kê thành phẩm', 'KHO_TP_01', '2026-09-30', 'NV002', 'Đã duyệt'),
-('BBKK_20260925_01', 'KK_2026_T09_NVL01', 'Kiểm kê định kỳ Kho Nguyên Liệu Tháng 09/2026', 'Kiểm kê nguyên liệu', 'KHO_NVL_01', '2026-09-27', 'NV002', 'Đã duyệt');
+INSERT INTO bienbankiemke (maBienBan, maDotKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai) VALUES
+('BBKK_20261025_001', 'KK_2026_T10_TP', 'KHO_TP_01', '2026-10-26', 'NV002', 'Đang đếm'),
+('BBKK_20261026_001', 'KK_2026_T10_NVL', 'KHO_NVL_01', '2026-10-26', 'NV002', 'Chờ duyệt'),
+('BBKK_20260928_001', 'KK_2026_T09_TP', 'KHO_TP_01', '2026-09-30', 'NV002', 'Đã duyệt'),
+('BBKK_20260925_001', 'KK_2026_T09_NVL', 'KHO_NVL_01', '2026-09-27', 'NV002', 'Đã duyệt');
 
--- ---------------------------------------------------------------------
--- BẢNG 30: chitietkiemke (Võ Thị Tuyết Ngân - UC 5.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietkiemke;
+-- BẢNG 32: chitietkiemke
 CREATE TABLE chitietkiemke (
-  maChiTiet VARCHAR(20) NOT NULL,
-  maBienBan VARCHAR(20) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
-  maViTri VARCHAR(20) NOT NULL,
-  soLuongTheoSoSach DECIMAL(18,2) NOT NULL,
-  soLuongTotThucTe DECIMAL(18,2) NOT NULL,
-  soLuongHongThucTe DECIMAL(18,2) NOT NULL DEFAULT 0.00,
-  soLuongThucTe DECIMAL(18,2) NOT NULL,
-  soLuongChenhLech DECIMAL(18,2) NOT NULL DEFAULT 0.00,
-  tinhTrang VARCHAR(255) DEFAULT 'Bình thường',
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTKK_YYYYMMDD_xxx',
+  maBienBan VARCHAR(30) NOT NULL,
+  maLoNL VARCHAR(30) DEFAULT NULL,
+  maLoTP VARCHAR(30) DEFAULT NULL,
+  maViTri VARCHAR(20) DEFAULT NULL,
+  soLuongTheoSoSach DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  soLuongThucTe DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  soLuongChenhLech DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  tinhTrang VARCHAR(100) DEFAULT NULL,
   PRIMARY KEY (maChiTiet),
-  KEY fk_chitietkiemke_bb (maBienBan),
-  KEY fk_chitietkiemke_vitri (maViTri),
-  CONSTRAINT fk_chitietkiemke_bb FOREIGN KEY (maBienBan) REFERENCES bienbankiemke (maBienBan) ON DELETE CASCADE,
-  CONSTRAINT fk_chitietkiemke_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri)
+  KEY fk_ctkk_bb (maBienBan),
+  KEY fk_ctkk_lonl (maLoNL),
+  KEY fk_ctkk_lotp (maLoTP),
+  KEY fk_ctkk_vitri (maViTri),
+  CONSTRAINT fk_ctkk_bb FOREIGN KEY (maBienBan) REFERENCES bienbankiemke (maBienBan) ON DELETE CASCADE,
+  CONSTRAINT fk_ctkk_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_ctkk_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_ctkk_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT chk_ctkk_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_ctkk_sl CHECK (soLuongTheoSoSach >= 0 AND soLuongThucTe >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLo, maViTri, soLuongTheoSoSach, soLuongTotThucTe, soLuongHongThucTe, soLuongThucTe, soLuongChenhLech, tinhTrang) VALUES
--- Chi tiết kiểm kê Thành phẩm Kho TP 01 (BBKK_20261025_01)
-('CTKK_20261026_001', 'BBKK_20261025_01', 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 600.00, 0.00, 600.00, 0.00, 'Khớp 100%, hộp thiếc nguyên vẹn'),
-('CTKK_20261026_002', 'BBKK_20261025_01', 'LOTP_20261005_001', 'B1-K01-T02', 500.00, 485.00, 15.00, 500.00, 0.00, 'Tổng 500 hộp, phát hiện 15 hộp móp nắp do va chạm xe nâng'),
-('CTKK_20261026_003', 'BBKK_20261025_01', 'LOTP_20261006_001', 'B2-K02-T01', 800.00, 800.00, 0.00, 800.00, 0.00, 'Khớp 100%'),
--- Chi tiết kiểm kê Nguyên liệu Kho NVL 01 (BBKK_20261026_01)
-('CTKK_20261026_004', 'BBKK_20261026_01', 'LONL_20261001_001', 'A1-K01-T01', 500.00, 500.00, 0.00, 500.00, 0.00, 'Khớp 100%, bột mì khô ráo'),
-('CTKK_20261026_005', 'BBKK_20261026_01', 'LONL_20261001_002', 'A1-K02-T01', 600.00, 575.00, 20.00, 595.00, -5.00, 'Thiếu 5kg rơi vãi + 20kg ẩm ướt góc bao'),
-('CTKK_20261026_006', 'BBKK_20261026_01', 'LONL_20261008_001', 'A2-K01-T01', 600.00, 600.00, 0.00, 600.00, 0.00, 'Khớp 100%, đường tinh luyện nguyên vẹn'),
--- Chi tiết kiểm kê Kho lạnh NVL 02 (BBKK_20261027_01)
-('CTKK_20261027_001', 'BBKK_20261027_01', 'LONL_20261005_001', 'L1-K01-T01', 400.00, 400.00, 0.00, 400.00, 0.00, 'Khớp 100%, nhiệt độ kho lạnh đạt 4°C'),
-('CTKK_20261027_002', 'BBKK_20261027_01', 'LONL_20261010_001', 'L1-K03-T01', 2500.00, 2460.00, 40.00, 2500.00, 0.00, 'Bể 40 quả trứng trong quá trình di chuyển khay');
+INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuongTheoSoSach, soLuongThucTe, soLuongChenhLech, tinhTrang) VALUES
+('CTKK_20261026_001', 'BBKK_20261025_001', NULL, 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 600.00, 0.00, 'Khớp 100%, hộp thiếc nguyên vẹn'),
+('CTKK_20261026_002', 'BBKK_20261025_001', NULL, 'LOTP_20261005_001', 'B1-K01-T02', 500.00, 500.00, 0.00, 'Tổng 500 hộp, 15 hộp móp nắp do va chạm xe nâng'),
+('CTKK_20261026_003', 'BBKK_20261026_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00, 500.00, 0.00, 'Khớp 100%, bột mì khô ráo'),
+('CTKK_20261026_004', 'BBKK_20261026_001', 'LONL_20261001_002', NULL, 'A1-K02-T01', 600.00, 595.00, -5.00, 'Thiếu 5kg rơi vãi + 20kg ẩm góc bao'),
+('CTKK_20261026_005', 'BBKK_20261026_001', 'LONL_20261008_001', NULL, 'A2-K01-T01', 600.00, 600.00, 0.00, 'Khớp 100%, đường tinh luyện nguyên vẹn');
 
--- ---------------------------------------------------------------------
--- BẢNG 31: bienbanxulychenhlech (Lê Minh Thiện Phúc - Tuần 9)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS bienbanxulychenhlech;
+-- BẢNG 33: bienbanxulychenhlech
 CREATE TABLE bienbanxulychenhlech (
-  maBienBanXuLy VARCHAR(20) NOT NULL,
-  maBienBan VARCHAR(20) NOT NULL,
+  maBienBanXuLy VARCHAR(30) NOT NULL COMMENT 'PK: XLxxxxxx',
+  maBienBan VARCHAR(30) NOT NULL,
   ngayXuLy DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiLap VARCHAR(20) NOT NULL,
+  nguoiLap VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Quản lý kho',
   nguyenNhan VARCHAR(500) NOT NULL,
   phuongAnXuLy VARCHAR(500) NOT NULL,
-  trangThai TINYINT NOT NULL DEFAULT 0,
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Nháp',
   lanTrinh INT NOT NULL DEFAULT 1,
   PRIMARY KEY (maBienBanXuLy),
   UNIQUE KEY uq_bbxlcl_bbkk (maBienBan),
   KEY fk_bbxlcl_nv (nguoiLap),
   CONSTRAINT fk_bbxlcl_bbkk FOREIGN KEY (maBienBan) REFERENCES bienbankiemke (maBienBan),
-  CONSTRAINT fk_bbxlcl_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV)
+  CONSTRAINT fk_bbxlcl_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_bbxlcl_tt CHECK (trangThai IN ('Nháp', 'Chờ duyệt', 'Đã duyệt', 'Từ chối')),
+  CONSTRAINT chk_bbxlcl_lt CHECK (lanTrinh >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO bienbanxulychenhlech (maBienBanXuLy, maBienBan, ngayXuLy, nguoiLap, nguyenNhan, phuongAnXuLy, trangThai, lanTrinh) VALUES
-('XL000001', 'BBKK_20261026_01', '2026-10-26 17:30:00', 'NV004', 'Rách bao PP 25kg bột mì số 8 ở kệ A1-K02-T01 gây rơi vãi hao hụt 5kg và ẩm 20kg', 'Điều chỉnh giảm tồn sổ sách 5kg hao hụt tự nhiên và lập đề nghị tiêu hủy 20kg bột ẩm', 1, 1),
-('XL000002', 'BBKK_20260928_01', '2026-09-30 16:00:00', 'NV003', 'Nhầm lẫn mã lô khi xuất giao ca cuối tháng 09 giữa 2 kệ B1-K01-T01 và B1-K01-T02', 'Cân bằng lại số liệu tồn kho giữa 2 vị trí kệ theo biên bản kiểm kê đã duyệt', 2, 1),
-('XL000003', 'BBKK_20260925_01', '2026-09-27 15:00:00', 'NV004', 'Ghi nhận sai đơn vị quy đổi bao 25kg sang Kg trong kỳ kiểm kê tháng 09', 'Bổ sung chứng từ đối chiếu phiếu nhập kho PNK và trình Ban giám đốc phê duyệt lại', 3, 1);
+('XL000001', 'BBKK_20261026_001', '2026-10-26 17:30:00', 'NV004', 'Rách bao PP 25kg bột mì số 8 ở kệ A1-K02-T01 gây rơi vãi hao hụt 5kg và ẩm 20kg', 'Điều chỉnh giảm tồn sổ sách 5kg và lập đề nghị tiêu hủy 20kg bột ẩm', 'Chờ duyệt', 1),
+('XL000002', 'BBKK_20260928_001', '2026-09-30 16:00:00', 'NV003', 'Nhầm lẫn mã lô khi xuất giao ca cuối tháng 09 giữa 2 kệ B1-K01-T01 và B1-K01-T02', 'Cân bằng lại số liệu tồn kho giữa 2 vị trí kệ theo biên bản kiểm kê', 'Đã duyệt', 1),
+('XL000003', 'BBKK_20260925_001', '2026-09-27 15:00:00', 'NV004', 'Ghi nhận sai đơn vị quy đổi bao 25kg sang Kg kỳ tháng 09', 'Bổ sung chứng từ đối chiếu phiếu cân kho và trình duyệt lại', 'Từ chối', 1);
 
--- ---------------------------------------------------------------------
--- BẢNG 32: chitietxulychenhlech (Lê Minh Thiện Phúc - Tuần 9)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietxulychenhlech;
+-- BẢNG 34: chitietxulychenhlech
 CREATE TABLE chitietxulychenhlech (
-  maChiTiet VARCHAR(20) NOT NULL,
-  maBienBanXuLy VARCHAR(20) NOT NULL,
-  maTonKho VARCHAR(20) NOT NULL,
-  soLuongTheoHeThong DECIMAL(18,3) NOT NULL,
-  soLuongThucTe DECIMAL(18,3) NOT NULL,
-  soLuongChenhLech DECIMAL(19,3) GENERATED ALWAYS AS (soLuongThucTe - soLuongTheoHeThong) STORED,
-  phienBanTonChot VARCHAR(32) NOT NULL DEFAULT '0x0000000000000001',
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTXLxxxxxx',
+  maBienBanXuLy VARCHAR(30) NOT NULL,
+  maTonKho VARCHAR(30) NOT NULL,
+  soLuongTheoHeThong DECIMAL(12,2) NOT NULL,
+  soLuongThucTe DECIMAL(12,2) NOT NULL,
+  soLuongChenhLech DECIMAL(12,2) GENERATED ALWAYS AS (soLuongThucTe - soLuongTheoHeThong) STORED,
   ghiChu VARCHAR(500) DEFAULT NULL,
   PRIMARY KEY (maChiTiet),
   KEY fk_ctxlcl_bb (maBienBanXuLy),
   KEY fk_ctxlcl_tk (maTonKho),
   CONSTRAINT fk_ctxlcl_bb FOREIGN KEY (maBienBanXuLy) REFERENCES bienbanxulychenhlech (maBienBanXuLy) ON DELETE CASCADE,
-  CONSTRAINT fk_ctxlcl_tk FOREIGN KEY (maTonKho) REFERENCES tonkho (maTonKho)
+  CONSTRAINT fk_ctxlcl_tk FOREIGN KEY (maTonKho) REFERENCES tonkho (maTonKho),
+  CONSTRAINT chk_ctxlcl_sl CHECK (soLuongTheoHeThong >= 0 AND soLuongThucTe >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietxulychenhlech (maChiTiet, maBienBanXuLy, maTonKho, soLuongTheoHeThong, soLuongThucTe, phienBanTonChot, ghiChu) VALUES
-('CTXL000001', 'XL000001', 'TK_NL_003', 600.000, 595.000, '0x0000000000000103', 'Gồm 575kg bột tốt + 20kg bột ẩm chờ tiêu hủy, hao hụt 5kg'),
-('CTXL000002', 'XL000002', 'TK_TP_001', 600.000, 600.000, '0x0000000000000201', 'Đã đối soát khớp số lượng sau điều chuyển kệ'),
-('CTXL000003', 'XL000003', 'TK_NL_001', 525.000, 500.000, '0x0000000000000101', 'Hồ sơ bị từ chối lần 1 do thiếu bản sao phiếu cân kho');
+INSERT INTO chitietxulychenhlech (maChiTiet, maBienBanXuLy, maTonKho, soLuongTheoHeThong, soLuongThucTe, ghiChu) VALUES
+('CTXL000001', 'XL000001', 'TK_20261021_003', 600.00, 595.00, 'Gồm 575kg bột tốt + 20kg bột ẩm chờ tiêu hủy, hao hụt 5kg'),
+('CTXL000002', 'XL000002', 'TK_20261020_017', 600.00, 600.00, 'Đã đối soát khớp sau điều chuyển kệ'),
+('CTXL000003', 'XL000003', 'TK_20261020_001', 525.00, 500.00, 'Hồ sơ từ chối lần 1 do thiếu bản sao phiếu cân kho');
 
--- ---------------------------------------------------------------------
--- BẢNG 33: bienbanthieuhang (Trần Bích Thuận - UC 4.2)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS bienbanthieuhang;
+-- BẢNG 35: bienbanthieuhang
 CREATE TABLE bienbanthieuhang (
-  maBienBan VARCHAR(30) NOT NULL,
+  maBienBan VARCHAR(30) NOT NULL COMMENT 'PK: BBTH_YYYYMMDD_xxx',
   maPXK VARCHAR(30) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
   ngayLap DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   nguoiLap VARCHAR(20) NOT NULL,
   noiDung TEXT NOT NULL,
@@ -1173,18 +1147,16 @@ CREATE TABLE bienbanthieuhang (
   KEY fk_bbth_pxk (maPXK),
   KEY fk_bbth_nv (nguoiLap),
   CONSTRAINT fk_bbth_pxk FOREIGN KEY (maPXK) REFERENCES phieuxuatkho (maPXK),
-  CONSTRAINT fk_bbth_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV)
+  CONSTRAINT fk_bbth_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_bbth_sl CHECK (soLuongThieu > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO bienbanthieuhang (maBienBan, maPXK, maLo, ngayLap, nguoiLap, noiDung, soLuongThieu, lyDoThieu) VALUES
-('BBTH_20261026_001', 'PXK_20261026_002', 'LOTP_20261002_001', '2026-10-26 16:30:00', 'NV006', 'Đối chiếu thực xuất tại cửa kho TP01 cho xe giao hàng Coopmart thiếu 5 hộp Danisa 200g', 5.00, 'Tài xế và thủ kho phát hiện 5 hộp bị móp nắp ở đáy kiện cuối nên giữ lại không xuất giao');
+INSERT INTO bienbanthieuhang (maBienBan, maPXK, ngayLap, nguoiLap, noiDung, soLuongThieu, lyDoThieu) VALUES
+('BBTH_20261026_001', 'PXK_20261026_002', '2026-10-26 16:30:00', 'NV006', 'Thực xuất tại cửa kho TP01 cho xe giao Co.opmart thiếu 5 hộp Danisa 200g', 5.00, 'Phát hiện 5 hộp móp nắp ở đáy kiện cuối nên giữ lại không xuất giao');
 
--- ---------------------------------------------------------------------
--- BẢNG 34: bienbanxulyhanghong (Trần Bích Thuận - UC 4.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS bienbanxulyhanghong;
+-- BẢNG 36: bienbanxulyhanghong
 CREATE TABLE bienbanxulyhanghong (
-  maBienBan VARCHAR(30) NOT NULL,
+  maBienBan VARCHAR(30) NOT NULL COMMENT 'PK: BBHH_YYYYMMDD_xxx',
   maPXK VARCHAR(30) DEFAULT NULL,
   ngayLap DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   nguoiLap VARCHAR(20) NOT NULL,
@@ -1192,119 +1164,180 @@ CREATE TABLE bienbanxulyhanghong (
   lyDo TEXT NOT NULL,
   phuongAnXuLy TEXT NOT NULL,
   minhChung TEXT DEFAULT NULL,
-  trangThai VARCHAR(30) NOT NULL DEFAULT 'Chờ xử lý',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ duyệt',
   PRIMARY KEY (maBienBan),
   KEY fk_bbhh_pxk (maPXK),
   KEY fk_bbhh_nv (nguoiLap),
   CONSTRAINT fk_bbhh_pxk FOREIGN KEY (maPXK) REFERENCES phieuxuatkho (maPXK),
-  CONSTRAINT fk_bbhh_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV)
+  CONSTRAINT fk_bbhh_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_bbhh_sl CHECK (soLuongXuLy > 0),
+  CONSTRAINT chk_bbhh_tt CHECK (trangThai IN ('Chờ duyệt', 'Đã duyệt', 'Từ chối'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO bienbanxulyhanghong (maBienBan, maPXK, ngayLap, nguoiLap, soLuongXuLy, lyDo, phuongAnXuLy, minhChung, trangThai) VALUES
-('BBHH_20261018_001', NULL, '2026-10-18 10:00:00', 'NV004', 20.00, 'Bao bột mì số 8 bị rách góc và thấm ẩm trong quá trình lưu kho', 'Khóa tồn kho và lập đề nghị tiêu hủy rác thải công nghiệp', 'hinh_bot_mi_am_20261018.jpg', 'Đã lập đề nghị tiêu hủy'),
-('BBHH_20261026_001', 'PXK_20261026_002', '2026-10-26 15:30:00', 'NV003', 15.00, 'Va chạm càng xe nâng làm móp vỡ 15 hộp thiếc bánh quy Danisa 200g', 'Điều chuyển cách ly sang Kho Hàng Lỗi X1-K01-T01 và trình Ban giám đốc tiêu hủy', 'anh_hop_danisa_mop_20261026.jpg', 'Đã lập đề nghị tiêu hủy'),
-('BBHH_20261027_001', NULL, '2026-10-27 08:45:00', 'NV003', 40.00, 'Vỡ nứt 40 quả trứng gà tươi trong khay bảo quản kho lạnh L1-K03-T01', 'Khóa 40 quả trứng hỏng tại vị trí L1-K03-T01, chuyển tiêu hủy sinh học trong ngày', 'bienban_trung_vo_20261027.jpg', 'Đã khóa hàng hỏng');
+('BBHH_20261018_001', NULL, '2026-10-18 10:00:00', 'NV004', 20.00, 'Bao bột mì số 8 rách góc và thấm ẩm trong quá trình lưu kho', 'Khóa tồn kho và lập đề nghị tiêu hủy', 'hinh_bot_mi_am_20261018.jpg', 'Đã duyệt'),
+('BBHH_20261026_001', 'PXK_20261026_002', '2026-10-26 15:30:00', 'NV003', 15.00, 'Va chạm xe nâng làm móp vỡ 15 hộp thiếc Danisa 200g', 'Cách ly sang Kho Hàng Lỗi X1-K01-T01 và trình tiêu hủy', 'anh_hop_danisa_mop_20261026.jpg', 'Chờ duyệt'),
+('BBHH_20261027_001', NULL, '2026-10-27 08:45:00', 'NV003', 40.00, 'Vỡ nứt 40 quả trứng gà tươi trong kho lạnh L1-K03-T01', 'Khóa 40 quả trứng hỏng tại vị trí L1-K03-T01, trình tiêu hủy', 'bienban_trung_vo_20261027.jpg', 'Chờ duyệt');
 
--- ---------------------------------------------------------------------
--- BẢNG 35: chitietxulyhanghong (Trần Bích Thuận - UC 4.4)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS chitietxulyhanghong;
+-- BẢNG 37: chitietxulyhanghong
 CREATE TABLE chitietxulyhanghong (
-  maChiTiet VARCHAR(20) NOT NULL,
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTHH_xxxxx',
   maBienBan VARCHAR(30) NOT NULL,
   maViTri VARCHAR(20) NOT NULL,
-  maLo VARCHAR(30) NOT NULL,
-  loaiHang VARCHAR(20) NOT NULL DEFAULT 'TP',
+  maLoNL VARCHAR(30) DEFAULT NULL,
+  maLoTP VARCHAR(30) DEFAULT NULL,
   soLuongHong DECIMAL(12,2) NOT NULL,
   PRIMARY KEY (maChiTiet),
   KEY fk_cthh_bb (maBienBan),
   KEY fk_cthh_vitri (maViTri),
+  KEY fk_cthh_lonl (maLoNL),
+  KEY fk_cthh_lotp (maLoTP),
   CONSTRAINT fk_cthh_bb FOREIGN KEY (maBienBan) REFERENCES bienbanxulyhanghong (maBienBan) ON DELETE CASCADE,
-  CONSTRAINT fk_cthh_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri)
+  CONSTRAINT fk_cthh_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT fk_cthh_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_cthh_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT chk_cthh_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_cthh_sl CHECK (soLuongHong > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO chitietxulyhanghong (maChiTiet, maBienBan, maViTri, maLo, loaiHang, soLuongHong) VALUES
-('CTHH_00001', 'BBHH_20261018_001', 'A1-K02-T01', 'LONL_20261001_002', 'NL', 20.00),
-('CTHH_00002', 'BBHH_20261026_001', 'X1-K01-T01', 'LOTP_20261005_001', 'TP', 15.00),
-('CTHH_00003', 'BBHH_20261027_001', 'L1-K03-T01', 'LONL_20261010_001', 'NL', 40.00);
+INSERT INTO chitietxulyhanghong (maChiTiet, maBienBan, maViTri, maLoNL, maLoTP, soLuongHong) VALUES
+('CTHH_00001', 'BBHH_20261018_001', 'A1-K02-T01', 'LONL_20261001_002', NULL, 20.00),
+('CTHH_00002', 'BBHH_20261026_001', 'X1-K01-T01', NULL, 'LOTP_20261005_001', 15.00),
+('CTHH_00003', 'BBHH_20261027_001', 'L1-K03-T01', 'LONL_20261010_001', NULL, 40.00);
 
--- ---------------------------------------------------------------------
--- BẢNG 36: denghitieuhuy (Lê Minh Thiện Phúc - Tuần 9)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS denghitieuhuy;
+-- BẢNG 38: denghitieuhuy
 CREATE TABLE denghitieuhuy (
-  maDeNghi VARCHAR(20) NOT NULL,
+  maDeNghi VARCHAR(30) NOT NULL COMMENT 'PK: THxxxxxx',
   ngayDeNghi DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   nguoiDeNghi VARCHAR(20) NOT NULL,
-  maTonKho VARCHAR(20) NOT NULL,
-  soLuong DECIMAL(18,3) NOT NULL,
+  maTonKho VARCHAR(30) NOT NULL,
+  soLuong DECIMAL(12,2) NOT NULL,
   lyDo VARCHAR(500) NOT NULL,
-  maBienBanXuLy VARCHAR(20) DEFAULT NULL,
+  maBienBanXuLy VARCHAR(30) DEFAULT NULL,
   minhChung VARCHAR(500) DEFAULT NULL,
-  trangThai TINYINT NOT NULL DEFAULT 0,
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Nháp' COMMENT 'Nháp | Chờ duyệt | Đã duyệt | Từ chối | Đã tiêu hủy (Duyệt chưa trừ tồn; lập PhieuXuatTieuHuy mới trừ tồn)',
   lanTrinh INT NOT NULL DEFAULT 1,
-  maPXK VARCHAR(30) DEFAULT NULL,
   PRIMARY KEY (maDeNghi),
   KEY fk_dnth_nv (nguoiDeNghi),
   KEY fk_dnth_tk (maTonKho),
   KEY fk_dnth_xlcl (maBienBanXuLy),
-  KEY fk_dnth_pxk (maPXK),
   CONSTRAINT fk_dnth_nv FOREIGN KEY (nguoiDeNghi) REFERENCES nhanvien (maNV),
   CONSTRAINT fk_dnth_tk FOREIGN KEY (maTonKho) REFERENCES tonkho (maTonKho),
   CONSTRAINT fk_dnth_xlcl FOREIGN KEY (maBienBanXuLy) REFERENCES bienbanxulychenhlech (maBienBanXuLy),
-  CONSTRAINT fk_dnth_pxk FOREIGN KEY (maPXK) REFERENCES phieuxuatkho (maPXK)
+  CONSTRAINT chk_dnth_sl CHECK (soLuong > 0),
+  CONSTRAINT chk_dnth_tt CHECK (trangThai IN ('Nháp', 'Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã tiêu hủy')),
+  CONSTRAINT chk_dnth_lt CHECK (lanTrinh >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO denghitieuhuy (maDeNghi, ngayDeNghi, nguoiDeNghi, maTonKho, soLuong, lyDo, maBienBanXuLy, minhChung, trangThai, lanTrinh, maPXK) VALUES
-('TH000001', '2026-10-18 11:00:00', 'NV004', 'TK_NL_003', 20.000, 'Bột mì số 8 rách bao bị ẩm mốc cục bộ, không đạt chỉ tiêu vi sinh an toàn thực phẩm', 'XL000001', 'minhchung_botmi_am_TH01.pdf', 2, 1, NULL),
-('TH000002', '2026-10-26 16:15:00', 'NV003', 'TK_TP_017', 15.000, 'Bánh quy Danisa 200g móp vỡ hộp thiếc nặng trong kho cách ly X1-K01-T01, không thể kinh doanh', NULL, 'minhchung_danisa_mop_TH02.pdf', 1, 1, NULL),
-('TH000003', '2026-10-27 09:30:00', 'NV003', 'TK_NL_015', 40.000, 'Trứng gà tươi bị vỡ nứt trong quá trình bảo quản kho lạnh L1-K03-T01', NULL, 'minhchung_trung_vo_TH03.pdf', 1, 1, NULL),
-('TH000004', '2026-10-27 10:00:00', 'NV004', 'TK_TP_002', 5.000, 'Bản nháp đề nghị tiêu hủy 5 hộp Danisa móp nắp phát hiện khi xuất giao', NULL, NULL, 0, 1, NULL);
+INSERT INTO denghitieuhuy (maDeNghi, ngayDeNghi, nguoiDeNghi, maTonKho, soLuong, lyDo, maBienBanXuLy, minhChung, trangThai, lanTrinh) VALUES
+('TH000001', '2026-10-18 11:00:00', 'NV004', 'TK_20261021_003', 20.00, 'Bột mì số 8 rách bao bị ẩm mốc cục bộ, không đạt ATTP', 'XL000001', 'minhchung_botmi_am_TH01.pdf', 'Đã duyệt', 1),
+('TH000002', '2026-10-26 16:15:00', 'NV003', 'TK_20261026_033', 15.00, 'Bánh quy Danisa 200g móp vỡ hộp thiếc nặng tại X1-K01-T01', NULL, 'minhchung_danisa_mop_TH02.pdf', 'Chờ duyệt', 1),
+('TH000003', '2026-10-27 09:30:00', 'NV003', 'TK_20261024_015', 40.00, 'Trứng gà tươi vỡ nứt trong kho lạnh L1-K03-T01', NULL, 'minhchung_trung_vo_TH03.pdf', 'Chờ duyệt', 1),
+('TH000004', '2026-10-27 10:00:00', 'NV004', 'TK_20261021_018', 5.00, 'Bản nháp đề nghị tiêu hủy 5 hộp Danisa móp nắp', NULL, NULL, 'Nháp', 1);
 
--- ---------------------------------------------------------------------
--- BẢNG 37: phieupheduyet (Lê Minh Thiện Phúc - Tuần 9)
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS phieupheduyet;
+-- BẢNG 39: phieupheduyet
 CREATE TABLE phieupheduyet (
-  maPheDuyet VARCHAR(20) NOT NULL,
-  loaiPheDuyet TINYINT NOT NULL,
-  maBienBanXuLy VARCHAR(20) DEFAULT NULL,
-  maDeNghi VARCHAR(20) DEFAULT NULL,
+  maPheDuyet VARCHAR(30) NOT NULL COMMENT 'PK: PDxxxxxx',
+  loaiPheDuyet VARCHAR(50) NOT NULL COMMENT 'Xử lý chênh lệch | Đề nghị tiêu hủy | Xử lý hàng hỏng | Xuất bổ sung',
+  maBienBanXuLy VARCHAR(30) DEFAULT NULL,
+  maDeNghi VARCHAR(30) DEFAULT NULL,
+  maBienBanHangHong VARCHAR(30) DEFAULT NULL,
+  maYeuCauBoSung VARCHAR(30) DEFAULT NULL,
   lanTrinh INT NOT NULL DEFAULT 1,
   ngayPheDuyet DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  nguoiPheDuyet VARCHAR(20) NOT NULL,
-  ketQua TINYINT(1) NOT NULL,
+  nguoiPheDuyet VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Ban giám đốc',
+  ketQua VARCHAR(30) NOT NULL COMMENT 'Đồng ý | Từ chối',
   lyDoTuChoi VARCHAR(500) DEFAULT NULL,
   PRIMARY KEY (maPheDuyet),
   KEY fk_ppd_xlcl (maBienBanXuLy),
   KEY fk_ppd_dnth (maDeNghi),
+  KEY fk_ppd_bbhh (maBienBanHangHong),
+  KEY fk_ppd_ycbs (maYeuCauBoSung),
   KEY fk_ppd_nv (nguoiPheDuyet),
   CONSTRAINT fk_ppd_xlcl FOREIGN KEY (maBienBanXuLy) REFERENCES bienbanxulychenhlech (maBienBanXuLy),
   CONSTRAINT fk_ppd_dnth FOREIGN KEY (maDeNghi) REFERENCES denghitieuhuy (maDeNghi),
-  CONSTRAINT fk_ppd_nv FOREIGN KEY (nguoiPheDuyet) REFERENCES nhanvien (maNV)
+  CONSTRAINT fk_ppd_bbhh FOREIGN KEY (maBienBanHangHong) REFERENCES bienbanxulyhanghong (maBienBan),
+  CONSTRAINT fk_ppd_ycbs FOREIGN KEY (maYeuCauBoSung) REFERENCES yeucauxuatbosung (maYeuCau),
+  CONSTRAINT fk_ppd_nv FOREIGN KEY (nguoiPheDuyet) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_ppd_loai CHECK (loaiPheDuyet IN ('Xử lý chênh lệch', 'Đề nghị tiêu hủy', 'Xử lý hàng hỏng', 'Xuất bổ sung')),
+  CONSTRAINT chk_ppd_kq CHECK (ketQua IN ('Đồng ý', 'Từ chối')),
+  CONSTRAINT chk_ppd_lt CHECK (lanTrinh >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO phieupheduyet (maPheDuyet, loaiPheDuyet, maBienBanXuLy, maDeNghi, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi) VALUES
-('PD000001', 1, 'XL000002', NULL, 1, '2026-10-01 09:00:00', 'NV015', 1, NULL),
-('PD000002', 1, 'XL000003', NULL, 1, '2026-09-28 14:20:00', 'NV015', 0, 'Yêu cầu đính kèm phiếu cân điện tử thực tế và chữ ký xác nhận của Tổ trưởng kiểm kê trước khi duyệt'),
-('PD000003', 2, NULL, 'TH000001', 1, '2026-10-19 08:30:00', 'NV015', 1, NULL);
+INSERT INTO phieupheduyet (maPheDuyet, loaiPheDuyet, maBienBanXuLy, maDeNghi, maBienBanHangHong, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi) VALUES
+('PD000001', 'Xử lý chênh lệch', 'XL000002', NULL, NULL, NULL, 1, '2026-10-01 09:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000002', 'Xử lý chênh lệch', 'XL000003', NULL, NULL, NULL, 1, '2026-09-28 14:20:00', 'NV015', 'Từ chối', 'Yêu cầu đính kèm phiếu cân điện tử và chữ ký Nhóm kiểm kê'),
+('PD000003', 'Đề nghị tiêu hủy', NULL, 'TH000001', NULL, NULL, 1, '2026-10-19 08:30:00', 'NV015', 'Đồng ý', NULL),
+('PD000004', 'Xử lý hàng hỏng', NULL, NULL, 'BBHH_20261018_001', NULL, 1, '2026-10-19 08:35:00', 'NV015', 'Đồng ý', NULL);
+
+-- BẢNG 40: phieuxuattieuhuy
+CREATE TABLE phieuxuattieuhuy (
+  maPhieuXuatTH VARCHAR(30) NOT NULL COMMENT 'PK: PXTHxxxxxx',
+  maDeNghi VARCHAR(30) NOT NULL COMMENT 'FK -> denghitieuhuy(maDeNghi) UNIQUE (đề nghị ở trạng thái Đã duyệt)',
+  ngayXuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  nguoiLap VARCHAR(20) NOT NULL COMMENT 'FK -> nhanvien(maNV) Nhân viên kho',
+  tongSoLuong DECIMAL(12,2) NOT NULL,
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Mới tạo' COMMENT 'Mới tạo | Hoàn tất | Đã hủy',
+  PRIMARY KEY (maPhieuXuatTH),
+  UNIQUE KEY uq_pxth_dn (maDeNghi),
+  KEY fk_pxth_nv (nguoiLap),
+  CONSTRAINT fk_pxth_dn FOREIGN KEY (maDeNghi) REFERENCES denghitieuhuy (maDeNghi),
+  CONSTRAINT fk_pxth_nv FOREIGN KEY (nguoiLap) REFERENCES nhanvien (maNV),
+  CONSTRAINT chk_pxth_sl CHECK (tongSoLuong > 0),
+  CONSTRAINT chk_pxth_tt CHECK (trangThai IN ('Mới tạo', 'Hoàn tất', 'Đã hủy'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO phieuxuattieuhuy (maPhieuXuatTH, maDeNghi, ngayXuat, nguoiLap, tongSoLuong, trangThai) VALUES
+('PXTH000001', 'TH000001', '2026-10-20 14:00:00', 'NV005', 20.00, 'Mới tạo');
+
+-- BẢNG 41: chitietphieuxuattieuhuy
+CREATE TABLE chitietphieuxuattieuhuy (
+  maChiTiet VARCHAR(30) NOT NULL COMMENT 'PK: CTTHxxxxxx',
+  maPhieuXuatTH VARCHAR(30) NOT NULL,
+  maLoNL VARCHAR(30) DEFAULT NULL,
+  maLoTP VARCHAR(30) DEFAULT NULL,
+  maViTri VARCHAR(20) NOT NULL,
+  soLuongXuat DECIMAL(12,2) NOT NULL,
+  PRIMARY KEY (maChiTiet),
+  KEY fk_ctth_pxth (maPhieuXuatTH),
+  KEY fk_ctth_lonl (maLoNL),
+  KEY fk_ctth_lotp (maLoTP),
+  KEY fk_ctth_vitri (maViTri),
+  CONSTRAINT fk_ctth_pxth FOREIGN KEY (maPhieuXuatTH) REFERENCES phieuxuattieuhuy (maPhieuXuatTH) ON DELETE CASCADE,
+  CONSTRAINT fk_ctth_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_ctth_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_ctth_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT chk_ctth_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_ctth_sl CHECK (soLuongXuat > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO chitietphieuxuattieuhuy (maChiTiet, maPhieuXuatTH, maLoNL, maLoTP, maViTri, soLuongXuat) VALUES
+('CTTH000001', 'PXTH000001', 'LONL_20261001_002', NULL, 'A1-K02-T01', 20.00);
 
 
 -- =====================================================================
--- PHẦN MỞ RỘNG: CÁC VIEW HỖ TRỢ TRUY VẤN & BÁO CÁO CHUẨN TUẦN 9
+-- PHẦN 8: 9 VIEWS BÁO CÁO, CẢNH BÁO, FEFO & PHÊ DUYỆT CHUẨN TUẦN 9
 -- =====================================================================
 
--- 1. View cảnh báo nguyên liệu cận hạn sử dụng (FEFO)
+-- VIEW 01: Báo cáo chênh lệch nhập kho nguyên liệu
+CREATE OR REPLACE VIEW v_BaoCaoChenhLechNhapKhoNguyenLieu AS
+SELECT
+  pnk.maPNK, pnk.ngayNhapThucTe, pnk.maLenhDieuPhoi, k.tenKho,
+  ld.maLoNL AS maLo, nl.tenNL, ld.soLuongPhanBo, pnk.slThucNhap,
+  pnk.soLuongChenhLech, pnk.lyDoChenhLech, nv.hoTen AS nguoiLap
+FROM phieunhapkho pnk
+JOIN lenhdieuphoinhap ld ON pnk.maLenhDieuPhoi = ld.maLenhDieuPhoi
+JOIN kho k ON ld.maKhoTiepNhan = k.maKho
+JOIN longuyenlieu lo ON ld.maLoNL = lo.maLoNL
+JOIN nguyenlieu nl ON lo.maNL = nl.maNL
+JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
+WHERE ld.maLoNL IS NOT NULL AND pnk.trangThai = 'Hoàn tất';
+
+-- VIEW 02: Cảnh báo nguyên liệu tồn kho cận hạn
 CREATE OR REPLACE VIEW v_NguyenLieuTonKhoCanHan AS
 SELECT
-  lo.maLoNL,
-  nl.maNL,
-  nl.tenNL,
-  k.tenKho,
-  tk.maViTri,
-  tk.slTon,
-  lo.ngaySanXuat,
-  lo.hanSuDung,
+  lo.maLoNL, nl.maNL, nl.tenNL, k.tenKho, tk.maViTri, tk.slTon,
+  lo.ngaySanXuat, lo.hanSuDung,
   DATEDIFF(lo.hanSuDung, CURDATE()) AS soNgayConLai,
   CASE
     WHEN DATEDIFF(lo.hanSuDung, CURDATE()) < 15 THEN 'Khẩn cấp'
@@ -1312,23 +1345,78 @@ SELECT
     ELSE 'An toàn'
   END AS mucDoCanhBao
 FROM tonkho tk
-JOIN longuyenlieu lo ON tk.maLo = lo.maLoNL
+JOIN longuyenlieu lo ON tk.maLoNL = lo.maLoNL
 JOIN nguyenlieu nl ON lo.maNL = nl.maNL
 JOIN vitrikho vt ON tk.maViTri = vt.maViTri
 JOIN kho k ON vt.maKho = k.maKho
-WHERE tk.loaiHang = 'NL' AND tk.slTon > 0;
+WHERE tk.maLoNL IS NOT NULL AND tk.slTon > 0;
 
--- 2. View cảnh báo thành phẩm cận hạn sử dụng (FEFO)
+-- VIEW 03: Gợi ý xuất kho theo nguyên tắc FEFO (Cả Nguyên liệu & Thành phẩm)
+CREATE OR REPLACE VIEW v_GoiYXuatKhoFEFO AS
+SELECT
+  t.maMatHang, t.tenMatHang, t.loaiMatHang, t.maLo, t.hanSuDung,
+  DATEDIFF(t.hanSuDung, CURDATE()) AS soNgayConLai,
+  t.maKho, t.tenKho, t.maViTri, t.slTon, t.slDaGiuCho,
+  (t.slTon - t.slDaGiuCho) AS slKhaDung,
+  ROW_NUMBER() OVER (
+    PARTITION BY t.loaiMatHang, t.maMatHang, t.maKho
+    ORDER BY t.hanSuDung ASC, t.ngaySanXuat ASC, t.maLo ASC, t.maViTri ASC
+  ) AS thuTuFEFO
+FROM (
+  SELECT
+    nl.maNL AS maMatHang, nl.tenNL AS tenMatHang, 'Nguyên liệu' AS loaiMatHang,
+    lo.maLoNL AS maLo, lo.ngaySanXuat, lo.hanSuDung,
+    k.maKho, k.tenKho, tk.maViTri, tk.slTon, tk.soLuongTamGiu AS slDaGiuCho
+  FROM tonkho tk
+  JOIN longuyenlieu lo ON tk.maLoNL = lo.maLoNL
+  JOIN nguyenlieu nl ON lo.maNL = nl.maNL
+  JOIN vitrikho vt ON tk.maViTri = vt.maViTri
+  JOIN kho k ON vt.maKho = k.maKho
+  WHERE tk.maLoNL IS NOT NULL
+    AND lo.trangThaiKiemDinh = 'Đạt'
+    AND lo.trangThai IN ('Đã lưu kho', 'Đang xuất kho')
+    AND lo.hanSuDung >= CURDATE()
+    AND k.trangThai = 'Hoạt động'
+    AND tk.trangThai <> 'Chờ hủy'
+    AND (tk.slTon - tk.soLuongTamGiu) > 0
+  UNION ALL
+  SELECT
+    tp.maTP AS maMatHang, tp.tenTP AS tenMatHang, 'Thành phẩm' AS loaiMatHang,
+    lo.maLoTP AS maLo, lo.ngaySanXuat, lo.hanSuDung,
+    k.maKho, k.tenKho, tk.maViTri, tk.slTon, tk.soLuongTamGiu AS slDaGiuCho
+  FROM tonkho tk
+  JOIN lothanhpham lo ON tk.maLoTP = lo.maLoTP
+  JOIN thanhpham tp ON lo.maTP = tp.maTP
+  JOIN vitrikho vt ON tk.maViTri = vt.maViTri
+  JOIN kho k ON vt.maKho = k.maKho
+  WHERE tk.maLoTP IS NOT NULL
+    AND lo.trangThaiKiemDinh = 'Đạt'
+    AND lo.trangThai IN ('Đã lưu kho', 'Đang xuất kho')
+    AND lo.hanSuDung >= CURDATE()
+    AND k.trangThai = 'Hoạt động'
+    AND tk.trangThai <> 'Chờ hủy'
+    AND (tk.slTon - tk.soLuongTamGiu) > 0
+) t;
+
+-- VIEW 04: Báo cáo chênh lệch nhập kho thành phẩm
+CREATE OR REPLACE VIEW v_BaoCaoChenhLechNhapKho AS
+SELECT
+  pnk.maPNK, pnk.ngayNhapThucTe, pnk.maLenhDieuPhoi, k.tenKho,
+  ld.maLoTP AS maLo, tp.tenTP, ld.soLuongPhanBo, pnk.slThucNhap,
+  pnk.soLuongChenhLech, pnk.lyDoChenhLech, nv.hoTen AS nguoiLap
+FROM phieunhapkho pnk
+JOIN lenhdieuphoinhap ld ON pnk.maLenhDieuPhoi = ld.maLenhDieuPhoi
+JOIN kho k ON ld.maKhoTiepNhan = k.maKho
+JOIN lothanhpham lo ON ld.maLoTP = lo.maLoTP
+JOIN thanhpham tp ON lo.maTP = tp.maTP
+JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
+WHERE ld.maLoTP IS NOT NULL AND pnk.trangThai = 'Hoàn tất';
+
+-- VIEW 05: Cảnh báo thành phẩm tồn kho cận hạn
 CREATE OR REPLACE VIEW v_ThanhPhamTonKhoCanHan AS
 SELECT
-  lo.maLoTP,
-  tp.maTP,
-  tp.tenTP,
-  k.tenKho,
-  tk.maViTri,
-  tk.slTon,
-  lo.ngaySanXuat,
-  lo.hanSuDung,
+  lo.maLoTP, tp.maTP, tp.tenTP, k.tenKho, tk.maViTri, tk.slTon,
+  lo.ngaySanXuat, lo.hanSuDung,
   DATEDIFF(lo.hanSuDung, CURDATE()) AS soNgayConLai,
   CASE
     WHEN DATEDIFF(lo.hanSuDung, CURDATE()) < 15 THEN 'Khẩn cấp'
@@ -1336,41 +1424,685 @@ SELECT
     ELSE 'An toàn'
   END AS mucDoCanhBao
 FROM tonkho tk
-JOIN lothanhpham lo ON tk.maLo = lo.maLoTP
+JOIN lothanhpham lo ON tk.maLoTP = lo.maLoTP
 JOIN thanhpham tp ON lo.maTP = tp.maTP
 JOIN vitrikho vt ON tk.maViTri = vt.maViTri
 JOIN kho k ON vt.maKho = k.maKho
-WHERE tk.loaiHang = 'TP' AND tk.slTon > 0;
+WHERE tk.maLoTP IS NOT NULL AND tk.slTon > 0;
 
--- 3. View tổng hợp hồ sơ chờ Ban Giám Đốc phê duyệt (Chênh lệch & Tiêu hủy)
+-- VIEW 06: Tình trạng sức chứa từng vị trí kệ kho
+CREATE OR REPLACE VIEW v_TinhTrangSucChuaKeKho AS
+SELECT
+  k.maKho, k.tenKho, vt.maViTri, vt.day, vt.ke, vt.tang,
+  vt.sucChuaKhaDung,
+  COUNT(CASE WHEN tk.slTon > 0 THEN 1 END) AS soLoDangChua,
+  COALESCE(SUM(tk.slTon), 0.00) AS tongSoLuongTon,
+  vt.trangThaiSuDung, vt.trangThaiChuaHang
+FROM vitrikho vt
+JOIN kho k ON vt.maKho = k.maKho
+LEFT JOIN tonkho tk ON vt.maViTri = tk.maViTri
+GROUP BY k.maKho, k.tenKho, vt.maViTri, vt.day, vt.ke, vt.tang,
+         vt.sucChuaKhaDung, vt.trangThaiSuDung, vt.trangThaiChuaHang;
+
+-- VIEW 07: Danh sách 4 loại hồ sơ đang chờ Ban giám đốc phê duyệt
 CREATE OR REPLACE VIEW vw_HoSoChoPheDuyet AS
-SELECT
-  1 AS loaiHoSo,
-  xl.maBienBanXuLy AS maHoSo,
-  xl.ngayXuLy AS ngayLap,
-  xl.nguoiLap AS maNguoiLap,
-  nv.hoTen AS hoTenNguoiLap,
-  xl.lanTrinh,
-  xl.nguyenNhan AS noiDung,
-  NULL AS soLuongDeNghi
-FROM bienbanxulychenhlech xl
-JOIN nhanvien nv ON xl.nguoiLap = nv.maNV
-WHERE xl.trangThai = 1
+SELECT 'Xử lý chênh lệch' AS loaiHoSo, bb.maBienBanXuLy AS maHoSo, bb.ngayXuLy AS ngayLap,
+       bb.nguoiLap AS maNguoiLap, nv.hoTen AS hoTenNguoiLap, bb.lanTrinh,
+       bb.nguyenNhan AS noiDung, CAST(NULL AS DECIMAL(12,2)) AS soLuongDeNghi
+FROM bienbanxulychenhlech bb
+JOIN nhanvien nv ON bb.nguoiLap = nv.maNV
+WHERE bb.trangThai = 'Chờ duyệt'
 UNION ALL
+SELECT 'Đề nghị tiêu hủy' AS loaiHoSo, dn.maDeNghi AS maHoSo, dn.ngayDeNghi AS ngayLap,
+       dn.nguoiDeNghi AS maNguoiLap, nv.hoTen AS hoTenNguoiLap, dn.lanTrinh,
+       dn.lyDo AS noiDung, dn.soLuong AS soLuongDeNghi
+FROM denghitieuhuy dn
+JOIN nhanvien nv ON dn.nguoiDeNghi = nv.maNV
+WHERE dn.trangThai = 'Chờ duyệt'
+UNION ALL
+SELECT 'Xử lý hàng hỏng' AS loaiHoSo, hh.maBienBan AS maHoSo, hh.ngayLap,
+       hh.nguoiLap AS maNguoiLap, nv.hoTen AS hoTenNguoiLap, 1 AS lanTrinh,
+       hh.lyDo AS noiDung, hh.soLuongXuLy AS soLuongDeNghi
+FROM bienbanxulyhanghong hh
+JOIN nhanvien nv ON hh.nguoiLap = nv.maNV
+WHERE hh.trangThai = 'Chờ duyệt'
+UNION ALL
+SELECT 'Xuất bổ sung' AS loaiHoSo, bs.maYeuCau AS maHoSo, CAST(bs.ngayYeuCau AS DATETIME) AS ngayLap,
+       bs.nguoiYeuCau AS maNguoiLap, nv.hoTen AS hoTenNguoiLap, 1 AS lanTrinh,
+       bs.lyDoYeuCau AS noiDung, bs.soLuongXuatBoSung AS soLuongDeNghi
+FROM yeucauxuatbosung bs
+JOIN nhanvien nv ON bs.nguoiYeuCau = nv.maNV
+WHERE bs.trangThai = 'Chờ duyệt';
+
+-- VIEW 08: Kết quả kiểm định chất lượng chi tiết theo từng tiêu chí
+CREATE OR REPLACE VIEW vw_KetQuaKiemDinhChiTiet AS
 SELECT
-  2 AS loaiHoSo,
-  th.maDeNghi AS maHoSo,
-  th.ngayDeNghi AS ngayLap,
-  th.nguoiDeNghi AS maNguoiLap,
-  nv.hoTen AS hoTenNguoiLap,
-  th.lanTrinh,
-  th.lyDo AS noiDung,
-  th.soLuong AS soLuongDeNghi
-FROM denghitieuhuy th
-JOIN nhanvien nv ON th.nguoiDeNghi = nv.maNV
-WHERE th.trangThai = 1;
+  bb.maBienBan, bb.loaiKiemDinh, COALESCE(bb.maLoNL, bb.maLoTP) AS maLo,
+  bb.ngayKiemDinh, ct.maTieuChi, tc.tenTieuChi AS tenTieuChiChot,
+  tc.quyChuan AS quyChuanChot, ct.giaTriDoThucTe, ct.danhGia AS ketQuaTieuChi,
+  bb.ketQuaTongThe, bb.trangThaiBienBan
+FROM bienbankiemdinh bb
+JOIN chitietkiemdinh ct ON bb.maBienBan = ct.maBienBan
+JOIN tieuchikiemdinh tc ON ct.maTieuChi = tc.maTieuChi;
+
+-- VIEW 09: Lịch sử phê duyệt tổng hợp của Ban giám đốc
+CREATE OR REPLACE VIEW vw_LichSuPheDuyet AS
+SELECT
+  pd.maPheDuyet, pd.loaiPheDuyet,
+  COALESCE(pd.maBienBanXuLy, pd.maDeNghi, pd.maBienBanHangHong, pd.maYeuCauBoSung) AS maHoSo,
+  pd.lanTrinh, pd.ngayPheDuyet, pd.nguoiPheDuyet, nv.hoTen AS hoTenNguoiDuyet,
+  pd.ketQua, pd.lyDoTuChoi
+FROM phieupheduyet pd
+JOIN nhanvien nv ON pd.nguoiPheDuyet = nv.maNV;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+
 -- =====================================================================
--- HOÀN TẤT KHỞI TẠO CSDL quanlykho_vuotqua (37 BẢNG + 3 VIEWS CHUẨN)
+-- SCRIPT BỔ SUNG DỮ LIỆU TEST ĐẦY ĐỦ 6 MODULE (BASIC + EXCEPTION FLOWS)
+-- Chạy ngay sau khi import file quanlykho_vuotqua.sql (41 bảng)
+-- Mốc thời gian test: Cuối tháng 11/2026 (có sẵn dữ liệu Tháng 09, 10, 11)
 -- =====================================================================
+USE quanlykho_vuotqua;
+
+-- ---------------------------------------------------------------------
+-- 1. MODULE 3 & 5: Tài khoản Chờ kích hoạt, Kho Bảo trì, Kệ Khóa
+-- ---------------------------------------------------------------------
+INSERT INTO nhanvien (maNV, hoTen, vaiTro, soDienThoai, email, maKho) VALUES
+('NV017', 'Ngô Quốc Bảo', 'VT03', '0909999007', 'bao.kho@kho.vn', 'KHO_NVL_03');
+
+INSERT INTO taikhoan (maTaiKhoan, maNV, maVaiTro, tenDangNhap, matKhau, ngayTao, trangThai) VALUES
+('TK017', 'NV017', 'VT03', 'bao_kho', '123456', '2026-11-25 08:00:00', 'Chờ kích hoạt');
+
+INSERT INTO kho (maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai) VALUES
+('KHO_NVL_04', 'Kho Nguyên Liệu Phụ 4', 'Kho NVL', 'Kho khô', 'Khu A4 - Đang bảo trì hệ thống hút ẩm', 5000, 0, 'Bảo trì');
+
+INSERT INTO vitrikho (maViTri, maKho, day, ke, tang, sucChuaKhaDung, trangThaiSuDung, trangThaiChuaHang) VALUES
+('M1-K01-T03', 'KHO_NVL_03', 'M1', 'K01', 'T03', 1000, 'Trống', 'Khóa');
+
+-- ---------------------------------------------------------------------
+-- 2. MODULE 1: Lô Kho mát (dưới Min-stock), Lô Kho mát chờ điều phối,
+--    Lô NL đã hết hạn (< 2026-11-28) & PNK nguyên liệu có hao hụt (Tháng 09)
+-- ---------------------------------------------------------------------
+-- 2.1. Socola NL007 (Kho mát): Tồn 60kg < 100kg Min-stock (test cảnh báo thiếu) + 1 lô Đạt chờ điều phối Kho mát
+INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LONL_20260915_001', 'NL007', 'NCC05', '2026-09-10', '2027-03-10', 60.00, 60.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261120_001', 'NL007', 'NCC05', '2026-11-15', '2027-05-15', 200.00, 0.00, 'Đạt', 'Chờ điều phối');
+
+INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
+('TK_20261101_034', 'LONL_20260915_001', NULL, 'M1-K01-T01', 60.00, 0.00, '2026-11-01 09:00:00', 'Khả dụng');
+
+UPDATE nguyenlieu SET soLuongTon = 60.00 WHERE maNL = 'NL007';
+UPDATE vitrikho SET trangThaiSuDung = 'Đang chứa' WHERE maViTri = 'M1-K01-T01';
+
+-- 2.2. Men khô NL009 (Kho mát): Lô ĐÃ HẾT HẠN 2026-11-15 (test FEFO loại trừ + Đề nghị tiêu hủy đã duyệt)
+INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LONL_20260801_099', 'NL009', 'NCC06', '2026-08-01', '2026-11-15', 30.00, 30.00, 'Đạt', 'Đã lưu kho');
+
+INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
+('TK_20261101_035', 'LONL_20260801_099', NULL, 'M1-K01-T02', 30.00, 30.00, '2026-11-16 08:00:00', 'Chờ hủy');
+
+UPDATE nguyenlieu SET soLuongTon = 30.00 WHERE maNL = 'NL009';
+UPDATE vitrikho SET trangThaiSuDung = 'Đang chứa' WHERE maViTri = 'M1-K01-T02';
+UPDATE kho SET sucChuaHienTai = 90 WHERE maKho = 'KHO_NVL_03';
+
+-- 2.3. Phiếu nhập kho nguyên liệu Tháng 09 CÓ HAO HỤT (để v_BaoCaoChenhLechNhapKhoNguyenLieu có dữ liệu)
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20260920_001', 'PYCN_20261021_001', 'LONL_20261001_002', NULL, 'KHO_NVL_01', 1520.00, '2026-09-20 08:30:00', 'NV004', 'Điều phối nhập bột mì số 8 kỳ tháng 09', 'Đã nhập kho');
+
+INSERT INTO phieunhapkho (maPNK, maLenhDieuPhoi, maViTri, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) VALUES
+('PNK_20260920_001', 'LDPN_20260920_001', 'A1-K02-T01', '2026-09-20 10:15:00', 'NV005', 1500.00, 20.00, 'Rách 1 bao PP 20kg khi hạ container xuống cửa kho', 'Đã ký xác nhận hao hụt với tài xế NCC01', 'Hoàn tất');
+
+-- ---------------------------------------------------------------------
+-- 3. MODULE 3: TP dưới Min-stock (Tháng 11), Lô TP quá hạn,
+--    Lô TP Không đạt có Lệnh chờ nhập vào Kho Hàng Lỗi
+-- ---------------------------------------------------------------------
+-- 3.1. TP005 Cosy Mè: Tồn 120 < 250 Min-stock + PNK Tháng 11
+INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20261105_001', 'TP005', 'KHSX2026101002', '2026-11-05', '2027-05-05', 120.00, 120.00, 'Đạt', 'Đã lưu kho');
+
+INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
+('TK_20261105_036', NULL, 'LOTP_20261105_001', 'C1-K01-T02', 120.00, 0.00, '2026-11-05 15:30:00', 'Khả dụng');
+
+UPDATE thanhpham SET soLuongTon = 120.00 WHERE maTP = 'TP005';
+UPDATE vitrikho SET trangThaiSuDung = 'Đang chứa' WHERE maViTri = 'C1-K01-T02';
+UPDATE kho SET sucChuaHienTai = 820 WHERE maKho = 'KHO_TP_02';
+
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261105_001', 'PYCN_20261026_001', NULL, 'LOTP_20261105_001', 'KHO_TP_02', 120.00, '2026-11-05 14:00:00', 'NV003', 'Nhập mẻ bánh Cosy Mè tháng 11 vào Kho TP 02', 'Đã nhập kho');
+
+INSERT INTO phieunhapkho (maPNK, maLenhDieuPhoi, maViTri, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) VALUES
+('PNK_20261105_001', 'LDPN_20261105_001', 'C1-K01-T02', '2026-11-05 15:30:00', 'NV012', 120.00, 0.00, NULL, 'Nhập đủ 100%, màng co nguyên vẹn', 'Hoàn tất');
+
+-- 3.2. Lô TP Không đạt đã có lệnh chờ nhập vào Kho Hàng Lỗi KHO_LOI_01
+INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20261118_099', 'TP003', 'KHSX2026100101', '2026-11-18', '2027-05-18', 40.00, 0.00, 'Không đạt', 'Chờ nhập kho');
+
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261119_001', 'PYCN_20261025_001', NULL, 'LOTP_20261118_099', 'KHO_LOI_01', 40.00, '2026-11-19 09:00:00', 'NV003', 'Lô hộp thiếc 681g không đạt độ kín khí - nhập Kho Hàng Lỗi cách ly', 'Chờ nhập kho');
+
+-- 3.3. Lô TP hết hạn: 1 lô đã tiêu hủy xong (lịch sử), 1 lô quá hạn còn tồn trên kệ (test FEFO loại trừ & lập ĐNTH mới)
+INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20260815_099', 'TP011', 'KHSX2026102004', '2026-08-15', '2026-11-10', 25.00, 0.00, 'Đạt', 'Đã xuất hết'),
+('LOTP_20260820_098', 'TP011', 'KHSX2026102004', '2026-08-20', '2026-11-22', 30.00, 30.00, 'Đạt', 'Đã lưu kho');
+
+INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
+('TK_20261112_037', NULL, 'LOTP_20260815_099', 'X1-K01-T02', 0.00, 0.00, '2026-11-15 16:00:00', 'Khả dụng'),
+('TK_20261122_038', NULL, 'LOTP_20260820_098', 'X1-K01-T02', 30.00, 0.00, '2026-11-22 08:30:00', 'Khả dụng');
+
+UPDATE thanhpham SET soLuongTon = 30.00 WHERE maTP = 'TP011';
+UPDATE vitrikho SET trangThaiSuDung = 'Đang chứa' WHERE maViTri = 'X1-K01-T02';
+UPDATE kho SET sucChuaHienTai = 45 WHERE maKho = 'KHO_LOI_01';
+
+-- ---------------------------------------------------------------------
+-- 4. MODULE 2 & 4: PYCX vượt tồn (Exception Flow FEFO), PXK TP xuất đủ
+--    Tháng 11 & Yêu cầu xuất bổ sung đủ 3 trạng thái + NULL maPXKGoc
+-- ---------------------------------------------------------------------
+-- 4.1. Hai phiếu yêu cầu vượt quá tồn khả dụng để test chặn điều phối FEFO
+INSERT INTO phieuyeucauxuat (maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai) VALUES
+('PYCX_20261125_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-11-25', 'Quản đốc Nguyễn Văn Hùng', 'Test Exception: Yêu cầu 9.000kg bột mì vượt tồn khả dụng', 9000.00, 'Chờ điều phối'),
+('PYCX_20261125_002', 'Xuất thành phẩm', NULL, 'Hệ thống AEON Mall Bình Tân', '2026-11-25', 'Phòng Kinh Doanh', 'Test Exception: Yêu cầu 5.000 hộp Danisa 454g vượt tồn khả dụng', 5000.00, 'Chờ điều phối');
+
+INSERT INTO chitietyeucauxuat (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh) VALUES
+('CTYCX000013', 'PYCX_20261125_001', 'NL001', NULL, 9000.00, 'Kg'),
+('CTYCX000014', 'PYCX_20261125_002', NULL, 'TP002', 5000.00, 'Hộp');
+
+-- 4.2. Đơn xuất thành phẩm Tháng 11 hoàn tất đủ 100% (cho báo cáo & danh sách PXK)
+INSERT INTO phieuyeucauxuat (maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai) VALUES
+('PYCX_20261110_001', 'Xuất thành phẩm', NULL, 'Siêu thị Lotte Mart Quận 7', '2026-11-10', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn định kỳ tuần 46 - Cosy Marie 300g', 300.00, 'Hoàn tất');
+
+INSERT INTO chitietyeucauxuat (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh) VALUES
+('CTYCX000015', 'PYCX_20261110_001', NULL, 'TP004', 300.00, 'Gói');
+
+INSERT INTO lenhdieuphoixuat (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai) VALUES
+('LDPX_20261110_001', 'PYCX_20261110_001', 'KHO_TP_01', '2026-11-10 08:30:00', 'NV003', 'Hoàn tất xuất kho');
+
+INSERT INTO chitietdieuphoixuat (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo) VALUES
+('CTDPX000007', 'LDPX_20261110_001', NULL, 'LOTP_20261004_001', 'B2-K01-T01', 300.00);
+
+INSERT INTO phieuxuatkho (maPXK, maLenh, maKho, donViNhan, ngayXuat, nguoiLap, tongSoLuong, lyDoChenhLech, trangThai) VALUES
+('PXK_20261110_001', 'LDPX_20261110_001', 'KHO_TP_01', 'Siêu thị Lotte Mart Quận 7', '2026-11-10 10:00:00', 'NV006', 300.00, NULL, 'Hoàn tất');
+
+INSERT INTO chitietphieuxuat (maChiTiet, maPXK, maLoNL, maLoTP, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech) VALUES
+('CTPX_00004', 'PXK_20261110_001', NULL, 'LOTP_20261004_001', 'B2-K01-T01', 300.00, 300.00, 300.00, NULL);
+
+-- 4.3. Yêu cầu xuất bổ sung từ Excel UC 1.1: đủ trạng thái Đã duyệt (NULL maPXKGoc) & Từ chối
+INSERT INTO yeucauxuatbosung (maYeuCau, maPXKGoc, ngayYeuCau, nguoiYeuCau, soLuongXuatBoSung, lyDoYeuCau, minhChung, trangThai) VALUES
+('YCBS_20261112_001', NULL, '2026-11-12', 'NV004', 50.00, 'Import Excel UC 1.1: Xuất bổ sung 50 hộp mẫu hội chợ thương mại không gắn PXK gốc', 'EXCEL-XUATBS-20261112.xlsx', 'Đã duyệt'),
+('YCBS_20261115_001', 'PXK_20261026_002', '2026-11-15', 'NV003', 100.00, 'Import Excel UC 1.1: Đề nghị xuất bù 100 hộp vượt số lượng thiếu thực tế', 'EXCEL-XUATBS-20261115.xlsx', 'Từ chối');
+
+INSERT INTO phieupheduyet (maPheDuyet, loaiPheDuyet, maBienBanXuLy, maDeNghi, maBienBanHangHong, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi) VALUES
+('PD000005', 'Xuất bổ sung', NULL, NULL, NULL, 'YCBS_20261112_001', 1, '2026-11-12 15:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000006', 'Xuất bổ sung', NULL, NULL, NULL, 'YCBS_20261115_001', 1, '2026-11-15 16:30:00', 'NV015', 'Từ chối', 'Số lượng đề nghị 100 hộp vượt xa biên bản thiếu hàng thực tế (5 hộp)');
+
+-- ---------------------------------------------------------------------
+-- 5. MODULE 5: Đợt kiểm kê Mới tạo & Dòng kiểm kê LỆCH THỪA (+10)
+-- ---------------------------------------------------------------------
+INSERT INTO dotkiemke (maDotKiemKe, tenDotKiemKe, ngayBatDau, ngayKetThuc, nguoiBanHanh, trangThai) VALUES
+('KK_2026_T11_ALL', 'Kiểm kê định kỳ toàn nhà máy cuối Tháng 11/2026', '2026-11-28', '2026-11-30', 'NV015', 'Mới tạo');
+
+INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuongTheoSoSach, soLuongThucTe, soLuongChenhLech, tinhTrang) VALUES
+('CTKK_20261026_006', 'BBKK_20261025_001', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 800.00, 810.00, 10.00, 'Thừa 10 thanh Oreo Vani do ca trước nhập sót lên hệ thống');
+
+-- ---------------------------------------------------------------------
+-- 6. MODULE 6: 100% TIÊU CHÍ QC (NL001->NL015 & TP001->TP013),
+--    BBKĐ Nháp, XLCL Nháp, ĐNTH Đã duyệt & PXTH Hoàn tất
+-- ---------------------------------------------------------------------
+-- 6.1. Gộp đủ 100% tiêu chí nguyên liệu (NL001 -> NL015) & thành phẩm (TP002 -> TP013)
+--      (Giữ nguyên TC000001..TC000012 đang liên kết chitietkiemdinh)
+INSERT INTO tieuchikiemdinh (maTieuChi, tenTieuChi, quyChuan, maNL, maTP, batBuoc, trangThai) VALUES
+('TC000013', 'Độ mịn bột mì số 8', 'Bột có độ mịn đồng đều, không lẫn hạt cứng hoặc tạp chất', 'NL001', NULL, 1, 1),
+('TC000014', 'Mùi đặc trưng bột mì số 8', 'Mùi bột mì tự nhiên, không có mùi chua, mốc hoặc mùi lạ', 'NL001', NULL, 1, 1),
+('TC000015', 'Tình trạng bao bì bột mì số 8', 'Bao bì nguyên vẹn, không rách, không ẩm ướt, thông tin lô rõ ràng', 'NL001', NULL, 1, 1),
+
+('TC000016', 'Độ ẩm bột mì số 11', 'Theo tiêu chuẩn công bố của nhà cung cấp; bột khô, tơi, không vón cục bất thường', 'NL002', NULL, 1, 1),
+('TC000017', 'Chỉ số Gluten ướt bột mì số 11', 'Đối chiếu chỉ tiêu Gluten với tài liệu kỹ thuật của nhà cung cấp', 'NL002', NULL, 1, 1),
+('TC000018', 'Cảm quan bột mì số 11', 'Màu sắc đặc trưng, không sâu mọt, không tạp chất và không có mùi lạ', 'NL002', NULL, 1, 1),
+
+('TC000019', 'Màu sắc bơ lạt', 'Màu vàng nhạt đồng đều, không có đốm màu hoặc dấu hiệu biến chất', 'NL003', NULL, 1, 1),
+('TC000020', 'Mùi vị bơ lạt', 'Mùi thơm bơ sữa tự nhiên, không có mùi ôi hoặc mùi lạ', 'NL003', NULL, 1, 1),
+('TC000021', 'Tình trạng bao bì bơ lạt', 'Bao bì kín, không rách, không rò rỉ và không có dấu hiệu tan chảy bất thường', 'NL003', NULL, 1, 1),
+
+('TC000022', 'Màu sắc tinh thể đường', 'Tinh thể trắng sáng, không lẫn tạp chất hoặc có màu bất thường', 'NL004', NULL, 1, 1),
+('TC000023', 'Độ khô đường tinh luyện', 'Đường khô, tơi, không ẩm ướt hoặc vón cục bất thường', 'NL004', NULL, 1, 1),
+('TC000024', 'Tình trạng bao bì đường', 'Bao bì nguyên vẹn, khô ráo, không rách hoặc nhiễm bẩn', 'NL004', NULL, 1, 1),
+
+('TC000025', 'Độ ẩm sữa bột', 'Theo tiêu chuẩn công bố của nhà cung cấp; bột khô, không vón cục bất thường', 'NL005', NULL, 1, 1),
+('TC000026', 'Khả năng hòa tan sữa bột', 'Bột hòa tan theo hướng dẫn nhà cung cấp, không có cặn hoặc vón cục bất thường', 'NL005', NULL, 1, 1),
+('TC000027', 'Màu sắc và mùi sữa bột', 'Màu kem tự nhiên, mùi sữa đặc trưng, không có mùi lạ', 'NL005', NULL, 1, 1),
+
+('TC000028', 'Tình trạng vỏ trứng', 'Vỏ trứng sạch, không nứt, không vỡ và không có dấu hiệu rò rỉ', 'NL006', NULL, 1, 1),
+('TC000029', 'Mùi trứng gà', 'Không có mùi ôi, thối hoặc mùi lạ khi kiểm tra theo quy trình', 'NL006', NULL, 1, 1),
+('TC000030', 'Tình trạng bảo quản trứng', 'Trứng được bảo quản trong điều kiện nhiệt độ phù hợp, không có dấu hiệu hư hỏng', 'NL006', NULL, 1, 1),
+
+('TC000031', 'Màu sắc socola chip', 'Màu nâu đen đồng đều, không có dấu hiệu biến màu bất thường', 'NL007', NULL, 1, 1),
+('TC000032', 'Trạng thái hạt socola chip', 'Hạt tương đối đồng đều, không chảy dính hoặc vón cục bất thường', 'NL007', NULL, 1, 1),
+('TC000033', 'Mùi socola chip', 'Mùi socola đặc trưng, không có mùi lạ hoặc mùi ôi', 'NL007', NULL, 1, 1),
+
+('TC000034', 'Cảm quan bột nở', 'Bột khô tơi, màu sắc đồng đều, không có tạp chất hoặc vón cục bất thường', 'NL008', NULL, 1, 1),
+('TC000035', 'Độ khô bột nở', 'Không ẩm ướt, không có dấu hiệu hút ẩm hoặc biến chất', 'NL008', NULL, 1, 1),
+('TC000036', 'Tình trạng bao bì bột nở', 'Bao bì nguyên vẹn, thông tin lô và hạn sử dụng đọc được', 'NL008', NULL, 1, 1),
+
+('TC000037', 'Cảm quan men khô', 'Hạt men khô, màu sắc đặc trưng, không vón cục và không có mùi lạ', 'NL009', NULL, 1, 1),
+('TC000038', 'Độ khô và tình trạng men', 'Men không ẩm ướt, bao bì kín và không rách vỡ', 'NL009', NULL, 1, 1),
+('TC000039', 'Hoạt lực men', 'Đối chiếu kết quả hoạt lực với tài liệu kỹ thuật của nhà cung cấp', 'NL009', NULL, 1, 1),
+
+('TC000040', 'Màu sắc hương vani', 'Màu sắc đồng nhất theo mẫu chuẩn hoặc tài liệu nhà cung cấp', 'NL010', NULL, 1, 1),
+('TC000041', 'Mùi hương vani', 'Mùi vani đặc trưng, không có mùi lạ', 'NL010', NULL, 1, 1),
+('TC000042', 'Tình trạng bao bì hương vani', 'Bao bì kín, không rò rỉ, dung dịch không có dấu hiệu biến đổi bất thường', 'NL010', NULL, 1, 1),
+
+('TC000043', 'Độ ẩm bột dừa', 'Theo tiêu chuẩn công bố của nhà cung cấp; bột khô, không ẩm mốc', 'NL011', NULL, 1, 1),
+('TC000044', 'Màu sắc bột dừa', 'Màu trắng ngà đến trắng sữa tự nhiên, không có đốm mốc', 'NL011', NULL, 1, 1),
+('TC000045', 'Mùi bột dừa', 'Mùi dừa đặc trưng, không có mùi chua, mốc hoặc mùi lạ', 'NL011', NULL, 1, 1),
+
+('TC000046', 'Cảm quan tinh thể muối', 'Tinh thể khô, tương đối đồng đều, không lẫn tạp chất', 'NL012', NULL, 1, 1),
+('TC000047', 'Độ khô muối', 'Muối khô, không vón cục do ẩm bất thường', 'NL012', NULL, 1, 1),
+('TC000048', 'Hàm lượng I-ốt', 'Đối chiếu hàm lượng I-ốt với tiêu chuẩn công bố hoặc COA của nhà cung cấp', 'NL012', NULL, 1, 1),
+
+('TC000049', 'Màu sắc hạt mè', 'Hạt có màu trắng ngà tự nhiên, tương đối đồng đều', 'NL013', NULL, 1, 1),
+('TC000050', 'Độ sạch và tạp chất hạt mè', 'Không lẫn sỏi, cát, vỏ hạt và tạp chất lạ bất thường', 'NL013', NULL, 1, 1),
+('TC000051', 'Mùi hạt mè rang', 'Mùi thơm đặc trưng, không có mùi mốc, ôi dầu hoặc mùi lạ', 'NL013', NULL, 1, 1),
+
+('TC000052', 'Màu sắc bột ca cao', 'Màu nâu đặc trưng, đồng đều, không có dấu hiệu ẩm mốc', 'NL014', NULL, 1, 1),
+('TC000053', 'Độ ẩm và trạng thái bột ca cao', 'Bột khô, tơi, không vón cục bất thường', 'NL014', NULL, 1, 1),
+('TC000054', 'Mùi bột ca cao', 'Mùi ca cao đặc trưng, không có mùi chua, mốc hoặc mùi lạ', 'NL014', NULL, 1, 1),
+
+('TC000055', 'Cảm quan bánh quy bơ Danisa 454g', 'Bánh nướng vàng đều, giòn xốp, thơm bơ sữa tự nhiên, không cháy cạnh', NULL, 'TP002', 1, 1),
+('TC000056', 'Độ ẩm bánh quy bơ 454g', 'Độ ẩm bánh <= 3.5% sau khi làm nguội hoàn toàn', NULL, 'TP002', 1, 1),
+('TC000057', 'Độ kín & ngoại quan hộp thiếc 454g', 'Hộp thiếc không móp méo, màng co kín, in rõ NSX/HSD và số lô', NULL, 'TP002', 1, 1),
+
+('TC000058', 'Cảm quan bánh quy bơ đại hộp 681g', 'Bánh nguyên vẹn trong khay giấy, màu vàng đặc trưng, không vỡ vụn > 3%', NULL, 'TP003', 1, 1),
+('TC000059', 'Độ ẩm bánh quy bơ 681g', 'Độ ẩm bánh <= 3.5%, cấu trúc xốp giòn đồng nhất', NULL, 'TP003', 1, 1),
+('TC000060', 'Độ kín mép & niêm phong hộp thiếc 681g', 'Nắp hộp kín khí, băng niêm phong nguyên vẹn, không rỉ sét/móp méo', NULL, 'TP003', 1, 1),
+
+('TC000061', 'Cảm quan bánh quy Cosy Marie 300g', 'Bánh tròn đều, vàng nhạt đặc trưng, giòn xốp, vị ngọt dịu', NULL, 'TP004', 1, 1),
+('TC000062', 'Độ ẩm & độ giòn bánh Cosy Marie', 'Độ ẩm <= 4.0%, bánh không ỉu mềm hay gãy vụn bất thường', NULL, 'TP004', 1, 1),
+('TC000063', 'Độ kín đường hàn gói bánh 300g', 'Bao bì hàn kín khí, không phồng xì, đúng định lượng 300g', NULL, 'TP004', 1, 1),
+
+('TC000064', 'Cảm quan bánh quy Cosy Mè 250g', 'Hạt mè phân bố đều trên bề mặt, thơm mùi mè rang, không cháy khét', NULL, 'TP005', 1, 1),
+('TC000065', 'Độ ẩm bánh quy Cosy Mè', 'Độ ẩm <= 4.0%, không có mùi ôi dầu của hạt mè', NULL, 'TP005', 1, 1),
+('TC000066', 'Độ kín bao bì & nhãn mác 250g', 'Gói nguyên vẹn, hàn kín đều, thông tin lô/NSX/HSD rõ nét', NULL, 'TP005', 1, 1),
+
+('TC000067', 'Độ ổn định nhân kem Oreo Vani 133g', 'Lớp kem vani bám chắc giữa 2 vỏ bánh, không chảy lệch hay tách lớp', NULL, 'TP006', 1, 1),
+('TC000068', 'Độ kín màng gói thanh Oreo 133g', 'Màng gói hàn kín khí, không rách hở, đúng trọng lượng 133g', NULL, 'TP006', 1, 1),
+
+('TC000069', 'Cảm quan bánh quy kem Socola Oreo 256.5g', 'Vỏ socola giòn đắng nhẹ, nhân kem socola mịn thơm đặc trưng', NULL, 'TP007', 1, 1),
+('TC000070', 'Độ ẩm & kết cấu bánh Oreo 256.5g', 'Độ ẩm vỏ <= 3.5%, nhân kem không chảy mềm biến dạng', NULL, 'TP007', 1, 1),
+('TC000071', 'Ngoại quan hộp giấy & gói nhỏ bên trong', 'Hộp giấy cứng cáp không móp rách, các gói nhỏ bên trong hàn kín', NULL, 'TP007', 1, 1),
+
+('TC000072', 'Cảm quan bánh cracker AFC Lúa mì 200g', 'Bánh vuông vức, phồng xốp nhẹ, vị mặn ngọt hài hòa, thơm lúa mì', NULL, 'TP008', 1, 1),
+('TC000073', 'Độ ẩm bánh cracker AFC Lúa mì', 'Độ ẩm <= 3.5%, bánh giòn tan, tỷ lệ vỡ vụn <= 2%', NULL, 'TP008', 1, 1),
+('TC000074', 'Quy cách đóng hộp & gói lẻ AFC 200g', 'Hộp nguyên vẹn, đủ số lượng gói lẻ bên trong, hàn kín khí', NULL, 'TP008', 1, 1),
+
+('TC000075', 'Cảm quan bánh cracker AFC Tảo biển 200g', 'Màu vàng xanh tảo biển tự nhiên, thơm nhẹ mùi rong biển, không tanh', NULL, 'TP009', 1, 1),
+('TC000076', 'Độ ẩm bánh cracker Tảo biển', 'Độ ẩm <= 3.5%, không ỉu mềm, không mùi dầu cũ', NULL, 'TP009', 1, 1),
+('TC000077', 'Độ kín màng co & hộp giấy AFC 200g', 'Màng co bọc kín, hộp không rách ướt, in rõ NSX/HSD', NULL, 'TP009', 1, 1),
+
+('TC000078', 'Cảm quan bánh quy dừa nướng 180g', 'Thơm béo đặc trưng dừa nướng Bến Tre, bánh giòn đều, không khét', NULL, 'TP010', 1, 1),
+('TC000079', 'Độ ẩm & mùi vị bánh quy dừa', 'Độ ẩm <= 3.5%, không có mùi hôi dầu của dừa sấy', NULL, 'TP010', 1, 1),
+('TC000080', 'Độ kín bao bì gói 180g', 'Gói kín khí, không thủng rách, đủ định lượng 180g', NULL, 'TP010', 1, 1),
+
+('TC000081', 'Cảm quan bánh quy gừng quế Noel 220g', 'Màu nâu ấm đồng đều, thơm đặc trưng gừng quế, cấu trúc giòn chắc', NULL, 'TP011', 1, 1),
+('TC000082', 'Độ ẩm bánh quy gừng quế', 'Độ ẩm <= 4.0%, không biến mùi gia vị', NULL, 'TP011', 1, 1),
+('TC000083', 'Ngoại quan hộp quà Noel 220g', 'Hộp in sắc nét không trầy xước, khay bên trong nguyên vẹn', NULL, 'TP011', 1, 1),
+
+('TC000084', 'Cảm quan bánh quy Choreo chip socola 150g', 'Hạt chip socola phân bố đều trên bánh, không chảy lem, bánh giòn xốp', NULL, 'TP012', 1, 1),
+('TC000085', 'Độ ẩm bánh Choreo chip socola', 'Độ ẩm <= 3.5%, bảo quản mát không bị chảy socola', NULL, 'TP012', 1, 1),
+('TC000086', 'Độ kín bao bì & hộp 150g', 'Hộp và túi lót trong kín khí, đúng định lượng 150g', NULL, 'TP012', 1, 1),
+
+('TC000087', 'Cảm quan & bao bì bánh quy Hạt Điều 250g', 'Bánh thơm bơ hạt điều, giòn đều, hộp nguyên vẹn đạt chuẩn thử nghiệm', NULL, 'TP013', 1, 1),
+('TC000088', 'Màu sắc & độ trong hương bơ tổng hợp', 'Dung dịch đồng nhất, không lắng cặn hoặc tách lớp', 'NL015', NULL, 1, 1),
+('TC000089', 'Mùi & bao bì hương bơ tổng hợp', 'Can nhựa kín, không rò rỉ, mùi đúng mẫu lưu chuẩn', 'NL015', NULL, 1, 1);
+
+-- 6.2. Hai biên bản kiểm định trạng thái NHÁP (test hoàn thiện & bấm Xác nhận QC)
+INSERT INTO bienbankiemdinh (maBienBan, loaiKiemDinh, maLoNL, maLoTP, ngayKiemDinh, nguoiKiemDinh, ketQuaTongThe, lyDoKhongDat, ghiChu, trangThaiBienBan) VALUES
+('KD000009', 'Nguyên liệu', 'LONL_20261026_001', NULL, '2026-11-27 09:00:00', 'NV001', NULL, NULL, 'Bản nháp đang đo chỉ tiêu bột mì số 8 nhập Excel', 'Nháp'),
+('KD000010', 'Thành phẩm', NULL, 'LOTP_20261027_001', '2026-11-27 10:30:00', 'NV013', NULL, NULL, 'Bản nháp đang đánh giá mẻ bánh Danisa 200g mới ra lò', 'Nháp');
+
+INSERT INTO chitietkiemdinh (maChiTiet, maBienBan, maTieuChi, giaTriDoThucTe, danhGia, ghiChu) VALUES
+('CTKD000016', 'KD000009', 'TC000001', '13.4%', 1, 'Đã đo độ ẩm, còn thiếu các tiêu chí khác'),
+('CTKD000017', 'KD000010', 'TC000008', 'Vàng giòn đạt chuẩn', 1, 'Đã test cảm quan, chờ đo độ ẩm & bao bì');
+
+-- 6.3. Hồ sơ xử lý chênh lệch trạng thái NHÁP (dòng lệch thừa +10)
+INSERT INTO bienbanxulychenhlech (maBienBanXuLy, maBienBan, ngayXuLy, nguoiLap, nguyenNhan, phuongAnXuLy, trangThai, lanTrinh) VALUES
+('XL000004', 'BBKK_20261025_001', '2026-11-27 14:00:00', 'NV003', 'Phát hiện thừa 10 thanh Oreo Vani tại B2-K02-T01 do sót phiếu nhập tăng ca', 'Đề xuất điều chỉnh tăng tồn sổ sách thêm 10 thanh tại B2-K02-T01', 'Nháp', 1);
+
+INSERT INTO chitietxulychenhlech (maChiTiet, maBienBanXuLy, maTonKho, soLuongTheoHeThong, soLuongThucTe, ghiChu) VALUES
+('CTXL000004', 'XL000004', 'TK_20261022_027', 800.00, 810.00, 'Lệch thừa +10 thanh tại B2-K02-T01');
+
+-- 6.4. Đề nghị tiêu hủy ĐÃ DUYỆT chưa lập PXTH (test UC 6.6 tạo phiếu xuất tiêu hủy mới)
+--      & 1 Đề nghị ĐÃ TIÊU HỦY + PXTH Hoàn tất (test màn hình lịch sử)
+INSERT INTO denghitieuhuy (maDeNghi, ngayDeNghi, nguoiDeNghi, maTonKho, soLuong, lyDo, maBienBanXuLy, minhChung, trangThai, lanTrinh) VALUES
+('TH000005', '2026-11-16 09:00:00', 'NV004', 'TK_20261101_035', 30.00, 'Men khô ngọt Mauri quá hạn sử dụng (HSD 15/11/2026) tại kho mát M1-K01-T02', NULL, 'bienban_hethan_NL009.pdf', 'Đã duyệt', 1),
+('TH000006', '2026-11-11 09:00:00', 'NV003', 'TK_20261112_037', 25.00, 'Bánh quy gừng quế Noel quá hạn sử dụng (HSD 10/11/2026) tại kho cách ly X1-K01-T02', NULL, 'bienban_hethan_TP011.pdf', 'Đã tiêu hủy', 1);
+
+INSERT INTO phieupheduyet (maPheDuyet, loaiPheDuyet, maBienBanXuLy, maDeNghi, maBienBanHangHong, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi) VALUES
+('PD000007', 'Đề nghị tiêu hủy', NULL, 'TH000005', NULL, NULL, 1, '2026-11-16 14:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000008', 'Đề nghị tiêu hủy', NULL, 'TH000006', NULL, NULL, 1, '2026-11-12 09:30:00', 'NV015', 'Đồng ý', NULL);
+
+INSERT INTO phieuxuattieuhuy (maPhieuXuatTH, maDeNghi, ngayXuat, nguoiLap, tongSoLuong, trangThai) VALUES
+('PXTH000002', 'TH000006', '2026-11-15 16:00:00', 'NV006', 25.00, 'Hoàn tất');
+
+INSERT INTO chitietphieuxuattieuhuy (maChiTiet, maPhieuXuatTH, maLoNL, maLoTP, maViTri, soLuongXuat) VALUES
+('CTTH000002', 'PXTH000002', NULL, 'LOTP_20260815_099', 'X1-K01-T02', 25.00);
+
+-- ---------------------------------------------------------------------
+-- 7. MỞ RỘNG DATA DÀY ĐẶN CHO ĐỦ MỌI CASE TEST (MODULE 1 -> 5)
+-- ---------------------------------------------------------------------
+-- 7.1. MODULE 2 (UC 2.5): Vai trò tùy chỉnh (sửa/xóa mềm) & Vai trò đã xóa mềm
+INSERT INTO vaitro (maVaiTro, tenVaiTro, moTa, ngayTao, laMacDinh, isDeleted) VALUES
+('VT07', 'Kiểm soát nội bộ', 'Vai trò tùy chỉnh xem báo cáo tồn kho, lịch sử kiểm kê và phê duyệt', '2026-11-01', 0, 0),
+('VT08', 'Thực tập sinh kho (Đã xóa)', 'Vai trò thử nghiệm đã được xóa mềm để kiểm tra lọc danh sách', '2026-10-15', 0, 1);
+
+INSERT INTO phanquyen (maVaiTro, maChucNang, xem, them, sua, xoa, duyet) VALUES
+('VT07', 'CN006', 1, 0, 0, 0, 0),
+('VT07', 'CN016', 1, 0, 0, 0, 0),
+('VT07', 'CN018', 1, 0, 0, 0, 0);
+
+-- 7.2. MODULE 1 (UC 1.1, 1.3, 1.4): PYCN hỗn hợp Đạt + Không đạt + Chờ KĐ, PYCN Đã hủy & LDPN chờ nhập NL
+INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LONL_20261124_001', 'NL008', 'NCC03', '2026-11-10', '2027-11-10', 120.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LONL_20261124_002', 'NL010', 'NCC07', '2026-11-12', '2027-08-12', 40.00, 0.00, 'Không đạt', 'Chờ nhập kho'),
+('LONL_20261124_003', 'NL012', 'NCC08', '2026-11-18', '2028-11-18', 300.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối');
+
+INSERT INTO phieuyeucaunhap (maPhieuYeuCau, ngayYeuCau, ngayGiaoDuKien, nguoiYeuCau, loaiYeuCau, maNCC, maKeHoach, maChungTuGoc, trangThai) VALUES
+('PYCN_20261124_001', '2026-11-24', '2026-11-26', 'Trần Thanh Toàn', 'Nhập mới từ NCC', 'NCC03', NULL, 'EXCEL-NCC-20261124-01', 'Đang điều phối'),
+('PYCN_20261118_001', '2026-11-18', '2026-11-20', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC09', NULL, 'EXCEL-NCC-20261118-HUY', 'Đã hủy');
+
+INSERT INTO chitietyeucaunhap (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh, quyCachDongGoi, maLo, trangThai) VALUES
+('CTYCN000012', 'PYCN_20261124_001', 'NL008', NULL, 120.00, 'Kg', 'Thùng 20kg (6 thùng)', 'LONL_20261124_001', 'Đã điều phối'),
+('CTYCN000013', 'PYCN_20261124_001', 'NL010', NULL, 40.00, 'Lít', 'Can 10 lít (4 can - Lô lỗi QC)', 'LONL_20261124_002', 'Đã điều phối'),
+('CTYCN000014', 'PYCN_20261124_001', 'NL012', NULL, 300.00, 'Kg', 'Bao 50kg (6 bao - Chờ QC)', 'LONL_20261124_003', 'Chờ xử lý'),
+('CTYCN000015', 'PYCN_20261118_001', 'NL014', NULL, 100.00, 'Kg', 'Bao 25kg (Đơn hủy)', NULL, 'Chờ xử lý');
+
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261124_001', 'PYCN_20261124_001', 'LONL_20261124_001', NULL, 'KHO_NVL_01', 120.00, '2026-11-24 14:00:00', 'NV004', 'Phân bổ 120kg bột nở Alsa Đạt chuẩn vào Kho khô', 'Chờ nhập kho'),
+('LDPN_20261124_002', 'PYCN_20261124_001', 'LONL_20261124_002', NULL, 'KHO_LOI_01', 40.00, '2026-11-24 14:15:00', 'NV004', 'Lô hương vani Không đạt QC - chuyển Kho Hàng Lỗi cách ly', 'Chờ nhập kho'),
+('LDPN_20261118_001', 'PYCN_20261118_001', 'LONL_20261025_099', NULL, 'KHO_LOI_01', 50.00, '2026-11-18 09:00:00', 'NV004', 'Lệnh điều phối đã hủy do NCC thu hồi lô trả', 'Đã hủy');
+
+-- 7.3. MODULE 3 (UC 3.1, 3.2, 3.3): Đủ case Hỗn hợp Đạt/Không đạt/Chờ KĐ, Thuần Đạt,
+--      Lệnh chờ nhập KHO_TP_01 & KHO_TP_02, và TP014 Ngừng hoạt động
+INSERT INTO thanhpham (maTP, tenTP, maNhom, donViTinh, quyCachDongGoi, moTa, soLuongToiThieu, soLuongToiDa, trangThai, soLuongTon) VALUES
+('TP014', 'Bánh quy bơ Trà Xanh Uji Matcha 180g (Mẫu cũ)', 'NTP04', 'Hộp', '24 hộp/thùng', 'Sản phẩm ngừng sản xuất theo kế hoạch mới (dùng test Kích hoạt lại)', 50, 800, 'Ngừng hoạt động', 0.00);
+
+INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20261122_001', 'TP002', 'KHSX2026110105', '2026-11-20', '2027-05-20', 480.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261122_002', 'TP008', 'KHSX2026110105', '2026-11-20', '2027-05-20', 120.00, 0.00, 'Không đạt', 'Chờ điều phối'),
+('LOTP_20261122_003', 'TP009', 'KHSX2026110105', '2026-11-21', '2027-05-21', 200.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
+('LOTP_20261123_001', 'TP007', 'KHSX2026101503', '2026-11-22', '2027-05-22', 360.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261123_002', 'TP010', 'KHSX2026101503', '2026-11-22', '2027-05-22', 240.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261124_001', 'TP002', 'KHSX2026110105', '2026-11-23', '2027-05-23', 600.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261124_002', 'TP007', 'KHSX2026101503', '2026-11-23', '2027-05-23', 400.00, 0.00, 'Đạt', 'Chờ nhập kho');
+
+-- PYCN_20261122_001: Test UC 3.1 hỗn hợp (Đạt + Không đạt + Chờ kiểm định bị khóa)
+-- PYCN_20261123_001: Test UC 3.1 Happy Path thuần Đạt -> chuyển sang Đã điều phối
+INSERT INTO phieuyeucaunhap (maPhieuYeuCau, ngayYeuCau, ngayGiaoDuKien, nguoiYeuCau, loaiYeuCau, maNCC, maKeHoach, maChungTuGoc, trangThai) VALUES
+('PYCN_20261122_001', '2026-11-22', '2026-11-24', 'Nguyễn Hữu Lộc', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026110105', 'EXCEL-PX4-20261122', 'Đang điều phối'),
+('PYCN_20261123_001', '2026-11-23', '2026-11-25', 'Nguyễn Hữu Lộc', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101503', 'EXCEL-PX3-20261123', 'Đã kiểm định - Đạt');
+
+INSERT INTO chitietyeucaunhap (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh, quyCachDongGoi, maLo, trangThai) VALUES
+('CTYCN000016', 'PYCN_20261122_001', NULL, 'TP002', 480.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261122_001', 'Chờ xử lý'),
+('CTYCN000017', 'PYCN_20261122_001', NULL, 'TP008', 120.00, 'Hộp', '24 hộp/thùng (Lô lỗi QC)', 'LOTP_20261122_002', 'Chờ xử lý'),
+('CTYCN000018', 'PYCN_20261122_001', NULL, 'TP009', 200.00, 'Hộp', '24 hộp/thùng (Đang chờ QC)', 'LOTP_20261122_003', 'Chờ xử lý'),
+('CTYCN000019', 'PYCN_20261123_001', NULL, 'TP007', 360.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261123_001', 'Chờ xử lý'),
+('CTYCN000020', 'PYCN_20261123_001', NULL, 'TP010', 240.00, 'Gói', '20 gói/thùng', 'LOTP_20261123_002', 'Chờ xử lý');
+
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261124_003', 'PYCN_20261122_001', NULL, 'LOTP_20261124_001', 'KHO_TP_01', 600.00, '2026-11-24 15:00:00', 'NV003', 'Nhập 600 hộp Danisa 454g vào Kho TP 01 (test UC 3.2)', 'Chờ nhập kho'),
+('LDPN_20261124_004', 'PYCN_20261123_001', NULL, 'LOTP_20261124_002', 'KHO_TP_02', 400.00, '2026-11-24 15:30:00', 'NV003', 'Nhập 400 hộp Oreo Socola vào Kho TP 02 (test UC 3.2)', 'Chờ nhập kho');
+
+-- 7.4. MODULE 2 & 4: Thêm PXK Tháng 09 (NL), Tháng 11 (PXK thiếu NL + PXK Đã hủy TP),
+--      LĐPX đa lô Chờ xuất kho (NL & TP), Biên bản thiếu hàng & Hàng hỏng Từ chối
+INSERT INTO phieuyeucauxuat (maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai) VALUES
+('PYCX_20260922_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-09-22', 'Quản đốc Nguyễn Văn Hùng', 'Cấp bơ lạt và đường tinh luyện kỳ tháng 09', 600.00, 'Hoàn tất'),
+('PYCX_20261118_001', 'Xuất nguyên liệu', 'KHSX2026110105', 'Phân xưởng trộn kem số 3', '2026-11-18', 'Tổ trưởng Lê Thị Lan', 'Cấp bột mì số 8 làm bánh quy bơ tháng 11', 500.00, 'Hoàn tất'),
+('PYCX_20261124_001', 'Xuất nguyên liệu', 'KHSX2026110105', 'Phân xưởng nướng bánh số 1', '2026-11-24', 'Quản đốc Nguyễn Văn Hùng', 'Yêu cầu xuất 600kg Bơ lạt Anchor (test FEFO đa lô)', 600.00, 'Đã điều phối'),
+('PYCX_20261124_002', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Mega Market', '2026-11-24', 'Trưởng phòng KD Phạm Thu Hà', 'Đơn giao 700 hộp Danisa 200g (test xuất TP đa lô & hàng hỏng)', 700.00, 'Đã điều phối');
+
+INSERT INTO chitietyeucauxuat (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh) VALUES
+('CTYCX000016', 'PYCX_20260922_001', 'NL003', NULL, 200.00, 'Kg'),
+('CTYCX000017', 'PYCX_20260922_001', 'NL004', NULL, 400.00, 'Kg'),
+('CTYCX000018', 'PYCX_20261118_001', 'NL001', NULL, 500.00, 'Kg'),
+('CTYCX000019', 'PYCX_20261124_001', 'NL003', NULL, 600.00, 'Kg'),
+('CTYCX000020', 'PYCX_20261124_002', NULL, 'TP001', 700.00, 'Hộp');
+
+INSERT INTO lenhdieuphoixuat (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai) VALUES
+('LDPX_20260922_001', 'PYCX_20260922_001', 'KHO_NVL_01', '2026-09-22 08:00:00', 'NV004', 'Hoàn tất xuất kho'),
+('LDPX_20261118_001', 'PYCX_20261118_001', 'KHO_NVL_01', '2026-11-18 08:30:00', 'NV004', 'Hoàn tất xuất kho (Thiếu hàng)'),
+('LDPX_20261124_001', 'PYCX_20261124_001', 'KHO_NVL_02', '2026-11-24 09:00:00', 'NV004', 'Chờ xuất kho'),
+('LDPX_20261124_002', 'PYCX_20261124_002', 'KHO_TP_01', '2026-11-24 09:30:00', 'NV003', 'Chờ xuất kho');
+
+INSERT INTO chitietdieuphoixuat (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo) VALUES
+('CTDPX000008', 'LDPX_20260922_001', 'LONL_20261005_001', NULL, 'L1-K01-T01', 200.00),
+('CTDPX000009', 'LDPX_20260922_001', 'LONL_20261008_001', NULL, 'A2-K01-T01', 400.00),
+('CTDPX000010', 'LDPX_20261118_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00),
+('CTDPX000011', 'LDPX_20261124_001', 'LONL_20261005_001', NULL, 'L1-K01-T01', 400.00),
+('CTDPX000012', 'LDPX_20261124_001', 'LONL_20261005_002', NULL, 'L1-K01-T02', 200.00),
+('CTDPX000013', 'LDPX_20261124_002', NULL, 'LOTP_20261002_001', 'B1-K01-T01', 450.00),
+('CTDPX000014', 'LDPX_20261124_002', NULL, 'LOTP_20261005_001', 'B1-K01-T02', 250.00);
+
+INSERT INTO phieuxuatkho (maPXK, maLenh, maKho, donViNhan, ngayXuat, nguoiLap, tongSoLuong, lyDoChenhLech, trangThai) VALUES
+('PXK_20260922_001', 'LDPX_20260922_001', 'KHO_NVL_01', 'Phân xưởng nướng bánh số 1', '2026-09-22 10:00:00', 'NV005', 600.00, NULL, 'Hoàn tất'),
+('PXK_20261118_001', 'LDPX_20261118_001', 'KHO_NVL_01', 'Phân xưởng trộn kem số 3', '2026-11-18 11:00:00', 'NV005', 475.00, 'Thiếu 1 bao bột mì 25kg bị rách khi bốc dỡ tại cửa kho', 'Hoàn tất'),
+('PXK_20261108_001', 'LDPX_20261027_002', 'KHO_TP_01', 'Hệ thống Siêu thị WinMart Toàn Quốc', '2026-11-08 15:00:00', 'NV006', 0.00, 'Khách hàng hoãn lịch nhận hàng sang đầu tháng 12', 'Đã hủy');
+
+INSERT INTO chitietphieuxuat (maChiTiet, maPXK, maLoNL, maLoTP, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech) VALUES
+('CTPX_00005', 'PXK_20260922_001', 'LONL_20261005_001', NULL, 'L1-K01-T01', 200.00, 200.00, 200.00, NULL),
+('CTPX_00006', 'PXK_20260922_001', 'LONL_20261008_001', NULL, 'A2-K01-T01', 400.00, 400.00, 400.00, NULL),
+('CTPX_00007', 'PXK_20261118_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00, 475.00, 500.00, 'Rách 1 bao PP 25kg không đủ tiêu chuẩn cấp xưởng');
+
+INSERT INTO bienbanthieuhang (maBienBan, maPXK, ngayLap, nguoiLap, noiDung, soLuongThieu, lyDoThieu) VALUES
+('BBTH_20261118_001', 'PXK_20261118_001', '2026-11-18 11:30:00', 'NV005', 'Thiếu 25kg bột mì số 8 khi xuất cấp cho Phân xưởng trộn kem số 3', 25.00, '1 bao bột mì 25kg bị rách thủng tại cửa xuất kho');
+
+INSERT INTO bienbanxulyhanghong (maBienBan, maPXK, ngayLap, nguoiLap, soLuongXuLy, lyDo, phuongAnXuLy, minhChung, trangThai) VALUES
+('BBHH_20261117_001', NULL, '2026-11-17 09:00:00', 'NV004', 10.00, 'Đề xuất thanh lý nội bộ 10 gói Cosy Mè bị xì hơi nhẹ', 'Bán thanh lý nội bộ (BGD từ chối do chưa kiểm tra an toàn thực phẩm)', 'anh_cosyme_xihoidon.jpg', 'Từ chối');
+
+INSERT INTO phieupheduyet (maPheDuyet, loaiPheDuyet, maBienBanXuLy, maDeNghi, maBienBanHangHong, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi) VALUES
+('PD000009', 'Xử lý hàng hỏng', NULL, NULL, 'BBHH_20261117_001', NULL, 1, '2026-11-17 15:00:00', 'NV015', 'Từ chối', 'Cần chuyển QC đánh giá lại trước khi quyết định bán thanh lý nội bộ hay tiêu hủy');
+
+-- 7.5. MODULE 5 (UC 5.2): Thêm Biên bản kiểm kê Đang đếm tại KHO_TP_02 (Khớp + Thiếu + Thừa)
+INSERT INTO bienbankiemke (maBienBan, maDotKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai) VALUES
+('BBKK_20261126_001', 'KK_2026_T10_TP', 'KHO_TP_02', '2026-11-26', 'NV014', 'Đang đếm');
+
+INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuongTheoSoSach, soLuongThucTe, soLuongChenhLech, tinhTrang) VALUES
+('CTKK_20261126_001', 'BBKK_20261126_001', NULL, 'LOTP_20261105_001', 'C1-K01-T02', 120.00, 120.00, 0.00, 'Khớp sổ sách, bao bì nguyên vẹn'),
+('CTKK_20261126_002', 'BBKK_20261126_001', NULL, 'LOTP_20261004_001', 'C1-K01-T01', 700.00, 695.00, -5.00, 'Thiếu 5 gói do mẫu thử khách hàng chưa lập phiếu'),
+('CTKK_20261126_003', 'BBKK_20261126_001', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 800.00, 808.00, 8.00, 'Thừa 8 thanh Oreo Vani trên kệ B2-K02-T01');
+
+
+
+-- ---------------------------------------------------------------------
+-- 8. BỔ SUNG DỮ LIỆU DÀY ĐẶN TOÀN BỘ 41 BẢNG (>= 6 DÒNG/BẢNG - PHỤC VỤ THI & TEST PHÂN TRANG)
+-- ---------------------------------------------------------------------
+
+-- 8.1. Nhóm thành phẩm & Thành phẩm (6 nhóm, 16 thành phẩm)
+INSERT INTO nhomthanhpham (maNhom, tenNhom, moTa, trangThai) VALUES
+('NTP05', 'Bánh quy yến mạch & hạt dinh dưỡng', 'Dòng bánh quy bổ sung yến mạch nguyên cám, hạnh nhân, hạt điều giàu chất xơ', 'Hoạt động'),
+('NTP06', 'Bánh quy giòn vị mặn cao cấp', 'Dòng cracker mặn vị phô mai, hành lá và thảo mộc Địa Trung Hải', 'Hoạt động');
+
+INSERT INTO thanhpham (maTP, tenTP, maNhom, donViTinh, quyCachDongGoi, moTa, soLuongToiThieu, soLuongToiDa, trangThai, soLuongTon) VALUES
+('TP015', 'Bánh quy yến mạch hạnh nhân Goody 240g', 'NTP05', 'Hộp', '12 hộp/thùng', 'Bánh yến mạch nướng giòn kết hợp hạnh nhân lát', 100, 2000, 'Hoạt động', 0.00),
+('TP016', 'Bánh cracker AFC Phô mai thơm béo 200g', 'NTP06', 'Hộp', '24 hộp/thùng', 'Cracker vị phô mai Cheddar đậm đà, đóng 8 gói nhỏ/hộp', 150, 3000, 'Hoạt động', 0.00);
+
+INSERT INTO tieuchikiemdinh (maTieuChi, tenTieuChi, quyChuan, maNL, maTP, batBuoc, trangThai) VALUES
+('TC000090', 'Cảm quan bánh quy yến mạch hạnh nhân 240g', 'Hạt hạnh nhân phân bố đều, bánh giòn không ỉu', NULL, 'TP015', 1, 1),
+('TC000091', 'Độ ẩm & bao bì bánh cracker phô mai 200g', 'Độ ẩm <= 3.5%, màng co hộp kín khí', NULL, 'TP016', 1, 1);
+
+-- 8.2. Làm dày Lệnh điều phối nhập & Phiếu nhập kho (14 PNK: 7 NL + 7 TP đủ Tháng 09, 10, 11)
+INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LONL_20260905_001', 'NL004', 'NCC03', '2026-09-01', '2027-09-01', 1200.00, 1200.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20260910_001', 'NL005', 'NCC02', '2026-09-08', '2027-06-08', 400.00, 400.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261102_001', 'NL006', 'NCC04', '2026-11-01', '2026-12-15', 3000.00, 3000.00, 'Đạt', 'Đã lưu kho'),
+('LONL_20261112_001', 'NL013', 'NCC08', '2026-11-10', '2027-08-10', 180.00, 180.00, 'Đạt', 'Đã lưu kho');
+
+INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20260912_001', 'TP002', 'KHSX2026100101', '2026-09-12', '2027-03-12', 500.00, 500.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20260918_001', 'TP008', 'KHSX2026101002', '2026-09-18', '2027-03-18', 700.00, 700.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261014_001', 'TP009', 'KHSX2026101503', '2026-10-14', '2027-04-14', 450.00, 450.00, 'Đạt', 'Đã lưu kho'),
+('LOTP_20261114_001', 'TP012', 'KHSX2026110105', '2026-11-14', '2027-05-14', 320.00, 320.00, 'Đạt', 'Đã lưu kho');
+
+INSERT INTO kehoachsanxuat (maKeHoach, maPhanXuong, ngayBatDau, ngayKetThuc, trangThai) VALUES
+('KHSX2026111506', 'PX-DONGGOI-02', '2026-11-15', '2026-11-25', 'Hoàn thành');
+
+INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20260905_001', 'PYCN_20261021_001', 'LONL_20260905_001', NULL, 'KHO_NVL_01', 1200.00, '2026-09-05 08:30:00', 'NV004', 'Nhập 1.2 tấn đường tinh luyện Biên Hòa kỳ 09', 'Đã nhập kho'),
+('LDPN_20260910_001', 'PYCN_20261022_001', 'LONL_20260910_001', NULL, 'KHO_NVL_01', 400.00, '2026-09-10 09:00:00', 'NV004', 'Nhập 400kg sữa bột béo Fonterra', 'Đã nhập kho'),
+('LDPN_20261102_001', 'PYCN_20261027_002', 'LONL_20261102_001', NULL, 'KHO_NVL_02', 3000.00, '2026-11-02 07:45:00', 'NV003', 'Nhập 3.000 trứng gà Ba Huân vào Kho lạnh', 'Đã nhập kho'),
+('LDPN_20261112_001', 'PYCN_20261124_001', 'LONL_20261112_001', NULL, 'KHO_NVL_01', 180.00, '2026-11-12 10:00:00', 'NV004', 'Nhập 180kg hạt mè trắng rang', 'Đã nhập kho'),
+('LDPN_20260912_001', 'PYCN_20261025_001', NULL, 'LOTP_20260912_001', 'KHO_TP_01', 500.00, '2026-09-12 13:30:00', 'NV003', 'Nhập 500 hộp Danisa 454g kỳ tháng 09', 'Đã nhập kho'),
+('LDPN_20260918_001', 'PYCN_20261026_001', NULL, 'LOTP_20260918_001', 'KHO_TP_02', 700.00, '2026-09-18 14:00:00', 'NV003', 'Nhập 700 hộp AFC Lúa mì tháng 09', 'Đã nhập kho'),
+('LDPN_20261012_001', 'PYCN_20261026_001', NULL, 'LOTP_20261014_001', 'KHO_TP_02', 450.00, '2026-10-14 15:00:00', 'NV004', 'Nhập 450 hộp AFC Tảo biển tháng 10', 'Đã nhập kho'),
+('LDPN_20261114_001', 'PYCN_20261123_001', NULL, 'LOTP_20261114_001', 'KHO_TP_01', 320.00, '2026-11-14 16:00:00', 'NV003', 'Nhập 320 hộp Choreo chip socola tháng 11', 'Đã nhập kho');
+
+INSERT INTO phieunhapkho (maPNK, maLenhDieuPhoi, maViTri, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) VALUES
+('PNK_20260905_001', 'LDPN_20260905_001', 'A2-K01-T02', '2026-09-05 10:00:00', 'NV005', 1200.00, 0.00, NULL, 'Đủ 24 bao đường 50kg nguyên vẹn', 'Hoàn tất'),
+('PNK_20260910_001', 'LDPN_20260910_001', 'A2-K02-T02', '2026-09-10 11:00:00', 'NV005', 395.00, 5.00, 'Hao hụt 5kg do rách 1 túi lót trong khi dỡ pallet', 'Đã lập ghi chú đối soát NCC02', 'Hoàn tất'),
+('PNK_20261102_001', 'LDPN_20261102_001', 'L1-K02-T01', '2026-11-02 09:30:00', 'NV016', 2970.00, 30.00, 'Vỡ 1 khay 30 quả khi vận chuyển đường dài', 'Trả lại khay vỡ cho tài xế NCC04', 'Hoàn tất'),
+('PNK_20261112_001', 'LDPN_20261112_001', 'A1-K03-T02', '2026-11-12 11:30:00', 'NV005', 180.00, 0.00, NULL, 'Nhập đủ 180kg hạt mè hút chân không', 'Hoàn tất'),
+('PNK_20260912_001', 'LDPN_20260912_001', 'B1-K02-T01', '2026-09-12 15:00:00', 'NV006', 500.00, 0.00, NULL, 'Nhập đủ 500 hộp Danisa 454g', 'Hoàn tất'),
+('PNK_20260918_001', 'LDPN_20260918_001', 'C1-K01-T01', '2026-09-18 16:00:00', 'NV012', 690.00, 10.00, 'Hao hụt 10 hộp móp góc do dây chuyền đóng thùng', 'Chuyển 10 hộp móp về xưởng đóng lại', 'Hoàn tất'),
+('PNK_20261012_001', 'LDPN_20261012_001', 'C1-K01-T03', '2026-10-12 16:30:00', 'NV012', 450.00, 0.00, NULL, 'Nhập đủ 450 hộp AFC Tảo biển', 'Hoàn tất'),
+('PNK_20261114_001', 'LDPN_20261114_001', 'B2-K02-T02', '2026-11-14 17:15:00', 'NV006', 320.00, 0.00, NULL, 'Nhập đủ 320 hộp Choreo socola', 'Hoàn tất');
+
+-- 8.3. Làm dày Xuất kho, Chi tiết xuất kho & Biên bản thiếu hàng (12 PXK: 6 NL + 6 TP, 6 BBTH)
+INSERT INTO phieuyeucauxuat (maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai) VALUES
+('PYCX_20260915_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-09-15', 'Quản đốc Nguyễn Văn Hùng', 'Xuất trứng gà tươi cho ca nướng tháng 09', 1000.00, 'Hoàn tất'),
+('PYCX_20261015_001', 'Xuất nguyên liệu', 'KHSX2026101002', 'Phân xưởng đóng gói số 2', '2026-10-15', 'Tổ trưởng Trần Thị Mai', 'Xuất bột mì số 8 bổ sung ca đêm', 400.00, 'Hoàn tất'),
+('PYCX_20261116_001', 'Xuất nguyên liệu', 'KHSX2026110105', 'Phân xưởng nướng đặc sản 4', '2026-11-16', 'Trưởng ca Đặng Thanh Tâm', 'Xuất đường tinh luyện làm mẻ Noel', 300.00, 'Hoàn tất'),
+('PYCX_20260925_001', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Go! Miền Nam', '2026-09-25', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng bánh quy bơ tháng 09', 200.00, 'Hoàn tất'),
+('PYCX_20261018_001', 'Xuất thành phẩm', NULL, 'Hệ thống Bách Hóa Xanh Bình Dương', '2026-10-18', 'Chuyên viên Đỗ Quốc Nam', 'Giao đơn hàng AFC Lúa mì tháng 10', 350.00, 'Hoàn tất'),
+('PYCX_20261120_001', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Emart Gò Vấp', '2026-11-20', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng Oreo Vani tháng 11', 400.00, 'Hoàn tất');
+
+INSERT INTO chitietyeucauxuat (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh) VALUES
+('CTYCX000021', 'PYCX_20260915_001', 'NL006', NULL, 1000.00, 'Quả'),
+('CTYCX000022', 'PYCX_20261015_001', 'NL001', NULL, 400.00, 'Kg'),
+('CTYCX000023', 'PYCX_20261116_001', 'NL004', NULL, 300.00, 'Kg'),
+('CTYCX000024', 'PYCX_20260925_001', NULL, 'TP002', 200.00, 'Hộp'),
+('CTYCX000025', 'PYCX_20261018_001', NULL, 'TP008', 350.00, 'Hộp'),
+('CTYCX000026', 'PYCX_20261120_001', NULL, 'TP006', 400.00, 'Thanh');
+
+INSERT INTO lenhdieuphoixuat (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai) VALUES
+('LDPX_20260915_001', 'PYCX_20260915_001', 'KHO_NVL_02', '2026-09-15 08:00:00', 'NV004', 'Hoàn tất xuất kho (Thiếu hàng)'),
+('LDPX_20261015_001', 'PYCX_20261015_001', 'KHO_NVL_01', '2026-10-15 09:00:00', 'NV004', 'Hoàn tất xuất kho'),
+('LDPX_20261116_001', 'PYCX_20261116_001', 'KHO_NVL_01', '2026-11-16 09:30:00', 'NV004', 'Hoàn tất xuất kho (Thiếu hàng)'),
+('LDPX_20260925_001', 'PYCX_20260925_001', 'KHO_TP_01', '2026-09-25 10:00:00', 'NV003', 'Hoàn tất xuất kho (Thiếu hàng)'),
+('LDPX_20261018_001', 'PYCX_20261018_001', 'KHO_TP_02', '2026-10-18 11:00:00', 'NV003', 'Hoàn tất xuất kho'),
+('LDPX_20261120_001', 'PYCX_20261120_001', 'KHO_TP_01', '2026-11-20 13:30:00', 'NV003', 'Hoàn tất xuất kho (Thiếu hàng)');
+
+INSERT INTO chitietdieuphoixuat (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo) VALUES
+('CTDPX000015', 'LDPX_20260915_001', 'LONL_20261010_001', NULL, 'L1-K03-T01', 1000.00),
+('CTDPX000016', 'LDPX_20261015_001', 'LONL_20261001_001', NULL, 'A1-K01-T02', 400.00),
+('CTDPX000017', 'LDPX_20261116_001', 'LONL_20261008_001', NULL, 'A2-K01-T02', 300.00),
+('CTDPX000018', 'LDPX_20260925_001', NULL, 'LOTP_20260912_001', 'B1-K02-T01', 200.00),
+('CTDPX000019', 'LDPX_20261018_001', NULL, 'LOTP_20260918_001', 'C1-K01-T01', 350.00),
+('CTDPX000020', 'LDPX_20261120_001', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 400.00);
+
+INSERT INTO phieuxuatkho (maPXK, maLenh, maKho, donViNhan, ngayXuat, nguoiLap, tongSoLuong, lyDoChenhLech, trangThai) VALUES
+('PXK_20260915_001', 'LDPX_20260915_001', 'KHO_NVL_02', 'Phân xưởng nướng bánh số 1', '2026-09-15 10:00:00', 'NV016', 970.00, 'Thiếu 1 khay 30 quả trứng do nứt vỏ tại cửa kho lạnh', 'Hoàn tất'),
+('PXK_20261015_001', 'LDPX_20261015_001', 'KHO_NVL_01', 'Phân xưởng đóng gói số 2', '2026-10-15 11:00:00', 'NV005', 400.00, NULL, 'Hoàn tất'),
+('PXK_20261116_001', 'LDPX_20261116_001', 'KHO_NVL_01', 'Phân xưởng nướng đặc sản 4', '2026-11-16 11:30:00', 'NV005', 290.00, 'Thiếu 10kg đường do vón ẩm góc bao', 'Hoàn tất'),
+('PXK_20260925_001', 'LDPX_20260925_001', 'KHO_TP_01', 'Hệ thống Siêu thị Go! Miền Nam', '2026-09-25 14:00:00', 'NV006', 192.00, 'Thiếu 8 hộp Danisa 454g do móp nắp thiếc', 'Hoàn tất'),
+('PXK_20261018_001', 'LDPX_20261018_001', 'KHO_TP_02', 'Hệ thống Bách Hóa Xanh Bình Dương', '2026-10-18 15:00:00', 'NV012', 350.00, NULL, 'Hoàn tất'),
+('PXK_20261120_001', 'LDPX_20261120_001', 'KHO_TP_01', 'Hệ thống Siêu thị Emart Gò Vấp', '2026-11-20 16:00:00', 'NV006', 385.00, 'Thiếu 15 thanh Oreo Vani do rách màng gói', 'Hoàn tất');
+
+INSERT INTO chitietphieuxuat (maChiTiet, maPXK, maLoNL, maLoTP, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech) VALUES
+('CTPX_00008', 'PXK_20260915_001', 'LONL_20261010_001', NULL, 'L1-K03-T01', 1000.00, 970.00, 1000.00, 'Nứt vỡ 30 quả trứng'),
+('CTPX_00009', 'PXK_20261015_001', 'LONL_20261001_001', NULL, 'A1-K01-T02', 400.00, 400.00, 400.00, NULL),
+('CTPX_00010', 'PXK_20261116_001', 'LONL_20261008_001', NULL, 'A2-K01-T02', 300.00, 290.00, 300.00, 'Ẩm góc bao 10kg'),
+('CTPX_00011', 'PXK_20260925_001', NULL, 'LOTP_20260912_001', 'B1-K02-T01', 200.00, 192.00, 200.00, 'Móp 8 hộp thiếc'),
+('CTPX_00012', 'PXK_20261018_001', NULL, 'LOTP_20260918_001', 'C1-K01-T01', 350.00, 350.00, 350.00, NULL),
+('CTPX_00013', 'PXK_20261120_001', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 400.00, 385.00, 400.00, 'Rách màng 15 thanh');
+
+INSERT INTO bienbanthieuhang (maBienBan, maPXK, ngayLap, nguoiLap, noiDung, soLuongThieu, lyDoThieu) VALUES
+('BBTH_20260915_001', 'PXK_20260915_001', '2026-09-15 10:30:00', 'NV016', 'Xuất thiếu 30 quả trứng gà Ba Huân cho PX nướng 1', 30.00, 'Khay trứng ngoài cùng bị nứt vỏ khi di chuyển xe đẩy'),
+('BBTH_20261116_001', 'PXK_20261116_001', '2026-11-16 11:45:00', 'NV005', 'Xuất thiếu 10kg đường tinh luyện cho PX đặc sản 4', 10.00, 'Phát hiện 10kg đường vón cục ở đáy bao, giữ lại không xuất'),
+('BBTH_20260925_001', 'PXK_20260925_001', '2026-09-25 14:30:00', 'NV006', 'Giao thiếu 8 hộp bánh Danisa 454g cho Siêu thị Go!', 8.00, '8 hộp bị móp nắp thiếc khi xếp lên xe tải'),
+('BBTH_20261120_001', 'PXK_20261120_001', '2026-11-20 16:20:00', 'NV006', 'Giao thiếu 15 thanh Oreo Vani cho Emart Gò Vấp', 15.00, '15 thanh bị rách màng bọc ngoài trong thùng carton');
+
+-- 8.4. Làm dày Xử lý hàng hỏng (7 BBHH + 7 CTHH) & Yêu cầu xuất bổ sung (7 YCBS)
+INSERT INTO bienbanxulyhanghong (maBienBan, maPXK, ngayLap, nguoiLap, soLuongXuLy, lyDo, phuongAnXuLy, minhChung, trangThai) VALUES
+('BBHH_20260925_001', 'PXK_20260925_001', '2026-09-25 15:00:00', 'NV003', 8.00, '8 hộp Danisa 454g móp nắp thiếc tại sàn xuất', 'Chuyển Kho hàng lỗi thanh lý nội bộ', 'minhchung_go_0925.jpg', 'Đã duyệt'),
+('BBHH_20261116_001', 'PXK_20261116_001', '2026-11-16 13:00:00', 'NV004', 10.00, '10kg đường tinh luyện vón ẩm đáy bao tại A2-K01-T02', 'Khóa tồn chờ tiêu hủy theo quy trình ATTP', 'minhchung_duong_1116.jpg', 'Chờ duyệt'),
+('BBHH_20261120_001', 'PXK_20261120_001', '2026-11-20 17:00:00', 'NV003', 15.00, '15 thanh Oreo Vani rách màng bọc không thể giao Emart', 'Cách ly sang Kho hàng lỗi KHO_LOI_01', 'minhchung_oreo_1120.jpg', 'Chờ duyệt');
+
+INSERT INTO chitietxulyhanghong (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuongHong) VALUES
+('CTHH_00004', 'BBHH_20260925_001', NULL, 'LOTP_20260912_001', 'B1-K02-T01', 8.00),
+('CTHH_00005', 'BBHH_20261116_001', 'LONL_20261008_001', NULL, 'A2-K01-T02', 10.00),
+('CTHH_00006', 'BBHH_20261120_001', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 15.00),
+('CTHH_00007', 'BBHH_20261117_001', NULL, 'LOTP_20261105_001', 'C1-K01-T02', 10.00);
+
+INSERT INTO yeucauxuatbosung (maYeuCau, maPXKGoc, ngayYeuCau, nguoiYeuCau, soLuongXuatBoSung, lyDoYeuCau, minhChung, trangThai) VALUES
+('YCBS_20260926_001', 'PXK_20260925_001', '2026-09-26', 'NV003', 8.00, 'Xuất bù 8 hộp Danisa 454g giao bổ sung cho Siêu thị Go!', 'BBTH_20260925_001.pdf', 'Đã duyệt'),
+('YCBS_20261119_001', 'PXK_20261118_001', '2026-11-19', 'NV004', 25.00, 'Cấp bù 25kg bột mì số 8 cho Phân xưởng trộn kem số 3', 'BBTH_20261118_001.pdf', 'Chờ duyệt'),
+('YCBS_20261121_001', 'PXK_20261120_001', '2026-11-21', 'NV003', 15.00, 'Xuất bù 15 thanh Oreo Vani giao bổ sung cho Emart Gò Vấp', 'BBTH_20261120_001.pdf', 'Chờ duyệt');
+
+-- 8.5. Làm dày Đợt kiểm kê (7), Biên bản kiểm kê (8), Chi tiết kiểm kê (15), Xử lý chênh lệch (7)
+INSERT INTO dotkiemke (maDotKiemKe, tenDotKiemKe, ngayBatDau, ngayKetThuc, nguoiBanHanh, trangThai) VALUES
+('KK_2026_T08_ALL', 'Kiểm kê định kỳ toàn kho Tháng 08/2026', '2026-08-28', '2026-08-30', 'NV015', 'Hoàn tất'),
+('KK_2026_T11_CANCEL', 'Đợt kiểm kê đột xuất kho phụ (Đã hủy do bảo trì)', '2026-11-10', '2026-11-11', 'NV015', 'Hủy');
+
+INSERT INTO bienbankiemke (maBienBan, maDotKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai) VALUES
+('BBKK_20260828_001', 'KK_2026_T08_ALL', 'KHO_NVL_01', '2026-08-29', 'NV002', 'Đã duyệt'),
+('BBKK_20260830_001', 'KK_2026_T08_ALL', 'KHO_TP_01', '2026-08-30', 'NV014', 'Đã duyệt'),
+('BBKK_20261127_001', 'KK_2026_T10_NVL', 'KHO_NVL_02', '2026-11-27', 'NV014', 'Chờ duyệt');
+
+INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuongTheoSoSach, soLuongThucTe, soLuongChenhLech, tinhTrang) VALUES
+('CTKK_20260828_001', 'BBKK_20260828_001', 'LONL_20261001_001', NULL, 'A1-K01-T01', 500.00, 495.00, -5.00, 'Hụt 5kg do rơi vãi khi chiết bao'),
+('CTKK_20260828_002', 'BBKK_20260828_001', 'LONL_20261008_001', NULL, 'A2-K01-T01', 600.00, 600.00, 0.00, 'Khớp 100% sổ sách'),
+('CTKK_20260830_001', 'BBKK_20260830_001', NULL, 'LOTP_20261002_001', 'B1-K01-T01', 600.00, 600.00, 0.00, 'Khớp 100%'),
+('CTKK_20260830_002', 'BBKK_20260830_001', NULL, 'LOTP_20261006_001', 'B2-K02-T01', 800.00, 796.00, -4.00, 'Thiếu 4 thanh do lấy mẫu kiểm tra nhanh'),
+('CTKK_20261127_001', 'BBKK_20261127_001', 'LONL_20261005_001', NULL, 'L1-K01-T01', 400.00, 400.00, 0.00, 'Kho lạnh bảo quản đạt chuẩn, khớp tồn'),
+('CTKK_20261127_002', 'BBKK_20261127_001', 'LONL_20261010_001', NULL, 'L1-K03-T01', 1500.00, 1490.00, -10.00, 'Vỡ 10 quả trứng ở khay dưới cùng');
+
+INSERT INTO bienbanxulychenhlech (maBienBanXuLy, maBienBan, ngayXuLy, nguoiLap, nguyenNhan, phuongAnXuLy, trangThai, lanTrinh) VALUES
+('XL000005', 'BBKK_20260828_001', '2026-08-30 10:00:00', 'NV004', 'Hao hụt tự nhiên 5kg bột mì khi chiết mẻ sản xuất', 'Điều chỉnh giảm tồn sổ sách 5kg tại A1-K01-T01', 'Đã duyệt', 1),
+('XL000006', 'BBKK_20260830_001', '2026-08-31 11:00:00', 'NV003', 'Lấy mẫu kiểm tra định kỳ chưa lập phiếu xuất nội bộ', 'Bị từ chối lần 1 do thiếu chữ ký xác nhận của QC', 'Từ chối', 1),
+('XL000007', 'BBKK_20261127_001', '2026-11-28 08:30:00', 'NV004', 'Hao hụt 10 quả trứng gà nứt vỏ trong kho lạnh', 'Điều chỉnh giảm 10 quả và lập đề nghị tiêu hủy', 'Chờ duyệt', 1);
+
+INSERT INTO chitietxulychenhlech (maChiTiet, maBienBanXuLy, maTonKho, soLuongTheoHeThong, soLuongThucTe, ghiChu) VALUES
+('CTXL000005', 'XL000005', 'TK_20261020_001', 500.00, 495.00, 'Đã điều chỉnh khớp sau kiểm kê T08'),
+('CTXL000006', 'XL000006', 'TK_20261022_027', 800.00, 796.00, 'Chờ bổ sung phiếu xác nhận QC để trình lại'),
+('CTXL000007', 'XL000007', 'TK_20261022_006', 1500.00, 1490.00, 'Chờ BGD phê duyệt giảm 10 đơn vị');
+
+-- 8.6. Làm dày Đề nghị tiêu hủy (9), Phiếu xuất tiêu hủy (6 PXTH + 6 CTTH) & Phê duyệt (17)
+INSERT INTO denghitieuhuy (maDeNghi, ngayDeNghi, nguoiDeNghi, maTonKho, soLuong, lyDo, maBienBanXuLy, minhChung, trangThai, lanTrinh) VALUES
+('TH000007', '2026-10-10 09:00:00', 'NV004', 'TK_20261020_002', 15.00, '15kg bột mì số 8 bị ướt do rò rỉ mái che khu A1', NULL, 'bienban_dotxuat_1010.pdf', 'Đã tiêu hủy', 1),
+('TH000008', '2026-10-14 10:00:00', 'NV003', 'TK_20261021_004', 12.00, '12kg bột mì số 8 cũ cần hủy theo kế hoạch vệ sinh kho', NULL, 'bienban_1014.pdf', 'Đã duyệt', 1),
+('TH000009', '2026-11-23 11:00:00', 'NV003', 'TK_20261122_038', 30.00, '30 hộp bánh quy gừng quế Noel quá hạn sử dụng 22/11/2026', NULL, 'bienban_hethan_1123.pdf', 'Chờ duyệt', 1);
+
+INSERT INTO phieuxuattieuhuy (maPhieuXuatTH, maDeNghi, ngayXuat, nguoiLap, tongSoLuong, trangThai) VALUES
+('PXTH000003', 'TH000007', '2026-10-12 15:00:00', 'NV005', 15.00, 'Hoàn tất'),
+('PXTH000004', 'TH000005', '2026-11-18 09:00:00', 'NV005', 30.00, 'Mới tạo'),
+('PXTH000005', 'TH000008', '2026-10-16 14:00:00', 'NV005', 12.00, 'Đã hủy'),
+('PXTH000006', 'TH000002', '2026-10-28 10:00:00', 'NV006', 15.00, 'Hoàn tất');
+
+INSERT INTO chitietphieuxuattieuhuy (maChiTiet, maPhieuXuatTH, maLoNL, maLoTP, maViTri, soLuongXuat) VALUES
+('CTTH000003', 'PXTH000003', 'LONL_20261001_001', NULL, 'A1-K01-T02', 15.00),
+('CTTH000004', 'PXTH000004', 'LONL_20260801_099', NULL, 'M1-K01-T02', 30.00),
+('CTTH000005', 'PXTH000005', 'LONL_20261001_002', NULL, 'A1-K02-T02', 12.00),
+('CTTH000006', 'PXTH000006', NULL, 'LOTP_20261002_001', 'X1-K01-T01', 15.00);
+
+INSERT INTO phieupheduyet (maPheDuyet, loaiPheDuyet, maBienBanXuLy, maDeNghi, maBienBanHangHong, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi) VALUES
+('PD000010', 'Xử lý hàng hỏng', NULL, NULL, 'BBHH_20260925_001', NULL, 1, '2026-09-25 17:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000011', 'Xuất bổ sung', NULL, NULL, NULL, 'YCBS_20260926_001', 1, '2026-09-26 11:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000012', 'Xử lý chênh lệch', 'XL000005', NULL, NULL, NULL, 1, '2026-08-30 15:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000013', 'Xử lý chênh lệch', 'XL000006', NULL, NULL, NULL, 1, '2026-08-31 16:00:00', 'NV015', 'Từ chối', 'Thiếu chữ ký xác nhận lấy mẫu của Bộ phận QC'),
+('PD000014', 'Đề nghị tiêu hủy', NULL, 'TH000007', NULL, NULL, 1, '2026-10-11 09:00:00', 'NV015', 'Đồng ý', NULL),
+('PD000015', 'Đề nghị tiêu hủy', NULL, 'TH000008', NULL, NULL, 1, '2026-10-15 09:00:00', 'NV015', 'Đồng ý', NULL);
+
+-- 8.7. Làm dày Biên bản kiểm định (14 BBKĐ + 25 CTKĐ)
+INSERT INTO bienbankiemdinh (maBienBan, loaiKiemDinh, maLoNL, maLoTP, ngayKiemDinh, nguoiKiemDinh, ketQuaTongThe, lyDoKhongDat, ghiChu, trangThaiBienBan) VALUES
+('KD000011', 'Nguyên liệu', 'LONL_20260905_001', NULL, '2026-09-04 08:30:00', 'NV001', 'Đạt', NULL, 'Đường tinh luyện đạt độ tinh khiết 99.8%', 'Đã xác nhận'),
+('KD000012', 'Nguyên liệu', 'LONL_20261124_002', NULL, '2026-11-24 10:00:00', 'NV013', 'Không đạt', 'Hương vani bị đục nhẹ và rò rỉ nắp 2 can nhựa', 'Yêu cầu cách ly về Kho Hàng Lỗi', 'Đã xác nhận'),
+('KD000013', 'Thành phẩm', NULL, 'LOTP_20260912_001', '2026-09-12 10:00:00', 'NV001', 'Đạt', NULL, 'Danisa 454g đạt độ ẩm và độ kín thiếc', 'Đã xác nhận'),
+('KD000014', 'Thành phẩm', NULL, 'LOTP_20261122_002', '2026-11-22 11:00:00', 'NV013', 'Không đạt', 'Bánh cracker AFC Lúa mì có độ ẩm 5.2% vượt chuẩn 3.5%', 'Cách ly lô TP lỗi về Kho Hàng Lỗi', 'Đã xác nhận');
+
+INSERT INTO chitietkiemdinh (maChiTiet, maBienBan, maTieuChi, giaTriDoThucTe, danhGia, ghiChu) VALUES
+('CTKD000018', 'KD000011', 'TC000022', 'Tinh thể trắng sáng', 1, 'Đạt màu sắc'),
+('CTKD000019', 'KD000011', 'TC000023', 'Khô tơi không vón', 1, 'Đạt độ khô'),
+('CTKD000020', 'KD000012', 'TC000040', 'Hơi đục lắng cặn nhẹ', 0, 'Không đạt độ trong'),
+('CTKD000021', 'KD000012', 'TC000042', 'Rò rỉ nắp 2/4 can', 0, 'Bao bì không kín'),
+('CTKD000022', 'KD000013', 'TC000055', 'Vàng đều giòn thơm', 1, 'Đạt cảm quan'),
+('CTKD000023', 'KD000013', 'TC000056', '2.9%', 1, 'Đạt độ ẩm <= 3.5%'),
+('CTKD000024', 'KD000014', 'TC000072', 'Bánh hơi ỉu, kém giòn', 0, 'Không đạt cảm quan'),
+('CTKD000025', 'KD000014', 'TC000073', '5.2%', 0, 'Vượt ngưỡng độ ẩm <= 3.5%');

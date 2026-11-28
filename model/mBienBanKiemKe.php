@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/Database.php';
+
 class mBienBanKiemKe {
     private $conn;
 
@@ -10,9 +12,27 @@ class mBienBanKiemKe {
         try {
             $loaiHang = strtoupper($loaiHang) === 'TP' ? 'TP' : 'NL';
             if ($loaiHang === 'TP') {
-                $sql = "SELECT d.*, k.tenKho FROM dotkiemke d LEFT JOIN kho k ON d.maKho = k.maKho WHERE d.maKho LIKE '%TP%' ORDER BY d.ngayBatDau DESC";
+                $sql = "
+                    SELECT d.*, 
+                           COALESCE(bb.maKho, 'KHO_TP_01') AS maKho, 
+                           COALESCE(k.tenKho, 'Kho Thành Phẩm Bánh Quy 1') AS tenKho
+                    FROM dotkiemke d
+                    LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe
+                    LEFT JOIN kho k ON bb.maKho = k.maKho
+                    WHERE d.maDotKiemKe LIKE '%TP%' OR d.tenDotKiemKe LIKE '%thành phẩm%'
+                    ORDER BY d.ngayBatDau DESC
+                ";
             } else {
-                $sql = "SELECT d.*, k.tenKho FROM dotkiemke d LEFT JOIN kho k ON d.maKho = k.maKho WHERE d.maKho NOT LIKE '%TP%' ORDER BY d.ngayBatDau DESC";
+                $sql = "
+                    SELECT d.*, 
+                           COALESCE(bb.maKho, 'KHO_NVL_01') AS maKho, 
+                           COALESCE(k.tenKho, 'Kho Nguyên Liệu Khô 1') AS tenKho
+                    FROM dotkiemke d
+                    LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe
+                    LEFT JOIN kho k ON bb.maKho = k.maKho
+                    WHERE d.maDotKiemKe NOT LIKE '%TP%' AND d.tenDotKiemKe NOT LIKE '%thành phẩm%'
+                    ORDER BY d.ngayBatDau DESC
+                ";
             }
             $stmt = $this->conn->prepare($sql);
             $stmt->execute();
@@ -40,33 +60,27 @@ class mBienBanKiemKe {
 
     public function getDotKiemKeTheoMa($maDot) {
         try {
-            $stmt = $this->conn->prepare("SELECT d.*, k.tenKho FROM dotkiemke d LEFT JOIN kho k ON d.maKho = k.maKho WHERE d.maDotKiemKe = :maDot LIMIT 1");
+            $stmt = $this->conn->prepare("
+                SELECT d.*, 
+                       COALESCE(bb.maKho, 'KHO_NVL_01') AS maKho, 
+                       COALESCE(k.tenKho, 'Kho Nguyên Liệu') AS tenKho,
+                       bb.maBienBan,
+                       bb.trangThai AS trangThaiBienBan
+                FROM dotkiemke d
+                LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe
+                LEFT JOIN kho k ON bb.maKho = k.maKho
+                WHERE d.maDotKiemKe = :maDot
+                LIMIT 1
+            ");
             $stmt->execute([':maDot' => $maDot]);
             $dot = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$dot) {
                 return null;
             }
-
-            // Tìm biên bản kiểm kê tương ứng trong CSDL
-            $stmtBB = $this->conn->prepare("
-                SELECT * FROM bienbankiemke 
-                WHERE maKho = :maKho AND (tenDotKiemKe = :tenDot OR tenDotKiemKe = :maDot)
-                ORDER BY ngayKiemKe DESC, maBienBan DESC LIMIT 1
-            ");
-            $stmtBB->execute([
-                ':maKho' => $dot['maKho'],
-                ':tenDot' => $dot['tenDotKiemKe'],
-                ':maDot' => $dot['maDotKiemKe']
-            ]);
-            $bb = $stmtBB->fetch(PDO::FETCH_ASSOC);
-            if ($bb) {
-                $dot['maBienBan'] = $bb['maBienBan'];
-                $dot['trangThaiBienBan'] = $bb['trangThai'];
-            } else {
+            if (empty($dot['maBienBan'])) {
                 $dot['maBienBan'] = '';
                 $dot['trangThaiBienBan'] = $dot['trangThai'] ?? 'Đang thực hiện';
             }
-
             return $dot;
         } catch (PDOException $e) {
             throw new Exception("Lỗi chi tiết đợt kiểm kê: " . $e->getMessage());
@@ -81,39 +95,34 @@ class mBienBanKiemKe {
             throw new Exception("Không tìm thấy đợt kiểm kê '{$maDotKiemKe}'!");
         }
 
-        $maKho = $dot['maKho'];
-        $tenDot = $dot['tenDotKiemKe'];
-        $loaiKiemKe = (strpos($maKho, 'TP') !== false) ? 'Kiểm kê thành phẩm' : 'Kiểm kê nguyên liệu';
-
         $stmtBB = $this->conn->prepare("
             SELECT * FROM bienbankiemke 
-            WHERE maKho = ? AND (tenDotKiemKe = ? OR tenDotKiemKe = ?)
+            WHERE maDotKiemKe = ?
             ORDER BY ngayKiemKe DESC, maBienBan DESC LIMIT 1
         ");
-        $stmtBB->execute([$maKho, $tenDot, $maDotKiemKe]);
+        $stmtBB->execute([$maDotKiemKe]);
         $bb = $stmtBB->fetch(PDO::FETCH_ASSOC);
 
         if ($bb) {
             return $bb;
         }
 
-        // Tạo mới biên bản kiểm kê nếu chưa có
+        $maKho = (strpos($maDotKiemKe, 'TP') !== false) ? 'KHO_TP_01' : 'KHO_NVL_01';
         $maBienBan = 'BBKK_' . date('Ymd') . '_' . rand(10, 99);
         $nguoiLap = !empty($maNV) ? $maNV : 'NV002';
         $stmtIns = $this->conn->prepare("
-            INSERT INTO bienbankiemke (maBienBan, tenDotKiemKe, loaiKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai)
-            VALUES (?, ?, ?, ?, CURDATE(), ?, 'Đang thực hiện')
+            INSERT INTO bienbankiemke (maBienBan, maDotKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai)
+            VALUES (?, ?, ?, NOW(), ?, 'Đang đếm')
         ");
-        $stmtIns->execute([$maBienBan, $tenDot, $loaiKiemKe, $maKho, $nguoiLap]);
+        $stmtIns->execute([$maBienBan, $maDotKiemKe, $maKho, $nguoiLap]);
 
         return [
             'maBienBan' => $maBienBan,
-            'tenDotKiemKe' => $tenDot,
-            'loaiKiemKe' => $loaiKiemKe,
+            'maDotKiemKe' => $maDotKiemKe,
             'maKho' => $maKho,
-            'ngayKiemKe' => date('Y-m-d'),
+            'ngayKiemKe' => date('Y-m-d H:i:s'),
             'nguoiKiemKe' => $nguoiLap,
-            'trangThai' => 'Đang thực hiện'
+            'trangThai' => 'Đang đếm'
         ];
     }
 
@@ -125,40 +134,40 @@ class mBienBanKiemKe {
             if ($loaiHang === 'NL') {
                 $sql = "
                     SELECT 
-                        tk.maTonKho, tk.maLo, tk.maViTri, tk.slTon AS tonSoSach,
+                        tk.maTonKho, tk.maLoNL AS maLo, tk.maViTri, tk.slTon AS tonSoSach,
                         nl.maNL AS maHang, nl.tenNL AS tenHang, nl.donViTinh,
                         k.maKho, k.tenKho, v.day, v.ke, v.tang,
                         COALESCE(lnl.trangThai, 'Chờ kiểm đếm') AS trangThaiLo,
-                        ct.maChiTiet, ct.soLuongTotThucTe, ct.soLuongHongThucTe, ct.soLuongChenhLech, ct.tinhTrang,
+                        ct.maChiTiet, ct.soLuongThucTe AS soLuongTotThucTe, 0.00 AS soLuongHongThucTe, ct.soLuongChenhLech, ct.tinhTrang,
                         CASE WHEN ct.maChiTiet IS NOT NULL THEN 1 ELSE 0 END AS daKiem
                     FROM tonkho tk
-                    INNER JOIN longuyenlieu lnl ON tk.maLo = lnl.maLoNL
+                    INNER JOIN longuyenlieu lnl ON tk.maLoNL = lnl.maLoNL
                     INNER JOIN nguyenlieu nl ON lnl.maNL = nl.maNL
                     INNER JOIN vitrikho v ON tk.maViTri = v.maViTri
                     INNER JOIN kho k ON v.maKho = k.maKho
-                    LEFT JOIN chitietkiemke ct ON tk.maLo = ct.maLo AND tk.maViTri = ct.maViTri " . 
+                    LEFT JOIN chitietkiemke ct ON tk.maLoNL = ct.maLoNL AND tk.maViTri = ct.maViTri " . 
                     (!empty($maBienBan) ? "AND ct.maBienBan = :maBienBan" : "AND ct.maBienBan = (SELECT maBienBan FROM bienbankiemke WHERE maKho = :maKhoSub ORDER BY ngayKiemKe DESC LIMIT 1)") . "
-                    WHERE tk.loaiHang = 'NL' AND v.maKho = :maKho
-                    ORDER BY daKiem DESC, tk.maLo ASC
+                    WHERE tk.maLoNL IS NOT NULL AND v.maKho = :maKho
+                    ORDER BY daKiem DESC, tk.maLoNL ASC
                 ";
             } else {
                 $sql = "
                     SELECT 
-                        tk.maTonKho, tk.maLo, tk.maViTri, tk.slTon AS tonSoSach,
+                        tk.maTonKho, tk.maLoTP AS maLo, tk.maViTri, tk.slTon AS tonSoSach,
                         tp.maTP AS maHang, tp.tenTP AS tenHang, tp.donViTinh,
                         k.maKho, k.tenKho, v.day, v.ke, v.tang,
                         COALESCE(ltp.trangThai, 'Chờ kiểm đếm') AS trangThaiLo,
-                        ct.maChiTiet, ct.soLuongTotThucTe, ct.soLuongHongThucTe, ct.soLuongChenhLech, ct.tinhTrang,
+                        ct.maChiTiet, ct.soLuongThucTe AS soLuongTotThucTe, 0.00 AS soLuongHongThucTe, ct.soLuongChenhLech, ct.tinhTrang,
                         CASE WHEN ct.maChiTiet IS NOT NULL THEN 1 ELSE 0 END AS daKiem
                     FROM tonkho tk
-                    INNER JOIN lothanhpham ltp ON tk.maLo = ltp.maLoTP
+                    INNER JOIN lothanhpham ltp ON tk.maLoTP = ltp.maLoTP
                     INNER JOIN thanhpham tp ON ltp.maTP = tp.maTP
                     INNER JOIN vitrikho v ON tk.maViTri = v.maViTri
                     INNER JOIN kho k ON v.maKho = k.maKho
-                    LEFT JOIN chitietkiemke ct ON tk.maLo = ct.maLo AND tk.maViTri = ct.maViTri " . 
+                    LEFT JOIN chitietkiemke ct ON tk.maLoTP = ct.maLoTP AND tk.maViTri = ct.maViTri " . 
                     (!empty($maBienBan) ? "AND ct.maBienBan = :maBienBan" : "AND ct.maBienBan = (SELECT maBienBan FROM bienbankiemke WHERE maKho = :maKhoSub ORDER BY ngayKiemKe DESC LIMIT 1)") . "
-                    WHERE tk.loaiHang = 'TP' AND v.maKho = :maKho
-                    ORDER BY daKiem DESC, tk.maLo ASC
+                    WHERE tk.maLoTP IS NOT NULL AND v.maKho = :maKho
+                    ORDER BY daKiem DESC, tk.maLoTP ASC
                 ";
             }
 
@@ -183,17 +192,19 @@ class mBienBanKiemKe {
             $bb = $this->getOrCreateBienBan($maDotKiemKe, $maNV);
             $maBienBan = $bb['maBienBan'];
 
-            if ($bb['trangThai'] === 'Đã hoàn tất') {
+            if ($bb['trangThai'] === 'Đã duyệt' || $bb['trangThai'] === 'Hoàn tất') {
                 throw new Exception("Đợt kiểm kê này đã được hoàn tất và khóa sổ, không thể chỉnh sửa!");
             }
 
+            $isNL = (strpos($maLo, 'LONL') === 0 || strpos($maLo, 'NL') === 0);
+            $colLo = $isNL ? 'maLoNL' : 'maLoTP';
+
             // Lấy tồn sổ sách thực tế trong tonkho
-            $stmtTK = $this->conn->prepare("SELECT slTon FROM tonkho WHERE maLo = ? AND maViTri = ? LIMIT 1");
+            $stmtTK = $this->conn->prepare("SELECT slTon, maViTri FROM tonkho WHERE ($colLo = ?) AND maViTri = ? LIMIT 1");
             $stmtTK->execute([$maLo, $maViTri]);
             $tonSoSach = $stmtTK->fetchColumn();
             if ($tonSoSach === false) {
-                // Fallback nếu không khớp chính xác vị trí, lấy theo mã lô
-                $stmtTK2 = $this->conn->prepare("SELECT slTon, maViTri FROM tonkho WHERE maLo = ? LIMIT 1");
+                $stmtTK2 = $this->conn->prepare("SELECT slTon, maViTri FROM tonkho WHERE ($colLo = ?) LIMIT 1");
                 $stmtTK2->execute([$maLo]);
                 $rowTK = $stmtTK2->fetch(PDO::FETCH_ASSOC);
                 $tonSoSach = $rowTK ? (float)$rowTK['slTon'] : 0.0;
@@ -204,7 +215,8 @@ class mBienBanKiemKe {
 
             $slTot = (float)$slTot;
             $slHong = (float)$slHong;
-            $chenhLech = ($slTot + $slHong) - $tonSoSach;
+            $tongThucTe = $slTot + $slHong;
+            $chenhLech = $tongThucTe - $tonSoSach;
 
             if ($chenhLech == 0.0) {
                 $tinhTrang = 'Khớp 100%';
@@ -219,7 +231,7 @@ class mBienBanKiemKe {
             }
 
             // Kiểm tra xem lô này tại vị trí kệ này đã có dòng trong chitietkiemke của biên bản chưa
-            $stmtCheck = $this->conn->prepare("SELECT maChiTiet FROM chitietkiemke WHERE maBienBan = ? AND maLo = ? AND maViTri = ? LIMIT 1");
+            $stmtCheck = $this->conn->prepare("SELECT maChiTiet FROM chitietkiemke WHERE maBienBan = ? AND ($colLo = ?) AND maViTri = ? LIMIT 1");
             $stmtCheck->execute([$maBienBan, $maLo, $maViTri]);
             $existingChiTiet = $stmtCheck->fetchColumn();
 
@@ -227,19 +239,21 @@ class mBienBanKiemKe {
                 // Cập nhật lại số liệu đã đếm
                 $stmtUpd = $this->conn->prepare("
                     UPDATE chitietkiemke 
-                    SET soLuongTheoSoSach = ?, soLuongTotThucTe = ?, soLuongHongThucTe = ?, soLuongChenhLech = ?, tinhTrang = ?
+                    SET soLuongTheoSoSach = ?, soLuongThucTe = ?, soLuongChenhLech = ?, tinhTrang = ?
                     WHERE maChiTiet = ?
                 ");
-                $stmtUpd->execute([$tonSoSach, $slTot, $slHong, $chenhLech, $tinhTrang, $existingChiTiet]);
+                $stmtUpd->execute([$tonSoSach, $tongThucTe, $chenhLech, $tinhTrang, $existingChiTiet]);
                 $maChiTiet = $existingChiTiet;
             } else {
                 // Thêm mới chi tiết kiểm kê
                 $maChiTiet = 'CTK_' . date('mdHis') . '_' . rand(10, 99);
+                $maLoNL_val = $isNL ? $maLo : null;
+                $maLoTP_val = $isNL ? null : $maLo;
                 $stmtIns = $this->conn->prepare("
-                    INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLo, maViTri, soLuongTheoSoSach, soLuongTotThucTe, soLuongHongThucTe, soLuongChenhLech, tinhTrang)
+                    INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuongTheoSoSach, soLuongThucTe, soLuongChenhLech, tinhTrang)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
-                $stmtIns->execute([$maChiTiet, $maBienBan, $maLo, $maViTri, $tonSoSach, $slTot, $slHong, $chenhLech, $tinhTrang]);
+                $stmtIns->execute([$maChiTiet, $maBienBan, $maLoNL_val, $maLoTP_val, $maViTri, $tonSoSach, $tongThucTe, $chenhLech, $tinhTrang]);
             }
 
             $this->conn->commit();
@@ -253,7 +267,7 @@ class mBienBanKiemKe {
                 'tonSoSach' => $tonSoSach,
                 'slTot' => $slTot,
                 'slHong' => $slHong,
-                'tongThucTe' => ($slTot + $slHong),
+                'tongThucTe' => $tongThucTe,
                 'chenhLech' => $chenhLech,
                 'tinhTrang' => $tinhTrang
             ];
@@ -272,18 +286,18 @@ class mBienBanKiemKe {
             $bb = $this->getOrCreateBienBan($maDotKiemKe, $maNV);
             $maBienBan = $bb['maBienBan'];
 
-            // Cập nhật trạng thái biên bản kiểm kê thành 'Đã hoàn tất'
+            // Cập nhật trạng thái biên bản kiểm kê thành 'Chờ duyệt'
             $stmtBB = $this->conn->prepare("
                 UPDATE bienbankiemke 
-                SET trangThai = 'Đã hoàn tất', ngayKiemKe = CURDATE(), nguoiKiemKe = ? 
+                SET trangThai = 'Chờ duyệt', ngayKiemKe = NOW(), nguoiKiemKe = ? 
                 WHERE maBienBan = ?
             ");
             $stmtBB->execute([!empty($maNV) ? $maNV : 'NV002', $maBienBan]);
 
-            // Cập nhật đợt kiểm kê thành 'Đã hoàn tất'
+            // Cập nhật đợt kiểm kê thành 'Hoàn tất'
             $stmtDot = $this->conn->prepare("
                 UPDATE dotkiemke 
-                SET trangThai = 'Đã hoàn tất', ngayKetThuc = CURDATE() 
+                SET trangThai = 'Hoàn tất', ngayKetThuc = CURDATE() 
                 WHERE maDotKiemKe = ?
             ");
             $stmtDot->execute([$maDotKiemKe]);
@@ -292,7 +306,7 @@ class mBienBanKiemKe {
 
             return [
                 'success' => true,
-                'message' => "Đã hoàn tất kiểm kê đợt {$maDotKiemKe}! Toàn bộ dữ liệu biên bản {$maBienBan} đã được chốt và khóa sổ.",
+                'message' => "Đã hoàn tất kiểm kê đợt {$maDotKiemKe}! Toàn bộ dữ liệu biên bản {$maBienBan} đã được chốt và chuyển 'Chờ duyệt'.",
                 'maBienBan' => $maBienBan
             ];
         } catch (Exception $e) {
@@ -304,7 +318,6 @@ class mBienBanKiemKe {
     }
 
     public function luuBienBanKiemKe($maDotKiemKe, $items, $maNV) {
-        // Tương thích ngược: lặp qua và xác nhận toàn bộ
         foreach ($items as $item) {
             $this->xacNhanLoKiemKe(
                 $maDotKiemKe,

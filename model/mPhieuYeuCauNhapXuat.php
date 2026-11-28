@@ -1,4 +1,13 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mPhieuYeuCauNhapXuat
+ * Chức năng: Tiếp nhận và quản lý phiếu yêu cầu nhập/xuất kho (UC 1.1)
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * =========================================================================
+ */
+require_once __DIR__ . '/Database.php';
+
 class mPhieuYeuCauNhapXuat {
     private $conn;
 

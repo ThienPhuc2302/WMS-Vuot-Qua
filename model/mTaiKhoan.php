@@ -41,7 +41,6 @@ class mTaiKhoan {
                 INNER JOIN VaiTro vt ON tk.maVaiTro = vt.maVaiTro
                 WHERE (LOWER(tk.tenDangNhap) = :u1 OR LOWER(nv.email) = :u2)
                   AND tk.trangThai = 'Hoạt động'
-                  AND nv.trangThai = 'Hoạt động'
                 LIMIT 1
             ";
             $stmt = $this->conn->prepare($sql);

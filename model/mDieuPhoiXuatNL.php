@@ -10,7 +10,7 @@ class mDieuPhoiXuatNL {
         $sql = "
             SELECT
                 p.maPhieuYeuCau,
-                p.donViYeuCau,
+                p.xuongYeuCau AS donViYeuCau,
                 p.ngayYeuCau,
                 p.nguoiYeuCau,
                 p.lyDoXuat,
@@ -19,7 +19,7 @@ class mDieuPhoiXuatNL {
                     WHEN EXISTS (
                         SELECT 1
                         FROM lenhdieuphoixuat l
-                        JOIN phieuxuatkho px ON px.maLenhDieuPhoi = l.maLenh
+                        JOIN phieuxuatkho px ON px.maLenh = l.maLenh
                         WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
                     ) THEN 'Đã xuất kho'
                     WHEN EXISTS (
@@ -30,12 +30,14 @@ class mDieuPhoiXuatNL {
                     ELSE p.trangThai
                 END AS trangThaiHienThi,
                 c.maChiTiet,
-                c.tenMatHang,
+                c.maNL AS maMatHang,
+                nl.tenNL AS tenMatHang,
                 c.soLuongYeuCau,
                 c.donViTinh
             FROM phieuyeucauxuat p
             LEFT JOIN chitietyeucauxuat c ON c.maPhieuYeuCau = p.maPhieuYeuCau
-            WHERE p.loaiYeuCau = 'NL'
+            LEFT JOIN nguyenlieu nl ON c.maNL = nl.maNL
+            WHERE p.loaiYeuCau = 'Xuất nguyên liệu'
             ORDER BY p.ngayYeuCau DESC, p.maPhieuYeuCau DESC, c.maChiTiet ASC
         ";
         $stmt = $this->conn->prepare($sql);
@@ -58,7 +60,8 @@ class mDieuPhoiXuatNL {
 
             if ($row['maChiTiet'] !== null) {
                 $requests[$id]['chiTiet'][] = [
-                    'tenMatHang' => $row['tenMatHang'],
+                    'maMatHang' => $row['maMatHang'],
+                    'tenMatHang' => $row['tenMatHang'] ?? $row['maMatHang'],
                     'soLuongYeuCau' => (float)$row['soLuongYeuCau'],
                     'donViTinh' => $row['donViTinh']
                 ];
@@ -72,7 +75,7 @@ class mDieuPhoiXuatNL {
         $stmt = $this->conn->prepare("
             SELECT
                 p.maPhieuYeuCau,
-                p.donViYeuCau,
+                p.xuongYeuCau AS donViYeuCau,
                 p.ngayYeuCau,
                 p.nguoiYeuCau,
                 p.lyDoXuat,
@@ -80,7 +83,7 @@ class mDieuPhoiXuatNL {
                     WHEN EXISTS (
                         SELECT 1
                         FROM lenhdieuphoixuat l
-                        JOIN phieuxuatkho px ON px.maLenhDieuPhoi = l.maLenh
+                        JOIN phieuxuatkho px ON px.maLenh = l.maLenh
                         WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
                     ) THEN 'Đã xuất kho'
                     WHEN EXISTS (
@@ -90,7 +93,7 @@ class mDieuPhoiXuatNL {
                     ELSE p.trangThai
                 END AS trangThai
             FROM phieuyeucauxuat p
-            WHERE p.maPhieuYeuCau = :maPhieuYeuCau AND p.loaiYeuCau = 'NL'
+            WHERE p.maPhieuYeuCau = :maPhieuYeuCau AND p.loaiYeuCau = 'Xuất nguyên liệu'
             LIMIT 1
         ");
         $stmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
@@ -101,10 +104,11 @@ class mDieuPhoiXuatNL {
         }
 
         $details = $this->conn->prepare("
-            SELECT maChiTiet, maMatHang, tenMatHang, soLuongYeuCau, donViTinh
-            FROM chitietyeucauxuat
-            WHERE maPhieuYeuCau = :maPhieuYeuCau
-            ORDER BY maChiTiet ASC
+            SELECT c.maChiTiet, c.maNL AS maMatHang, nl.tenNL AS tenMatHang, c.soLuongYeuCau, c.donViTinh
+            FROM chitietyeucauxuat c
+            LEFT JOIN nguyenlieu nl ON c.maNL = nl.maNL
+            WHERE c.maPhieuYeuCau = :maPhieuYeuCau
+            ORDER BY c.maChiTiet ASC
         ");
         $details->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
         $request['chiTiet'] = $details->fetchAll(PDO::FETCH_ASSOC);
@@ -131,7 +135,7 @@ class mDieuPhoiXuatNL {
             $requestStmt = $this->conn->prepare("
                 SELECT maPhieuYeuCau, trangThai
                 FROM phieuyeucauxuat
-                WHERE maPhieuYeuCau = :maPhieuYeuCau AND loaiYeuCau = 'NL'
+                WHERE maPhieuYeuCau = :maPhieuYeuCau AND loaiYeuCau = 'Xuất nguyên liệu'
                 LIMIT 1
                 FOR UPDATE
             ");
@@ -158,10 +162,11 @@ class mDieuPhoiXuatNL {
             }
 
             $detailStmt = $this->conn->prepare("
-                SELECT maChiTiet, maMatHang, tenMatHang, soLuongYeuCau, donViTinh
-                FROM chitietyeucauxuat
-                WHERE maPhieuYeuCau = :maPhieuYeuCau
-                ORDER BY maChiTiet ASC
+                SELECT c.maChiTiet, c.maNL AS maMatHang, nl.tenNL AS tenMatHang, c.soLuongYeuCau, c.donViTinh
+                FROM chitietyeucauxuat c
+                LEFT JOIN nguyenlieu nl ON c.maNL = nl.maNL
+                WHERE c.maPhieuYeuCau = :maPhieuYeuCau
+                ORDER BY c.maChiTiet ASC
             ");
             $detailStmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
             $details = $detailStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -197,16 +202,15 @@ class mDieuPhoiXuatNL {
                 $commandId = 'LDPXNL_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(5)));
                 $commandStmt = $this->conn->prepare("
                     INSERT INTO lenhdieuphoixuat
-                        (maLenh, maPhieuYeuCau, maKho, nguoiDieuPhoi, ghiChu, trangThai)
+                        (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai)
                     VALUES
-                        (:maLenh, :maPhieuYeuCau, :maKho, :nguoiDieuPhoi, :ghiChu, 'Chờ xuất kho')
+                        (:maLenh, :maPhieuYeuCau, :maKho, NOW(), :nguoiDieuPhoi, 'Chờ xuất kho')
                 ");
                 $commandStmt->execute([
                     ':maLenh' => $commandId,
                     ':maPhieuYeuCau' => $maPhieuYeuCau,
                     ':maKho' => $warehouseId,
-                    ':nguoiDieuPhoi' => $maNV,
-                    ':ghiChu' => 'Phân bổ FEFO cho phiếu ' . $maPhieuYeuCau
+                    ':nguoiDieuPhoi' => $maNV
                 ]);
 
                 foreach ($warehouseAllocations as $index => $allocation) {
@@ -230,14 +234,14 @@ class mDieuPhoiXuatNL {
                     $detailId = 'CTDPXNL_' . strtoupper(bin2hex(random_bytes(5)));
                     $allocationStmt = $this->conn->prepare("
                         INSERT INTO chitietdieuphoixuat
-                            (maChiTiet, maLenh, maLo, maViTri, soLuongPhanBo)
+                            (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo)
                         VALUES
-                            (:maChiTiet, :maLenh, :maLo, :maViTri, :soLuongPhanBo)
+                            (:maChiTiet, :maLenh, :maLoNL, NULL, :maViTri, :soLuongPhanBo)
                     ");
                     $allocationStmt->execute([
                         ':maChiTiet' => $detailId,
                         ':maLenh' => $commandId,
-                        ':maLo' => $allocation['maLoNL'],
+                        ':maLoNL' => $allocation['maLoNL'],
                         ':maViTri' => $allocation['maViTri'],
                         ':soLuongPhanBo' => $allocation['soLuongPhanBo']
                     ]);
@@ -268,7 +272,7 @@ class mDieuPhoiXuatNL {
         $sql = "
             SELECT
                 tk.maTonKho,
-                tk.maLo AS maLoNL,
+                tk.maLoNL,
                 tk.maViTri,
                 tk.slTon,
                 COALESCE(tk.soLuongTamGiu, 0) AS soLuongTamGiu,
@@ -282,18 +286,18 @@ class mDieuPhoiXuatNL {
                 v.ke,
                 v.tang
             FROM tonkho tk
-            JOIN longuyenlieu l ON l.maLoNL = tk.maLo
+            JOIN longuyenlieu l ON l.maLoNL = tk.maLoNL
             JOIN nguyenlieu nl ON nl.maNL = l.maNL
             JOIN vitrikho v ON v.maViTri = tk.maViTri
             JOIN kho k ON k.maKho = v.maKho
-            WHERE tk.loaiHang = 'NL'
+            WHERE tk.maLoNL IS NOT NULL
               AND tk.trangThai = 'Khả dụng'
               AND tk.slTon > COALESCE(tk.soLuongTamGiu, 0)
               AND l.trangThaiKiemDinh = 'Đạt'
               AND l.trangThai = 'Đã lưu kho'
               AND l.hanSuDung >= CURDATE()
               AND nl.trangThai = 'Hoạt động'
-              AND k.loaiKho = 'Kho nguyên liệu'
+              AND k.loaiKho = 'Kho NVL'
               AND k.trangThai = 'Hoạt động'
               AND v.trangThaiChuaHang = 'Khả dụng'
             ORDER BY l.hanSuDung ASC, v.maKho ASC, l.maLoNL ASC, v.maViTri ASC

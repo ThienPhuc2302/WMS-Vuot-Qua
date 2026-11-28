@@ -1,4 +1,13 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mViTriKho
+ * Chức năng: Quản lý vị trí hàng hóa (UC 6.3)
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * =========================================================================
+ */
+require_once __DIR__ . '/Database.php';
+
 class mViTriKho {
     private $conn;
 

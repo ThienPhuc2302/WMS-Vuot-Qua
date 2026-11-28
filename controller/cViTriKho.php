@@ -1,4 +1,11 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cViTriKho
+ * Chức năng: Quản lý vị trí hàng hóa (UC 6.3)
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * =========================================================================
+ */
 class cViTriKho {
     private $model;
 
