@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mKiemDinhNL
+ * Chức năng: Lập biên bản kiểm định nguyên liệu
+ * Use Case: UC 6.1 - Lập biên bản kiểm định nguyên liệu
+ * Phụ trách: Bộ phận QC (Role: VT06 / QC)
+ * Tài liệu: Module 6 (thi gk/Module6_ThemUC.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class mKiemDinhNL {
     private $conn;
 

@@ -2,9 +2,11 @@
 /**
  * =========================================================================
  * MODEL: mDieuPhoiXuatTP
- * Chức năng: Điều phối xuất thành phẩm (Thuật toán FEFO)
- * Bảng liên quan: phieuyeucauxuat, chitietyeucauxuat, lenhdieuphoixuat,
- *                 chitietdieuphoixuat, tonkho, lothanhpham, vitrikho, kho, thanhpham
+ * Chức năng: Điều phối xuất thành phẩm
+ * Use Case: UC 4.1 - Điều phối xuất thành phẩm
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class mDieuPhoiXuatTP {

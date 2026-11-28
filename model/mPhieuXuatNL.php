@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mPhieuXuatNL
+ * Chức năng: Lập phiếu xuất nguyên liệu
+ * Use Case: UC 2.3 - Lập phiếu xuất nguyên liệu
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 2 (thi gk/module2_sualai_second.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class mPhieuXuatNL {
     private $conn;
 

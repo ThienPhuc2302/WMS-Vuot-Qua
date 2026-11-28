@@ -1,15 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vXuLyChenhLech.php
- * =========================================================================
- * 📌 LƯU Ý QUAN TRỌNG DÀNH CHO BẠN:
- * 1. File này CHỈ dùng để viết mã HTML/CSS hiển thị giao diện cho người dùng.
- * 2. Header (đầu trang) và Footer (chân trang) đã được Controller tự động nạp sẵn, 
- *    bạn không cần nạp lại.
- * 3. TUYỆT ĐỐI KHÔNG gõ require, KHÔNG tạo Controller (new c...) hay Model tại đây.
- * 4. Toàn bộ dữ liệu từ CSDL sẽ do Controller nạp sang, bạn chỉ việc dùng biến PHP 
- *    để hiển thị (ví dụ dùng <?php foreach ($danhSach as $row): ?> để vẽ bảng).
+ * VIEW: vXuLyChenhLech.php
+ * Chức năng: Xử lý chênh lệch sau kiểm kê
+ * Use Case: UC 5.3 - Xử lý chênh lệch sau kiểm kê
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

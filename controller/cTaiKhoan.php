@@ -2,7 +2,11 @@
 /**
  * =========================================================================
  * CONTROLLER: cTaiKhoan
- * Use Case: UC Quản lý tài khoản (Dành cho Quản trị viên - VT01)
+ * Chức năng: Quản lý tài khoản người dùng
+ * Use Case: UC 1.5 - Quản lý tài khoản người dùng
+ * Phụ trách: Quản trị viên (Role: VT01 / Admin)
+ * Tài liệu: Module 1 (thi gk/Module_1_SuaUC1.1.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class cTaiKhoan {

@@ -2,9 +2,11 @@
 /**
  * =========================================================================
  * MODEL: mPhieuXuatTieuHuy
- * Chức năng: Lập phiếu xuất kho tiêu hủy (UC 6.6)
+ * Chức năng: Lập phiếu xuất kho tiêu hủy
+ * Use Case: UC 6.6 - Lập phiếu xuất kho tiêu hủy
  * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
- * CSDL: quanlykho_vuotqua (Bảng: denghitieuhuy, phieuxuatkho, tonkho, vitrikho)
+ * Tài liệu: Module 6 (thi gk/Module6_ThemUC.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 require_once __DIR__ . '/Database.php';

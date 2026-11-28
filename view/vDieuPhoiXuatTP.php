@@ -1,11 +1,15 @@
 <?php
 /**
+ * =========================================================================
  * VIEW: vDieuPhoiXuatTP.php
- * Chức năng: Điều phối xuất thành phẩm (FEFO)
+ * Chức năng: Điều phối xuất thành phẩm
+ * Use Case: UC 4.1 - Điều phối xuất thành phẩm
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
- * Giao diện Master chuẩn ERP, đồng bộ 100% CSDL MySQL
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * =========================================================================
  */
-
+?>
 // Biến được Controller cDieuPhoiXuatTP truyền sang:
 // $danhSachPhieu: Danh sách các phiếu yêu cầu xuất TP
 // $selectedPYCId: Mã phiếu yêu cầu đang được chọn

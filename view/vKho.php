@@ -1,9 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vKho.php
- * Chức năng: Quản lý danh sách kho (UC 5.1)
+ * VIEW: vKho.php
+ * Chức năng: Quản lý danh sách kho
+ * Use Case: UC 5.1 - Quản lý danh sách kho
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

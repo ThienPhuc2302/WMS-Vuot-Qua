@@ -1,9 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vPhieuYeuCauNhapXuat.php
- * Chức năng: Tiếp nhận và quản lý phiếu yêu cầu nhập/xuất kho (UC 1.1)
+ * VIEW: vPhieuYeuCauNhapXuat.php
+ * Chức năng: Tiếp nhận và quản lý phiếu yêu cầu nhập/xuất kho
+ * Use Case: UC 1.1 - Tiếp nhận và quản lý phiếu yêu cầu nhập/xuất kho
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 1 (thi gk/Module_1_SuaUC1.1.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

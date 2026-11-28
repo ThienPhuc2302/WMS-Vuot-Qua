@@ -2,8 +2,10 @@
 /**
  * =========================================================================
  * VIEW: vThanhPham.php
- * Chức năng: Quản lý danh mục thành phẩm & Định mức tồn kho (Min / Max)
+ * Chức năng: Quản lý thành phẩm
+ * Use Case: UC 3.3 - Quản lý thành phẩm
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 3 (05_Usecase/module 3 test case usecase fix.md)
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */

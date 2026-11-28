@@ -1,9 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vViTriKho.php
- * Chức năng: Quản lý vị trí hàng hóa (UC 6.3)
+ * VIEW: vViTriKho.php
+ * Chức năng: Quản lý vị trí hàng hóa
+ * Use Case: UC 6.3 - Quản lý vị trí hàng hóa
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 6 (thi gk/Module6_ThemUC.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

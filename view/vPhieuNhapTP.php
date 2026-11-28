@@ -1,9 +1,15 @@
 <?php
 /**
+ * =========================================================================
  * VIEW: vPhieuNhapTP.php
- * Use Case: UC 3.4 - Lập phiếu nhập thành phẩm
- * Phụ trách: Nguyễn Hữu Lộc (Giao diện đồng bộ Master chuẩn ERP)
+ * Chức năng: Lập phiếu nhập thành phẩm
+ * Use Case: UC 3.2 - Lập phiếu nhập thành phẩm
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 3 (05_Usecase/module 3 test case usecase fix.md)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * =========================================================================
  */
+?>
 /** @var array $orders Danh sách lệnh điều phối truyền từ Controller cPhieuNhapTP */
 /** @var array $shelves Danh sách vị trí kệ truyền từ Controller cPhieuNhapTP */
 $ordersFromDB = $orders;
