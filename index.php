@@ -84,7 +84,7 @@ $roleAllowedPages = [
     ],
     // 3. Nhân viên kho (5 chức năng - Bổ sung lập phiếu xuất kho tiêu hủy UC 6.6)
     'NhanVienKho' => [
-        'vPhieuNhapNL', 'vPhieuXuatNL', 'vPhieuNhapTP', 'vPhieuXuatTP', 'vPhieuXuatTieuHuy', 'vViTriKho'
+        'vPhieuNhapNL', 'vPhieuXuatNL', 'vPhieuNhapTP', 'vPhieuXuatTP', 'vPhieuXuatTieuHuy'
     ],
     // 4. Bộ phận QC (2 chức năng)
     'QC' => [
