@@ -9,7 +9,6 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
-?>
 $currentLoai = $_GET['loai'] ?? 'NL';
 $currentLoai = strtoupper($currentLoai) === 'TP' ? 'TP' : 'NL';
 

@@ -23,8 +23,7 @@ $roleLanding = [
     'VT05'        => 'vKiemDinhNL',          // Bộ phận QC -> Kiểm định nguyên liệu
     'QC'          => 'vKiemDinhNL',
     'VT06'        => 'vPhieuPheDuyet',       // Ban giám đốc -> Phê duyệt kiểm kê & tiêu hủy
-    'BanGiamDoc'  => 'vPhieuPheDuyet',
-    'VT07'        => 'vPhieuPheDuyet'
+    'BanGiamDoc'  => 'vPhieuPheDuyet'
 ];
 
 

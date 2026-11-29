@@ -9,7 +9,6 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
-?>
 $e = static function ($value) {
     return htmlspecialchars(
         (string) $value,

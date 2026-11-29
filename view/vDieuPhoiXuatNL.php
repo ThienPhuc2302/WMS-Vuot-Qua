@@ -9,7 +9,6 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
-?>
 /** @var string $maPhieuYeuCau */
 /** @var array<string, mixed>|null $yeuCauDangChon */
 /** @var array<int, array<string, mixed>> $deXuatFefo */
