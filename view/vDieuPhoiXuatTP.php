@@ -9,7 +9,6 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
-?>
 // Biến được Controller cDieuPhoiXuatTP truyền sang:
 // $danhSachPhieu: Danh sách các phiếu yêu cầu xuất TP
 // $selectedPYCId: Mã phiếu yêu cầu đang được chọn

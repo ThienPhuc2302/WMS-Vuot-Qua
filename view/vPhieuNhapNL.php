@@ -9,7 +9,6 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
-?>
 $isDaHoanTat = (isset($chiTiet['trangThai']) && $chiTiet['trangThai'] === 'Hoàn tất nhập kho');
 ?>
 <div class="max-w-7xl mx-auto space-y-5 pb-0">

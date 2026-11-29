@@ -9,7 +9,6 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
-?>
 /** @var array $orders Danh sách lệnh điều phối truyền từ Controller cPhieuNhapTP */
 /** @var array $shelves Danh sách vị trí kệ truyền từ Controller cPhieuNhapTP */
 $ordersFromDB = $orders;
