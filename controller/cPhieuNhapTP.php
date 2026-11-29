@@ -2,8 +2,11 @@
 /**
  * =========================================================================
  * CONTROLLER: cPhieuNhapTP
- * Use Case: UC 3.4 - Lập phiếu nhập kho thành phẩm
- * Phụ trách: Nguyễn Hữu Lộc
+ * Chức năng: Lập phiếu nhập thành phẩm
+ * Use Case: UC 3.2 - Lập phiếu nhập thành phẩm
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 3 (05_Usecase/module 3 test case usecase fix.md)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class cPhieuNhapTP {

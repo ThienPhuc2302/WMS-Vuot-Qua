@@ -18,11 +18,11 @@ $roleLanding = [
     'QuanLyKho'   => 'vDieuPhoiXuatTP',
     'VT03'        => 'vPhieuNhapTP',         // Nhân viên kho (Thủ kho) -> Lập phiếu nhập thành phẩm
     'NhanVienKho' => 'vPhieuNhapTP',
-    'VT05'        => 'vBienBanKiemKe',       // Nhóm kiểm kê -> Lập biên bản kiểm kê
+    'VT04'        => 'vBienBanKiemKe',       // Nhóm kiểm kê -> Lập biên bản kiểm kê
     'KiemKe'      => 'vBienBanKiemKe',
-    'VT06'        => 'vKiemDinhNL',          // Bộ phận QC -> Kiểm định nguyên liệu
+    'VT05'        => 'vKiemDinhNL',          // Bộ phận QC -> Kiểm định nguyên liệu
     'QC'          => 'vKiemDinhNL',
-    'VT07'        => 'vPhieuPheDuyet',       // Ban giám đốc -> Phê duyệt kiểm kê & tiêu hủy
+    'VT06'        => 'vPhieuPheDuyet',       // Ban giám đốc -> Phê duyệt kiểm kê & tiêu hủy
     'BanGiamDoc'  => 'vPhieuPheDuyet'
 ];
 

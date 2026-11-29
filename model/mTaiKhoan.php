@@ -1,8 +1,13 @@
 <?php
 /**
+ * =========================================================================
  * MODEL: mTaiKhoan
- * Phụ trách: Quản lý tài khoản & Xác thực người dùng thực tế từ MySQL
- * Bảng dữ liệu tương ứng: TaiKhoan, NhanVien, VaiTro
+ * Chức năng: Quản lý tài khoản người dùng
+ * Use Case: UC 1.5 - Quản lý tài khoản người dùng
+ * Phụ trách: Quản trị viên (Role: VT01 / Admin)
+ * Tài liệu: Module 1 (thi gk/Module_1_SuaUC1.1.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
  */
 class mTaiKhoan {
     private $conn;
@@ -41,7 +46,6 @@ class mTaiKhoan {
                 INNER JOIN VaiTro vt ON tk.maVaiTro = vt.maVaiTro
                 WHERE (LOWER(tk.tenDangNhap) = :u1 OR LOWER(nv.email) = :u2)
                   AND tk.trangThai = 'Hoạt động'
-                  AND nv.trangThai = 'Hoạt động'
                 LIMIT 1
             ";
             $stmt = $this->conn->prepare($sql);

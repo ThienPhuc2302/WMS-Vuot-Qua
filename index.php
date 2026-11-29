@@ -52,9 +52,9 @@ $roleMap = [
     'VT01'         => 'Admin',        'Admin'         => 'Admin',        'Quản trị viên' => 'Admin',
     'VT02'         => 'QuanLyKho',    'QuanLyKho'     => 'QuanLyKho',    'Quản lý kho'   => 'QuanLyKho',
     'VT03'         => 'NhanVienKho',  'NhanVienKho'   => 'NhanVienKho',  'Thủ kho'       => 'NhanVienKho', 'Nhân viên kho' => 'NhanVienKho',
-    'VT05'         => 'KiemKe',       'KiemKe'        => 'KiemKe',       'Nhóm kiểm kê'  => 'KiemKe',      'Nhân viên kiểm kê' => 'KiemKe',
-    'VT06'         => 'QC',           'QC'            => 'QC',           'Bộ phận QC'    => 'QC',          'KCS/QC' => 'QC', 'KCS' => 'QC',
-    'VT07'         => 'BanGiamDoc',   'BanGiamDoc'    => 'BanGiamDoc',   'Ban giám đốc'  => 'BanGiamDoc'
+    'VT04'         => 'KiemKe',       'KiemKe'        => 'KiemKe',       'Nhóm kiểm kê'  => 'KiemKe',      'Nhân viên kiểm kê' => 'KiemKe',
+    'VT05'         => 'QC',           'QC'            => 'QC',           'Bộ phận QC'    => 'QC',          'KCS/QC' => 'QC', 'KCS' => 'QC',
+    'VT06'         => 'BanGiamDoc',   'BanGiamDoc'    => 'BanGiamDoc',   'Ban giám đốc'  => 'BanGiamDoc'
 ];
 
 if (!isset($roleMap[$rawRole])) {
@@ -75,15 +75,15 @@ $roleAllowedPages = [
     'Admin' => [
         'vTaiKhoan', 'vVaiTro'
     ],
-    // 2. Quản lý kho (12 chức năng)
+    // 2. Quản lý kho (Phụ trách điều phối & quản lý vị trí hàng hóa - UC 6.3)
     'QuanLyKho' => [
         'vPhieuYeuCauNhapXuat', 'vNguyenLieu', 'vDieuPhoiNhapNL', 'vDieuPhoiXuatNL',
         'vDieuPhoiNhapTP', 'vThanhPham', 'vDieuPhoiXuatTP', 'vDeNghiTieuHuy',
-        'vKho', 'vXuLyChenhLech', 'vBaoCaoNhapXuat', 'vTonKho'
+        'vKho', 'vXuLyChenhLech', 'vBaoCaoNhapXuat', 'vTonKho', 'vViTriKho'
     ],
-    // 3. Nhân viên kho (5 chức năng)
+    // 3. Nhân viên kho (5 chức năng - Bổ sung lập phiếu xuất kho tiêu hủy UC 6.6)
     'NhanVienKho' => [
-        'vPhieuNhapNL', 'vPhieuXuatNL', 'vPhieuNhapTP', 'vPhieuXuatTP', 'vViTriKho'
+        'vPhieuNhapNL', 'vPhieuXuatNL', 'vPhieuNhapTP', 'vPhieuXuatTP', 'vPhieuXuatTieuHuy'
     ],
     // 4. Bộ phận QC (2 chức năng)
     'QC' => [
@@ -93,9 +93,9 @@ $roleAllowedPages = [
     'KiemKe' => [
         'vBienBanKiemKe'
     ],
-    // 6. Ban giám đốc (5 chức năng)
+    // 6. Ban giám đốc (6 chức năng - Bổ sung ban hành kế hoạch kiểm kê UC 4.5)
     'BanGiamDoc' => [
-        'vBaoCaoNhapXuat', 'vTonKho', 'vPheDuyetXuatBoSung', 'vPhieuPheDuyet', 'vBaoCaoThongKeTP'
+        'vPhieuPheDuyet', 'vDotKiemKe', 'vPheDuyetXuatBoSung', 'vBaoCaoNhapXuat', 'vTonKho', 'vBaoCaoThongKeTP'
     ]
 ];
 

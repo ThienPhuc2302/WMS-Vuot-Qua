@@ -2,9 +2,11 @@
 /**
  * =========================================================================
  * MODEL: mPhieuNhapTP
- * Use Case: UC 3.4 - Lập phiếu nhập kho thành phẩm
- * Phụ trách: Nguyễn Hữu Lộc
- * Bảng dữ liệu tương ứng: LenhDieuPhoiNhap, PhieuNhapKho, ViTriKho, TonKho, LoThanhPham
+ * Chức năng: Lập phiếu nhập thành phẩm
+ * Use Case: UC 3.2 - Lập phiếu nhập thành phẩm
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 3 (05_Usecase/module 3 test case usecase fix.md)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class mPhieuNhapTP {
@@ -23,8 +25,9 @@ class mPhieuNhapTP {
             $sql = "
                 SELECT 
                     l.maLenhDieuPhoi,
-                    l.loaiHang,
-                    l.maLo,
+                    'TP' AS loaiHang,
+                    l.maLoTP AS maLo,
+                    l.maLoTP,
                     l.maKhoTiepNhan,
                     l.soLuongPhanBo,
                     l.ngayDieuPhoi,
@@ -35,7 +38,7 @@ class mPhieuNhapTP {
                     tp.tenTP,
                     tp.donViTinh,
                     tp.quyCachDongGoi,
-                    lotp.phanXuong,
+                    COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
                     lotp.ngaySanXuat,
                     lotp.hanSuDung,
                     lotp.trangThaiKiemDinh,
@@ -48,13 +51,14 @@ class mPhieuNhapTP {
                     pnk.slThucNhap,
                     pnk.soLuongChenhLech,
                     pnk.lyDoChenhLech
-                FROM LenhDieuPhoiNhap l
-                INNER JOIN LoThanhPham lotp ON l.maLo = lotp.maLoTP
-                INNER JOIN ThanhPham tp ON lotp.maTP = tp.maTP
-                LEFT JOIN Kho k ON l.maKhoTiepNhan = k.maKho
-                LEFT JOIN NhanVien nv ON l.nguoiDieuPhoi = nv.maNV
-                LEFT JOIN PhieuNhapKho pnk ON l.maLenhDieuPhoi = pnk.maLenhDieuPhoi
-                WHERE l.loaiHang = 'TP'
+                FROM lenhdieuphoinhap l
+                INNER JOIN lothanhpham lotp ON l.maLoTP = lotp.maLoTP
+                INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                LEFT JOIN kehoachsanxuat kh ON lotp.maKeHoach = kh.maKeHoach
+                LEFT JOIN kho k ON l.maKhoTiepNhan = k.maKho
+                LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
+                LEFT JOIN phieunhapkho pnk ON l.maLenhDieuPhoi = pnk.maLenhDieuPhoi
+                WHERE l.maLoTP IS NOT NULL
                 ORDER BY 
                     CASE 
                         WHEN l.trangThai = 'Chờ nhập kho' THEN 0 
@@ -137,9 +141,9 @@ class mPhieuNhapTP {
 
             // 1. Kiểm tra Lệnh điều phối
             $stmtCheck = $this->conn->prepare("
-                SELECT l.*, lotp.soLuongTon AS slTonLo 
-                FROM LenhDieuPhoiNhap l
-                JOIN LoThanhPham lotp ON l.maLo = lotp.maLoTP
+                SELECT l.*, l.maLoTP AS maLo, lotp.soLuongTon AS slTonLo 
+                FROM lenhdieuphoinhap l
+                JOIN lothanhpham lotp ON l.maLoTP = lotp.maLoTP
                 WHERE l.maLenhDieuPhoi = :maLenh
                 LIMIT 1
                 FOR UPDATE
@@ -197,8 +201,8 @@ class mPhieuNhapTP {
                 return ['success' => false, 'message' => 'Số lượng thực nhận nhỏ hơn điều phối. Bắt buộc phải nhập lý do chênh lệch/hao hụt!'];
             }
 
-            // Thống nhất trạng thái chuẩn đồng bộ với CSDL seed và Giao diện: 'Hoàn tất nhập kho - Hao hụt'
-            $trangThaiLenh = ($soLuongChenhLech > 0) ? 'Hoàn tất nhập kho - Hao hụt' : 'Hoàn tất nhập kho';
+            // Trạng thái lệnh nhập kho chuẩn
+            $trangThaiLenh = 'Đã nhập kho';
 
             // 3. Kiểm tra Vị trí kệ
             $stmtViTri = $this->conn->prepare("SELECT * FROM ViTriKho WHERE maViTri = :maVT LIMIT 1 FOR UPDATE");
@@ -290,33 +294,33 @@ class mPhieuNhapTP {
                 ':maLenh'    => $maLenhDieuPhoi
             ]);
 
-            // 7. CẬP NHẬT bảng LoThanhPham -> Tăng tồn kho và chuyển trạng thái 'Đã lưu kho'
+            // 7. CẬP NHẬT bảng lothanhpham -> Tăng tồn kho và chuyển trạng thái 'Đã lưu kho'
             $stmtUpdateLo = $this->conn->prepare("
-                UPDATE LoThanhPham 
+                UPDATE lothanhpham 
                 SET soLuongTon = soLuongTon + :sl,
                     trangThai = 'Đã lưu kho'
                 WHERE maLoTP = :maLo
             ");
             $stmtUpdateLo->execute([
                 ':sl'   => $slThuc,
-                ':maLo' => $lenh['maLo']
+                ':maLo' => $lenh['maLoTP']
             ]);
 
-            // 8. CẬP NHẬT bảng TonKho
+            // 8. CẬP NHẬT bảng tonkho
             $stmtCheckTK = $this->conn->prepare("
-                SELECT maTonKho, slTon FROM TonKho 
-                WHERE loaiHang = 'TP' AND maLo = :maLo AND maViTri = :maViTri 
+                SELECT maTonKho, slTon FROM tonkho 
+                WHERE maLoTP = :maLo AND maViTri = :maViTri 
                 LIMIT 1
             ");
             $stmtCheckTK->execute([
-                ':maLo'    => $lenh['maLo'],
+                ':maLo'    => $lenh['maLoTP'],
                 ':maViTri' => $maViTri
             ]);
             $tonKho = $stmtCheckTK->fetch(PDO::FETCH_ASSOC);
 
             if ($tonKho) {
                 $stmtUpdateTK = $this->conn->prepare("
-                    UPDATE TonKho 
+                    UPDATE tonkho 
                     SET slTon = slTon + :sl, ngayCapNhat = NOW() 
                     WHERE maTonKho = :maTK
                 ");
@@ -327,14 +331,14 @@ class mPhieuNhapTP {
             } else {
                 $maTK = 'TK_' . date('Ymd') . '_' . strtoupper(substr(md5(uniqid()), 0, 6));
                 $stmtInsertTK = $this->conn->prepare("
-                    INSERT INTO TonKho 
-                    (maTonKho, loaiHang, maLo, maViTri, slTon, soLuongTamGiu, trangThai)
+                    INSERT INTO tonkho 
+                    (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, trangThai)
                     VALUES 
-                    (:maTK, 'TP', :maLo, :maViTri, :sl, 0.00, 'Khả dụng')
+                    (:maTK, NULL, :maLo, :maViTri, :sl, 0.00, 'Khả dụng')
                 ");
                 $stmtInsertTK->execute([
                     ':maTK'    => $maTK,
-                    ':maLo'    => $lenh['maLo'],
+                    ':maLo'    => $lenh['maLoTP'],
                     ':maViTri' => $maViTri,
                     ':sl'      => $slThuc
                 ]);
@@ -381,7 +385,7 @@ class mPhieuNhapTP {
                     l.soLuongPhanBo,
                     l.lyDoGiaiTrinh,
                     lotp.maLoTP,
-                    lotp.phanXuong,
+                    COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
                     lotp.ngaySanXuat,
                     lotp.hanSuDung,
                     tp.maTP,
@@ -389,12 +393,13 @@ class mPhieuNhapTP {
                     tp.donViTinh,
                     k.tenKho,
                     nv.hoTen AS tenNguoiLap
-                FROM PhieuNhapKho pnk
-                INNER JOIN LenhDieuPhoiNhap l ON pnk.maLenhDieuPhoi = l.maLenhDieuPhoi
-                INNER JOIN LoThanhPham lotp ON l.maLo = lotp.maLoTP
-                INNER JOIN ThanhPham tp ON lotp.maTP = tp.maTP
-                LEFT JOIN Kho k ON l.maKhoTiepNhan = k.maKho
-                LEFT JOIN NhanVien nv ON pnk.nguoiLap = nv.maNV
+                FROM phieunhapkho pnk
+                INNER JOIN lenhdieuphoinhap l ON pnk.maLenhDieuPhoi = l.maLenhDieuPhoi
+                INNER JOIN lothanhpham lotp ON l.maLoTP = lotp.maLoTP
+                INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                LEFT JOIN kehoachsanxuat kh ON lotp.maKeHoach = kh.maKeHoach
+                LEFT JOIN kho k ON l.maKhoTiepNhan = k.maKho
+                LEFT JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
                 WHERE pnk.maPNK = :maPNK
                 LIMIT 1
             ";

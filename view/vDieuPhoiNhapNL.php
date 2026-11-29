@@ -1,15 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vDieuPhoiNhapNL.php
- * =========================================================================
- * 📌 LƯU Ý QUAN TRỌNG DÀNH CHO BẠN:
- * 1. File này CHỈ dùng để viết mã HTML/CSS hiển thị giao diện cho người dùng.
- * 2. Header (đầu trang) và Footer (chân trang) đã được Controller tự động nạp sẵn, 
- *    bạn không cần nạp lại.
- * 3. TUYỆT ĐỐI KHÔNG gõ require, KHÔNG tạo Controller (new c...) hay Model tại đây.
- * 4. Toàn bộ dữ liệu từ CSDL sẽ do Controller nạp sang, bạn chỉ việc dùng biến PHP 
- *    để hiển thị (ví dụ dùng <?php foreach ($danhSach as $row): ?> để vẽ bảng).
+ * VIEW: vDieuPhoiNhapNL.php
+ * Chức năng: Điều phối nhập nguyên liệu
+ * Use Case: UC 1.3 - Điều phối nhập nguyên liệu
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 1 (thi gk/Module_1_SuaUC1.1.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

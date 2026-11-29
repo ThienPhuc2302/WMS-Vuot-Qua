@@ -2,8 +2,11 @@
 /**
  * =========================================================================
  * CONTROLLER: cPhieuXuatTP
+ * Chức năng: Lập phiếu xuất thành phẩm
  * Use Case: UC 4.2 - Lập phiếu xuất thành phẩm
- * Actor chính: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class cPhieuXuatTP {

@@ -1,15 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vBaoCaoThongKeTP.php
- * =========================================================================
- * 📌 LƯU Ý QUAN TRỌNG DÀNH CHO BẠN:
- * 1. File này CHỈ dùng để viết mã HTML/CSS hiển thị giao diện cho người dùng.
- * 2. Header (đầu trang) và Footer (chân trang) đã được Controller tự động nạp sẵn, 
- *    bạn không cần nạp lại.
- * 3. TUYỆT ĐỐI KHÔNG gõ require, KHÔNG tạo Controller (new c...) hay Model tại đây.
- * 4. Toàn bộ dữ liệu từ CSDL sẽ do Controller nạp sang, bạn chỉ việc dùng biến PHP 
- *    để hiển thị (ví dụ dùng <?php foreach ($danhSach as $row): ?> để vẽ bảng).
+ * VIEW: vBaoCaoThongKeTP.php
+ * Chức năng: Xem báo cáo thống kê thành phẩm (Dashboard KPI, Biểu đồ, Xuất Excel/In A4)
+ * Use Case: UC 3.4 - Xem báo cáo thống kê
+ * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Tài liệu: Module 3 (05_Usecase/module 3 test case usecase fix.md)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

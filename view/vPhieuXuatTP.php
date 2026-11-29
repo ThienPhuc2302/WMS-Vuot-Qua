@@ -2,9 +2,11 @@
 /**
  * =========================================================================
  * VIEW: vPhieuXuatTP.php
+ * Chức năng: Lập phiếu xuất thành phẩm
  * Use Case: UC 4.2 - Lập phiếu xuất thành phẩm
- * Actor chính: Nhân viên kho (Role: VT03 / NhanVienKho)
- * Giao diện tinh gọn, dễ nhìn, dễ thao tác - Đồng bộ 100% CSDL MySQL
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?? 'Nhân viên kho');
