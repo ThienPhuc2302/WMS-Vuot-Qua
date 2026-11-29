@@ -2106,3 +2106,72 @@ INSERT INTO chitietkiemdinh (maChiTiet, maBienBan, maTieuChi, giaTriDoThucTe, da
 ('CTKD000023', 'KD000013', 'TC000056', '2.9%', 1, 'Đạt độ ẩm <= 3.5%'),
 ('CTKD000024', 'KD000014', 'TC000072', 'Bánh hơi ỉu, kém giòn', 0, 'Không đạt cảm quan'),
 ('CTKD000025', 'KD000014', 'TC000073', '5.2%', 0, 'Vượt ngưỡng độ ẩm <= 3.5%');
+
+
+-- =====================================================================
+-- BỔ SUNG 8 PHIẾU YÊU CẦU NHẬP THÀNH PHẨM (ĐỦ 10 DÒNG TEST PHÂN TRANG UC 3.1)
+-- Dùng INSERT IGNORE để chạy lại nhiều lần không bị lỗi trùng khóa
+-- =====================================================================
+
+-- 1. Thêm 8 Phiếu yêu cầu nhập thành phẩm mới
+INSERT IGNORE INTO phieuyeucaunhap
+(maPhieuYeuCau, ngayYeuCau, ngayGiaoDuKien, nguoiYeuCau, loaiYeuCau, maNCC, maKeHoach, maChungTuGoc, trangThai) VALUES
+('PYCN_20261129_001', '2026-11-29', '2026-11-30', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026110105', 'SX-PX1-20261129', 'Đã kiểm định - Đạt'),
+('PYCN_20261128_001', '2026-11-28', '2026-11-29', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026100101', 'SX-PX1-20261128', 'Đã kiểm định - Không đạt'),
+('PYCN_20261127_001', '2026-11-27', '2026-11-28', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101002', 'SX-PX2-20261127', 'Đã kiểm định - Đạt'),
+('PYCN_20261126_001', '2026-11-26', '2026-11-27', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101503', 'SX-PX3-20261126', 'Đang điều phối'),
+('PYCN_20261125_001', '2026-11-25', '2026-11-26', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026102004', 'SX-PX4-20261125', 'Đang điều phối'),
+('PYCN_20261124_002', '2026-11-24', '2026-11-25', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101503', 'SX-PX3-20261124', 'Đã kiểm định - Đạt'),
+('PYCN_20261123_001', '2026-11-23', '2026-11-24', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026102004', 'SX-PX4-20261123', 'Đã kiểm định - Không đạt'),
+('PYCN_20261122_001', '2026-11-22', '2026-11-23', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026110105', 'SX-PX1-20261122', 'Đã điều phối');
+
+-- 2. Thêm các Lô thành phẩm tương ứng (Đạt, Không đạt, Chờ kiểm định)
+INSERT IGNORE INTO lothanhpham
+(maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+-- Phiếu 1: 2 lô Đạt
+('LOTP_20261129_001', 'TP001', 'KHSX2026110105', '2026-11-28', '2027-05-28', 800.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261129_002', 'TP002', 'KHSX2026110105', '2026-11-28', '2027-05-28', 450.00, 0.00, 'Đạt', 'Chờ điều phối'),
+-- Phiếu 2: 1 lô Không đạt (test điều phối về Kho Hàng lỗi)
+('LOTP_20261128_001', 'TP003', 'KHSX2026100101', '2026-11-27', '2027-05-27', 180.00, 0.00, 'Không đạt', 'Chờ điều phối'),
+-- Phiếu 3: 1 lô Đạt + 1 lô Không đạt (test phân bổ 2 loại kho trong cùng 1 phiếu)
+('LOTP_20261127_001', 'TP004', 'KHSX2026101002', '2026-11-26', '2027-05-26', 1000.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261127_002', 'TP005', 'KHSX2026101002', '2026-11-26', '2027-05-26', 120.00, 0.00, 'Không đạt', 'Chờ điều phối'),
+-- Phiếu 4 (Đang điều phối): 1 lô đã điều phối + 1 lô Đạt còn lại chờ điều phối
+('LOTP_20261126_001', 'TP006', 'KHSX2026101503', '2026-11-25', '2027-04-25', 1200.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261126_002', 'TP007', 'KHSX2026101503', '2026-11-25', '2027-04-25', 600.00, 0.00, 'Đạt', 'Chờ điều phối'),
+-- Phiếu 5 (Đang điều phối): 1 lô Đạt + 1 lô Chờ kiểm định (test khóa dòng chưa QC)
+('LOTP_20261125_001', 'TP010', 'KHSX2026102004', '2026-11-24', '2027-03-24', 500.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261125_002', 'TP011', 'KHSX2026102004', '2026-11-24', '2027-02-24', 350.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
+-- Phiếu 6: 2 lô Đạt
+('LOTP_20261124_001', 'TP008', 'KHSX2026101503', '2026-11-23', '2027-05-23', 900.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261124_002', 'TP009', 'KHSX2026101503', '2026-11-23', '2027-05-23', 750.00, 0.00, 'Đạt', 'Chờ điều phối'),
+-- Phiếu 7: 1 lô Không đạt
+('LOTP_20261123_001', 'TP012', 'KHSX2026102004', '2026-11-22', '2027-04-22', 200.00, 0.00, 'Không đạt', 'Chờ điều phối'),
+-- Phiếu 8 (Đã điều phối xong): 2 lô đã chuyển sang Chờ nhập kho
+('LOTP_20261122_001', 'TP001', 'KHSX2026110105', '2026-11-21', '2027-05-21', 700.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261122_002', 'TP004', 'KHSX2026110105', '2026-11-21', '2027-05-21', 850.00, 0.00, 'Đạt', 'Chờ nhập kho');
+
+-- 3. Thêm Chi tiết yêu cầu nhập cho 8 phiếu trên
+INSERT IGNORE INTO chitietyeucaunhap
+(maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh, quyCachDongGoi, maLo, trangThai) VALUES
+('CTYCN000101', 'PYCN_20261129_001', NULL, 'TP001', 800.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261129_001', 'Chờ xử lý'),
+('CTYCN000102', 'PYCN_20261129_001', NULL, 'TP002', 450.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261129_002', 'Chờ xử lý'),
+('CTYCN000103', 'PYCN_20261128_001', NULL, 'TP003', 180.00, 'Hộp', '6 hộp/thùng (Lỗi kín khí)', 'LOTP_20261128_001', 'Chờ xử lý'),
+('CTYCN000104', 'PYCN_20261127_001', NULL, 'TP004', 1000.00, 'Gói', '20 gói/thùng', 'LOTP_20261127_001', 'Chờ xử lý'),
+('CTYCN000105', 'PYCN_20261127_001', NULL, 'TP005', 120.00, 'Gói', '24 gói/thùng (Bánh cháy cạnh)', 'LOTP_20261127_002', 'Chờ xử lý'),
+('CTYCN000106', 'PYCN_20261126_001', NULL, 'TP006', 1200.00, 'Thanh', '24 thanh/thùng', 'LOTP_20261126_001', 'Đã điều phối'),
+('CTYCN000107', 'PYCN_20261126_001', NULL, 'TP007', 600.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261126_002', 'Chờ xử lý'),
+('CTYCN000108', 'PYCN_20261125_001', NULL, 'TP010', 500.00, 'Gói', '24 gói/thùng', 'LOTP_20261125_001', 'Chờ xử lý'),
+('CTYCN000109', 'PYCN_20261125_001', NULL, 'TP011', 350.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261125_002', 'Chờ xử lý'),
+('CTYCN000110', 'PYCN_20261124_002', NULL, 'TP008', 900.00, 'Hộp', '16 hộp/thùng', 'LOTP_20261124_001', 'Chờ xử lý'),
+('CTYCN000111', 'PYCN_20261124_002', NULL, 'TP009', 750.00, 'Hộp', '16 hộp/thùng', 'LOTP_20261124_002', 'Chờ xử lý'),
+('CTYCN000112', 'PYCN_20261123_001', NULL, 'TP012', 200.00, 'Hộp', '20 hộp/thùng (Chảy chip socola)', 'LOTP_20261123_001', 'Chờ xử lý'),
+('CTYCN000113', 'PYCN_20261122_001', NULL, 'TP001', 700.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261122_001', 'Đã điều phối'),
+('CTYCN000114', 'PYCN_20261122_001', NULL, 'TP004', 850.00, 'Gói', '20 gói/thùng', 'LOTP_20261122_002', 'Đã điều phối');
+
+-- 4. Thêm Lệnh điều phối nhập tương ứng cho các lô đã điều phối (Phiếu 4 & Phiếu 8)
+INSERT IGNORE INTO lenhdieuphoinhap
+(maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261126_001', 'PYCN_20261126_001', NULL, 'LOTP_20261126_001', 'KHO_TP_01', 1200.00, '2026-11-26 10:00:00', 'NV004', 'Điều phối trước lô Oreo Vani 133g về Kho TP 01', 'Chờ nhập kho'),
+('LDPN_20261122_001', 'PYCN_20261122_001', NULL, 'LOTP_20261122_001', 'KHO_TP_01', 700.00, '2026-11-22 09:30:00', 'NV003', 'Điều phối Danisa 200g vào Kho TP 01', 'Chờ nhập kho'),
+('LDPN_20261122_002', 'PYCN_20261122_001', NULL, 'LOTP_20261122_002', 'KHO_TP_02', 850.00, '2026-11-22 09:35:00', 'NV003', 'Tách Cosy Marie 300g sang Kho TP 02', 'Chờ nhập kho');
