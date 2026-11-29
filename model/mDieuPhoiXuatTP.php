@@ -52,6 +52,7 @@ class mDieuPhoiXuatTP {
                 SELECT 
                     p.maPhieuYeuCau,
                     p.loaiYeuCau,
+                    p.maKeHoach,
                     p.xuongYeuCau AS donViYeuCau,
                     p.ngayYeuCau,
                     p.nguoiYeuCau,
@@ -100,6 +101,7 @@ class mDieuPhoiXuatTP {
                 SELECT 
                     p.maPhieuYeuCau,
                     p.loaiYeuCau,
+                    p.maKeHoach,
                     p.xuongYeuCau AS donViYeuCau,
                     p.ngayYeuCau,
                     p.nguoiYeuCau,
@@ -123,7 +125,7 @@ class mDieuPhoiXuatTP {
                     ct.maChiTiet,
                     ct.maPhieuYeuCau,
                     ct.maTP AS maMatHang,
-                    tp.tenTP AS tenMatHang,
+                    COALESCE(tp.tenTP, ct.maTP) AS tenMatHang,
                     ct.soLuongYeuCau,
                     ct.donViTinh,
                     tp.quyCachDongGoi,
@@ -148,6 +150,7 @@ class mDieuPhoiXuatTP {
                     l.ngayDieuPhoi,
                     l.nguoiDieuPhoi,
                     nv.hoTen AS tenNguoiDieuPhoi,
+                    '' AS ghiChu,
                     l.trangThai
                 FROM lenhdieuphoixuat l
                 LEFT JOIN kho k ON l.maKho = k.maKho
@@ -203,7 +206,6 @@ class mDieuPhoiXuatTP {
                     ct.maChiTiet,
                     ct.maLenh,
                     ct.maLoTP AS maLo,
-                    ct.maLoTP,
                     ct.maViTri,
                     ct.soLuongPhanBo,
                     lotp.maTP,
@@ -211,7 +213,7 @@ class mDieuPhoiXuatTP {
                     tp.donViTinh,
                     lotp.hanSuDung,
                     lotp.ngaySanXuat,
-                    COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
+                    lotp.maKeHoach AS phanXuong,
                     vk.day,
                     vk.ke,
                     vk.tang,
@@ -298,7 +300,6 @@ class mDieuPhoiXuatTP {
             SELECT 
                 tk.maTonKho,
                 tk.maLoTP AS maLo,
-                tk.maLoTP,
                 tk.maViTri,
                 tk.slTon,
                 tk.soLuongTamGiu,
@@ -306,7 +307,7 @@ class mDieuPhoiXuatTP {
                 lotp.maLoTP,
                 lotp.maTP,
                 tp.tenTP,
-                COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
+                lotp.maKeHoach AS phanXuong,
                 lotp.ngaySanXuat,
                 lotp.hanSuDung,
                 lotp.trangThaiKiemDinh,
@@ -325,9 +326,12 @@ class mDieuPhoiXuatTP {
             INNER JOIN kho k ON vk.maKho = k.maKho
             WHERE tk.maLoTP IS NOT NULL
               AND lotp.maTP = :maTP
-              AND (lotp.trangThaiKiemDinh = 'Đạt' OR lotp.trangThai = 'Đã lưu kho')
+              AND lotp.trangThaiKiemDinh = 'Đạt'
+              AND lotp.trangThai = 'Đã lưu kho'
               AND (lotp.hanSuDung IS NULL OR lotp.hanSuDung >= CURDATE())
               AND tk.trangThai = 'Khả dụng'
+              AND k.trangThai = 'Hoạt động'
+              AND k.loaiKho = 'Kho Thành phẩm'
               AND (tk.slTon - tk.soLuongTamGiu) > 0
             ORDER BY 
                 lotp.hanSuDung ASC,
@@ -464,9 +468,13 @@ class mDieuPhoiXuatTP {
 
             // 2. Lấy danh sách mặt hàng cần xuất
             $sqlCT = "
-                SELECT ct.maChiTiet, ct.maTP AS maMatHang, tp.tenTP AS tenMatHang, ct.soLuongYeuCau, ct.donViTinh 
-                FROM chitietyeucauxuat ct 
-                LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP 
+                SELECT 
+                    ct.maTP AS maMatHang, 
+                    COALESCE(tp.tenTP, ct.maTP) AS tenMatHang, 
+                    ct.soLuongYeuCau, 
+                    ct.donViTinh 
+                FROM chitietyeucauxuat ct
+                LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
                 WHERE ct.maPhieuYeuCau = :maPYC
             ";
             $stmtCT = $this->conn->prepare($sqlCT);
@@ -482,7 +490,6 @@ class mDieuPhoiXuatTP {
                 SELECT 
                     tk.maTonKho,
                     tk.maLoTP AS maLo,
-                    tk.maLoTP,
                     tk.maViTri,
                     tk.slTon,
                     tk.soLuongTamGiu,
@@ -496,11 +503,15 @@ class mDieuPhoiXuatTP {
                 INNER JOIN lothanhpham lotp ON tk.maLoTP = lotp.maLoTP
                 INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
                 INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
+                INNER JOIN kho k ON vk.maKho = k.maKho
                 WHERE tk.maLoTP IS NOT NULL
                   AND lotp.maTP = :maTP
-                  AND (lotp.trangThaiKiemDinh = 'Đạt' OR lotp.trangThai = 'Đã lưu kho')
+                  AND lotp.trangThaiKiemDinh = 'Đạt'
+                  AND lotp.trangThai = 'Đã lưu kho'
                   AND (lotp.hanSuDung IS NULL OR lotp.hanSuDung >= CURDATE())
                   AND tk.trangThai = 'Khả dụng'
+                  AND k.trangThai = 'Hoạt động'
+                  AND k.loaiKho = 'Kho Thành phẩm'
                   AND (tk.slTon - tk.soLuongTamGiu) > 0
                 ORDER BY 
                     lotp.hanSuDung ASC,
@@ -607,9 +618,9 @@ class mDieuPhoiXuatTP {
 
             $sqlInsertCT = "
                 INSERT INTO chitietdieuphoixuat (
-                    maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo
+                    maChiTiet, maLenh, maLoTP, maViTri, soLuongPhanBo
                 ) VALUES (
-                    :maChiTiet, :maLenh, NULL, :maLo, :soLuongPhanBo
+                    :maChiTiet, :maLenh, :maLoTP, :maViTri, :soLuongPhanBo
                 )
             ";
             $stmtInsertCT = $this->conn->prepare($sqlInsertCT);
@@ -627,7 +638,7 @@ class mDieuPhoiXuatTP {
                 $stmtInsertCT->execute([
                     ':maChiTiet'     => $maChiTiet,
                     ':maLenh'        => $maLenh,
-                    ':maLo'          => $row['maLo'],
+                    ':maLoTP'        => $row['maLo'],
                     ':maViTri'       => $row['maViTri'],
                     ':soLuongPhanBo' => $row['soLuongPhanBo']
                 ]);
@@ -680,6 +691,7 @@ class mDieuPhoiXuatTP {
                     l.nguoiDieuPhoi,
                     nv.hoTen AS tenNguoiDieuPhoi,
                     nv.soDienThoai AS sdtNguoiDieuPhoi,
+                    '' AS ghiChu,
                     l.trangThai,
                     p.xuongYeuCau AS donViYeuCau,
                     p.nguoiYeuCau,
@@ -705,7 +717,6 @@ class mDieuPhoiXuatTP {
                 SELECT 
                     ct.maChiTiet,
                     ct.maLoTP AS maLo,
-                    ct.maLoTP,
                     ct.maViTri,
                     ct.soLuongPhanBo,
                     lotp.maTP,
@@ -713,7 +724,7 @@ class mDieuPhoiXuatTP {
                     tp.donViTinh,
                     lotp.hanSuDung,
                     lotp.ngaySanXuat,
-                    COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
+                    lotp.maKeHoach AS phanXuong,
                     vk.day,
                     vk.ke,
                     vk.tang

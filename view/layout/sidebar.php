@@ -88,30 +88,14 @@ $roleMenus = [
     'KiemKe' => [
         ['id' => 'vBienBanKiemKe',       'title' => 'Lập biên bản kiểm kê',            'icon' => 'fa-solid fa-list-check']
     ],
-    // 6. Ban giám đốc (6 chức năng - gom 2 nhóm)
+    // 6. Ban giám đốc (6 chức năng)
     'BanGiamDoc' => [
-        [
-            'isGroup' => true,
-            'groupId' => 'grp_bgd_duyet',
-            'title'   => 'Phê duyệt & Kiểm kê',
-            'icon'    => 'fa-solid fa-stamp',
-            'items'   => [
-                ['id' => 'vPhieuPheDuyet',      'title' => 'Phê duyệt kiểm kê & tiêu hủy', 'icon' => 'fa-solid fa-check-double'],
-                ['id' => 'vDotKiemKe',          'title' => 'Ban hành kế hoạch kiểm kê',    'icon' => 'fa-solid fa-calendar-check'],
-                ['id' => 'vPheDuyetXuatBoSung', 'title' => 'Phê duyệt xuất bổ sung',       'icon' => 'fa-solid fa-file-circle-check']
-            ]
-        ],
-        [
-            'isGroup' => true,
-            'groupId' => 'grp_bgd_baocao',
-            'title'   => 'Báo cáo & Thống kê',
-            'icon'    => 'fa-solid fa-chart-pie',
-            'items'   => [
-                ['id' => 'vBaoCaoNhapXuat',     'title' => 'Báo cáo thống kê nhập/xuất',   'icon' => 'fa-solid fa-chart-line'],
-                ['id' => 'vTonKho',             'title' => 'Xem báo cáo tồn kho',          'icon' => 'fa-solid fa-boxes-stacked'],
-                ['id' => 'vBaoCaoThongKeTP',    'title' => 'Báo cáo thống kê thành phẩm',  'icon' => 'fa-solid fa-chart-area']
-            ]
-        ]
+        ['id' => 'vBaoCaoNhapXuat',      'title' => 'Báo cáo thống kê nhập/xuất',      'icon' => 'fa-solid fa-chart-line'],
+        ['id' => 'vTonKho',              'title' => 'Xem báo cáo tồn kho',             'icon' => 'fa-solid fa-boxes-stacked'],
+        ['id' => 'vPheDuyetXuatBoSung',  'title' => 'Phê duyệt xuất bổ sung',          'icon' => 'fa-solid fa-file-circle-check'],
+        ['id' => 'vPhieuPheDuyet',       'title' => 'Phê duyệt kiểm kê & tiêu hủy',    'icon' => 'fa-solid fa-stamp'],
+        ['id' => 'vDotKiemKe',           'title' => 'Ban hành kế hoạch kiểm kê',       'icon' => 'fa-solid fa-calendar-check'],
+        ['id' => 'vBaoCaoThongKeTP',     'title' => 'Báo cáo thống kê thành phẩm',     'icon' => 'fa-solid fa-chart-pie']
     ]
 ];
 

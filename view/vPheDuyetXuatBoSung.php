@@ -68,6 +68,7 @@
                     class="py-2 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
                     <option value="CHO_PHE_DUYET" <?= ($trangThaiFilter ?? 'CHO_PHE_DUYET') === 'CHO_PHE_DUYET' ? 'selected' : '' ?>>Trạng thái: Chờ phê duyệt</option>
                     <option value="DA_PHE_DUYET" <?= ($trangThaiFilter ?? '') === 'DA_PHE_DUYET' ? 'selected' : '' ?>>Trạng thái: Đã phê duyệt</option>
+                    <option value="TU_CHOI" <?= ($trangThaiFilter ?? '') === 'TU_CHOI' ? 'selected' : '' ?>>Trạng thái: Đã từ chối</option>
                     <option value="ALL" <?= ($trangThaiFilter ?? '') === 'ALL' ? 'selected' : '' ?>>Tất cả trạng thái</option>
                 </select>
 
@@ -156,6 +157,11 @@
                                         <span class="inline-flex items-center gap-2 text-sm font-medium text-slate-800">
                                             <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
                                             <span>Chờ phê duyệt</span>
+                                        </span>
+                                    <?php elseif (!empty($row['isTuChoi'])): ?>
+                                        <span class="inline-flex items-center gap-2 text-sm font-medium text-rose-700">
+                                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                                            <span>Đã từ chối</span>
                                         </span>
                                     <?php else: ?>
                                         <span class="inline-flex items-center gap-2 text-sm font-medium text-slate-800">

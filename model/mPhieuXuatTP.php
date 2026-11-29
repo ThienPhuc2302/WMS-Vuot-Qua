@@ -25,7 +25,7 @@ class mPhieuXuatTP {
             $sql = "
                 SELECT maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai
                 FROM kho
-                WHERE loaiKho = 'Kho thành phẩm' AND trangThai = 'Hoạt động'
+                WHERE loaiKho = 'Kho Thành phẩm' AND trangThai = 'Hoạt động'
                 ORDER BY maKho ASC
             ";
             $stmt = $this->conn->prepare($sql);
@@ -44,10 +44,10 @@ class mPhieuXuatTP {
     public function getDanhSachLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '') {
         try {
             $params = [];
-            // Chỉ lấy lệnh thuộc kho được phân công (loaiKho = 'Kho thành phẩm') và phiếu yêu cầu loại 'TP'
+            // Chỉ lấy lệnh thuộc kho được phân công (loaiKho = 'Kho Thành phẩm') và phiếu yêu cầu loại 'Xuất thành phẩm'
             $where = [
-                "k.loaiKho = 'Kho thành phẩm'",
-                "p.loaiYeuCau = 'TP'"
+                "k.loaiKho = 'Kho Thành phẩm'",
+                "p.loaiYeuCau = 'Xuất thành phẩm'"
             ];
 
             if ($trangThaiFilter === 'CHO_XUAT') {
@@ -68,14 +68,14 @@ class mPhieuXuatTP {
                 $where[] = "(
                     l.maLenh LIKE :kw1
                     OR l.maPhieuYeuCau LIKE :kw2
-                    OR p.donViYeuCau LIKE :kw3
+                    OR p.xuongYeuCau LIKE :kw3
                     OR k.tenKho LIKE :kw4
                     OR EXISTS (
                         SELECT 1 FROM chitietdieuphoixuat ct
-                        INNER JOIN lothanhpham lotp ON ct.maLo = lotp.maLoTP
+                        INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
                         INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
                         WHERE ct.maLenh = l.maLenh
-                          AND (ct.maLo LIKE :kw5 OR ct.maViTri LIKE :kw6 OR tp.tenTP LIKE :kw7 OR tp.maTP LIKE :kw8)
+                          AND (ct.maLoTP LIKE :kw5 OR ct.maViTri LIKE :kw6 OR tp.tenTP LIKE :kw7 OR tp.maTP LIKE :kw8)
                     )
                 )";
                 $kwVal = '%' . trim($keyword) . '%';
@@ -101,28 +101,29 @@ class mPhieuXuatTP {
                     l.ngayDieuPhoi,
                     l.nguoiDieuPhoi,
                     COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
-                    l.ghiChu,
+                    '' AS ghiChu,
                     l.trangThai,
-                    p.donViYeuCau,
+                    p.xuongYeuCau AS donViYeuCau,
                     p.nguoiYeuCau,
                     p.lyDoXuat,
                     p.ngayYeuCau,
                     p.tongSoLuong AS tongSoLuongYeuCau,
                     COUNT(ct.maChiTiet) AS soDongPhanBo,
                     COALESCE(SUM(ct.soLuongPhanBo), 0) AS tongSoLuongPhanBo,
-                    GROUP_CONCAT(DISTINCT CONCAT(tp.tenTP, ' (Lô: ', ct.maLo, ' - ', FORMAT(ct.soLuongPhanBo, 0), ' ', tp.donViTinh, ')') SEPARATOR '; ') AS tomTatMatHang,
+                    GROUP_CONCAT(DISTINCT CONCAT(tp.tenTP, ' (Lô: ', ct.maLoTP, ' - ', FORMAT(ct.soLuongPhanBo, 0), ' ', tp.donViTinh, ')') SEPARATOR '; ') AS tomTatMatHang,
                     pxk.maPXK,
-                    pxk.ngayXuatThucTe,
-                    pxk.nguoiXuat,
-                    pxk.ghiChu AS ghiChuPhieuXuat
+                    pxk.ngayXuat AS ngayXuatThucTe,
+                    COALESCE(nv_pxk.hoTen, pxk.nguoiLap) AS nguoiXuat,
+                    pxk.lyDoChenhLech AS ghiChuPhieuXuat
                 FROM lenhdieuphoixuat l
                 INNER JOIN kho k ON l.maKho = k.maKho
                 INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
                 LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
                 LEFT JOIN chitietdieuphoixuat ct ON l.maLenh = ct.maLenh
-                LEFT JOIN lothanhpham lotp ON ct.maLo = lotp.maLoTP
+                LEFT JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
                 LEFT JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                LEFT JOIN phieuxuatkho pxk ON l.maLenh = pxk.maLenhDieuPhoi
+                LEFT JOIN phieuxuatkho pxk ON l.maLenh = pxk.maLenh
+                LEFT JOIN nhanvien nv_pxk ON pxk.nguoiLap = nv_pxk.maNV
                 WHERE {$whereSql}
                 GROUP BY l.maLenh
                 ORDER BY 
@@ -161,24 +162,25 @@ class mPhieuXuatTP {
                     l.nguoiDieuPhoi,
                     COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
                     nv.soDienThoai AS sdtNguoiDieuPhoi,
-                    l.ghiChu,
+                    '' AS ghiChu,
                     l.trangThai,
                     p.loaiYeuCau,
-                    p.donViYeuCau,
+                    p.xuongYeuCau AS donViYeuCau,
                     p.nguoiYeuCau,
                     p.lyDoXuat,
                     p.ngayYeuCau,
                     p.tongSoLuong AS tongSoLuongYeuCau,
                     p.trangThai AS trangThaiPhieuYeuCau,
                     pxk.maPXK,
-                    pxk.ngayXuatThucTe,
-                    pxk.nguoiXuat,
-                    pxk.ghiChu AS ghiChuPhieuXuat
+                    pxk.ngayXuat AS ngayXuatThucTe,
+                    COALESCE(nv_pxk.hoTen, pxk.nguoiLap) AS nguoiXuat,
+                    pxk.lyDoChenhLech AS ghiChuPhieuXuat
                 FROM lenhdieuphoixuat l
                 INNER JOIN kho k ON l.maKho = k.maKho
                 INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
                 LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
-                LEFT JOIN phieuxuatkho pxk ON l.maLenh = pxk.maLenhDieuPhoi
+                LEFT JOIN phieuxuatkho pxk ON l.maLenh = pxk.maLenh
+                LEFT JOIN nhanvien nv_pxk ON pxk.nguoiLap = nv_pxk.maNV
                 WHERE l.maLenh = :maLenh
                 LIMIT 1
             ";
@@ -191,7 +193,7 @@ class mPhieuXuatTP {
             }
 
             // Kiểm tra kho của lệnh có thuộc kho được phân công cho Nhân viên kho thành phẩm không
-            $isKhoDuocPhanCong = ($lenh['loaiKho'] === 'Kho thành phẩm');
+            $isKhoDuocPhanCong = (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') === 'kho thành phẩm');
             $lenh['isKhoDuocPhanCong'] = $isKhoDuocPhanCong;
             $lenh['isChoXuat'] = in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho']);
             $lenh['isDaHoanTat'] = in_array($lenh['trangThai'], ['Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho']);
@@ -201,15 +203,15 @@ class mPhieuXuatTP {
                 SELECT 
                     ct.maChiTiet,
                     ct.maLenh,
-                    ct.maLo,
+                    ct.maLoTP AS maLo,
                     ct.maViTri,
                     ct.soLuongPhanBo,
                     lotp.maTP,
                     tp.tenTP,
                     tp.donViTinh,
                     tp.quyCachDongGoi,
-                    tp.tenNhom,
-                    lotp.phanXuong,
+                    ntp.tenNhom,
+                    lotp.maKeHoach AS phanXuong,
                     lotp.ngaySanXuat,
                     lotp.hanSuDung,
                     lotp.soLuongTon AS soLuongTonLo,
@@ -228,11 +230,12 @@ class mPhieuXuatTP {
                     COALESCE(tk.trangThai, 'Không xác định') AS trangThaiTonKho,
                     DATEDIFF(lotp.hanSuDung, CURDATE()) AS soNgayConHan
                 FROM chitietdieuphoixuat ct
-                INNER JOIN lothanhpham lotp ON ct.maLo = lotp.maLoTP
+                INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
                 INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                LEFT JOIN nhomthanhpham ntp ON tp.maNhom = ntp.maNhom
                 INNER JOIN vitrikho vk ON ct.maViTri = vk.maViTri
                 INNER JOIN kho k_vt ON vk.maKho = k_vt.maKho
-                LEFT JOIN tonkho tk ON (tk.maLo = ct.maLo AND tk.maViTri = ct.maViTri AND tk.loaiHang = 'TP')
+                LEFT JOIN tonkho tk ON (tk.maLoTP = ct.maLoTP AND tk.maViTri = ct.maViTri)
                 WHERE ct.maLenh = :maLenh
                 ORDER BY lotp.hanSuDung ASC, ct.maChiTiet ASC
             ";
@@ -380,7 +383,7 @@ class mPhieuXuatTP {
                     k.tenKho,
                     k.loaiKho,
                     p.loaiYeuCau,
-                    p.donViYeuCau
+                    p.xuongYeuCau AS donViYeuCau
                 FROM lenhdieuphoixuat l
                 INNER JOIN kho k ON l.maKho = k.maKho
                 INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
@@ -402,7 +405,7 @@ class mPhieuXuatTP {
             }
 
             // 2. Kiểm tra kho được phân công (Mục 3.1 & 3.4.1: Không cho Nhân viên kho thực hiện lệnh thuộc kho không được phân công)
-            if ($lenh['loaiKho'] !== 'Kho thành phẩm' || $lenh['loaiYeuCau'] !== 'TP') {
+            if (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') !== 'kho thành phẩm' || $lenh['loaiYeuCau'] !== 'Xuất thành phẩm') {
                 $this->conn->rollBack();
                 return [
                     'success'   => false,
@@ -423,7 +426,7 @@ class mPhieuXuatTP {
             }
 
             // Kiểm tra xem đã có Phiếu xuất kho cho lệnh này chưa
-            $stmtCheckPXK = $this->conn->prepare("SELECT maPXK FROM phieuxuatkho WHERE maLenhDieuPhoi = :maLenh LIMIT 1 FOR UPDATE");
+            $stmtCheckPXK = $this->conn->prepare("SELECT maPXK FROM phieuxuatkho WHERE maLenh = :maLenh LIMIT 1 FOR UPDATE");
             $stmtCheckPXK->execute([':maLenh' => $maLenh]);
             $existingPXK = $stmtCheckPXK->fetchColumn();
             if ($existingPXK) {
@@ -441,14 +444,14 @@ class mPhieuXuatTP {
                 SELECT 
                     ct.maChiTiet,
                     ct.maLenh,
-                    ct.maLo,
+                    ct.maLoTP AS maLo,
                     ct.maViTri,
                     ct.soLuongPhanBo,
                     lotp.maTP,
                     tp.tenTP,
                     tp.donViTinh
                 FROM chitietdieuphoixuat ct
-                INNER JOIN lothanhpham lotp ON ct.maLo = lotp.maLoTP
+                INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
                 INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
                 WHERE ct.maLenh = :maLenh
                 ORDER BY ct.maChiTiet ASC
@@ -526,7 +529,7 @@ class mPhieuXuatTP {
             $sqlTonLock = "
                 SELECT maTonKho, slTon, soLuongTamGiu, trangThai
                 FROM tonkho
-                WHERE loaiHang = 'TP' AND maLo = :maLo AND maViTri = :maViTri
+                WHERE maLoTP = :maLo AND maViTri = :maViTri
                 LIMIT 1
                 FOR UPDATE
             ";
@@ -622,18 +625,53 @@ class mPhieuXuatTP {
             // 8. Lưu Phiếu xuất kho vào bảng phieuxuatkho (Mục 3.4.6 & 3.4.7)
             $sqlInsertPXK = "
                 INSERT INTO phieuxuatkho (
-                    maPXK, maLenhDieuPhoi, ngayXuatThucTe, nguoiXuat, ghiChu
+                    maPXK, maLenh, maKho, donViNhan, ngayXuat, nguoiLap, tongSoLuong, lyDoChenhLech, trangThai
                 ) VALUES (
-                    :maPXK, :maLenh, NOW(), :nguoiXuat, :ghiChu
+                    :maPXK, :maLenh, :maKho, :donViNhan, NOW(), :nguoiLap, :tongSoLuong, :lyDoChenhLech, 'Hoàn tất'
                 )
             ";
             $stmtInsertPXK = $this->conn->prepare($sqlInsertPXK);
             $stmtInsertPXK->execute([
-                ':maPXK'     => $maPXK,
-                ':maLenh'    => $maLenh,
-                ':nguoiXuat' => $nguoiXuatDisplay,
-                ':ghiChu'    => $ghiChu
+                ':maPXK'         => $maPXK,
+                ':maLenh'        => $maLenh,
+                ':maKho'         => $lenh['maKho'],
+                ':donViNhan'     => $lenh['donViYeuCau'],
+                ':nguoiLap'      => $maNV,
+                ':tongSoLuong'   => $tongXuat,
+                ':lyDoChenhLech' => $ghiChu
             ]);
+
+            // 8b. Lưu Chi tiết phiếu xuất vào bảng chitietphieuxuat
+            $prefixCTPX = "CTPX_{$today}_";
+            $stmtMaxCTPX = $this->conn->prepare("
+                SELECT maChiTiet FROM chitietphieuxuat WHERE maChiTiet LIKE :pfx ORDER BY maChiTiet DESC LIMIT 1 FOR UPDATE
+            ");
+            $stmtMaxCTPX->execute([':pfx' => $prefixCTPX . '%']);
+            $lastCTPX = $stmtMaxCTPX->fetchColumn();
+            $seqCTPX = 1;
+            if ($lastCTPX && preg_match('/_(\d+)$/', $lastCTPX, $mCTPX)) {
+                $seqCTPX = (int)$mCTPX[1] + 1;
+            }
+            $sqlInsertCTPX = "
+                INSERT INTO chitietphieuxuat (
+                    maChiTiet, maPXK, maLoTP, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech
+                ) VALUES (
+                    :maChiTiet, :maPXK, :maLoTP, :maViTri, :soLuongDuKien, :soLuongThucXuat, :soLuongPhanBo, NULL
+                )
+            ";
+            $stmtInsertCTPX = $this->conn->prepare($sqlInsertCTPX);
+            foreach ($tonKhoUpdates as $u) {
+                $maCTPX = $prefixCTPX . str_pad($seqCTPX++, 3, '0', STR_PAD_LEFT);
+                $stmtInsertCTPX->execute([
+                    ':maChiTiet'       => $maCTPX,
+                    ':maPXK'           => $maPXK,
+                    ':maLoTP'          => $u['maLo'],
+                    ':maViTri'         => $u['maViTri'],
+                    ':soLuongDuKien'   => $u['slXuat'],
+                    ':soLuongThucXuat' => $u['slXuat'],
+                    ':soLuongPhanBo'   => $u['slXuat']
+                ]);
+            }
 
             // 9. Trừ tồn kho tại đúng lô – vị trí và giải phóng lượng hàng đã giữ tương ứng (Mục 3.4.8 & 3.4.9)
             $sqlUpdateTonKho = "
@@ -728,7 +766,7 @@ class mPhieuXuatTP {
             // Cập nhật trạng thái phiếu yêu cầu xuất tương ứng
             $sqlUpdatePYC = "
                 UPDATE phieuyeucauxuat
-                SET trangThai = 'Đã xuất kho'
+                SET trangThai = 'Hoàn tất'
                 WHERE maPhieuYeuCau = :maPYC
             ";
             $stmtUpdatePYC = $this->conn->prepare($sqlUpdatePYC);
@@ -752,7 +790,7 @@ class mPhieuXuatTP {
             return [
                 'success'   => false,
                 'errorCode' => 'DB_TRANSACTION_ERROR',
-                'message'   => 'Thao tác xuất kho thất bại do lỗi hệ thống cơ sở dữ liệu (Đã rollback toàn bộ dữ liệu): ' . $e->getMessage()
+                'message'   => 'Thao tác xuất kho thất bại do lỗi hệ thống cơ sở dữ liệu (Đã rollback toàn bộ dữ liệu).'
             ];
         }
     }

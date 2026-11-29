@@ -4,9 +4,11 @@
  * MODEL: mPheDuyetXuatBoSung
  * Chức năng: Phê duyệt yêu cầu xuất bổ sung
  * Use Case: UC 4.3 - Phê duyệt yêu cầu xuất bổ sung
- * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
- * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
- * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * Actor chính: Ban giám đốc (Role: VT06 / VT07 / BanGiamDoc)
+ * Bảng dữ liệu sử dụng: yeucauxuatbosung, phieupheduyet, bienbanthieuhang,
+ *                       phieuxuatkho, chitietphieuxuat, lenhdieuphoixuat,
+ *                       phieuyeucauxuat, chitietyeucauxuat, lothanhpham,
+ *                       thanhpham, kho, nhanvien
  * =========================================================================
  */
 class mPheDuyetXuatBoSung {
@@ -18,81 +20,123 @@ class mPheDuyetXuatBoSung {
     }
 
     /**
-     * Sinh mã Phiếu yêu cầu xuất bổ sung có ký hiệu BS tất định từ mã Biên bản thiếu hàng
-     * Quy ước: BBTH_YYYYMMDD_XX -> PYCX_TP_BS_YYYYMMDD_XX (Tối đa 30 ký tự)
-     * Giúp liên kết 1-1 chính xác với Biên bản thiếu hàng và chống tạo trùng qua PRIMARY KEY
+     * Sinh mã Phiếu yêu cầu xuất bổ sung có ký hiệu BS tất định từ mã Yêu cầu xuất bổ sung
+     * Quy ước: YCBS_YYYYMMDD_XXX -> PYCX_TP_BS_YYYYMMDD_XXX (Tối đa 30 ký tự)
      */
-    public function taoMaPhieuYeuCauBoSung($maBienBan) {
-        $clean = trim($maBienBan);
-        if (strpos($clean, 'BBTH_') === 0) {
+    public function taoMaPhieuYeuCauBoSung($maYeuCau) {
+        $clean = trim($maYeuCau);
+        if (strpos($clean, 'YCBS_') === 0) {
+            $suffix = substr($clean, 5);
+        } elseif (strpos($clean, 'BBTH_') === 0) {
             $suffix = substr($clean, 5);
         } else {
             $suffix = preg_replace('/[^A-Za-z0-9_]/', '', $clean);
         }
-        $maPYC = 'PYCX_TP_BS_' . $suffix;
-        return substr($maPYC, 0, 30);
+        return substr('PYCX_TP_BS_' . $suffix, 0, 30);
     }
 
     /**
-     * Sinh mã Chi tiết phiếu yêu cầu xuất bổ sung có ký hiệu BS từ mã Biên bản thiếu hàng
-     * Quy ước: BBTH_YYYYMMDD_XX -> CTYCX_BS_YYYYMMDD_XX (Tối đa 30 ký tự)
+     * Sinh mã Chi tiết phiếu yêu cầu xuất bổ sung từ mã Yêu cầu xuất bổ sung
      */
-    public function taoMaChiTietYeuCauBoSung($maBienBan) {
-        $clean = trim($maBienBan);
-        if (strpos($clean, 'BBTH_') === 0) {
+    public function taoMaChiTietYeuCauBoSung($maYeuCau) {
+        $clean = trim($maYeuCau);
+        if (strpos($clean, 'YCBS_') === 0) {
+            $suffix = substr($clean, 5);
+        } elseif (strpos($clean, 'BBTH_') === 0) {
             $suffix = substr($clean, 5);
         } else {
             $suffix = preg_replace('/[^A-Za-z0-9_]/', '', $clean);
         }
-        $maCT = 'CTYCX_BS_' . $suffix;
-        return substr($maCT, 0, 30);
+        return substr('CTYCX_BS_' . $suffix, 0, 30);
     }
 
     /**
-     * Lấy danh sách Yêu cầu xuất bổ sung từ bảng bienbanthieuhang kết hợp thông tin PXK gốc
-     * Mặc định lọc các yêu cầu đang ở trạng thái "Chờ phê duyệt" (chưa được tạo Phiếu yêu cầu xuất bổ sung)
+     * Sinh mã Phiếu phê duyệt duy nhất: PPD_BS_YYYYMMDD_XXX
+     */
+    private function taoMaPhieuPheDuyet() {
+        $today = date('Ymd');
+        $prefix = "PPD_BS_{$today}_";
+        $stmt = $this->conn->prepare("
+            SELECT maPheDuyet FROM phieupheduyet
+            WHERE maPheDuyet LIKE :pfx
+            ORDER BY maPheDuyet DESC
+            LIMIT 1 FOR UPDATE
+        ");
+        $stmt->execute([':pfx' => $prefix . '%']);
+        $last = $stmt->fetchColumn();
+        $seq = 1;
+        if ($last && preg_match('/_(\d+)$/', $last, $m)) {
+            $seq = (int)$m[1] + 1;
+        }
+        return substr($prefix . str_pad((string)$seq, 3, '0', STR_PAD_LEFT), 0, 30);
+    }
+
+    /**
+     * Lấy danh sách Yêu cầu xuất bổ sung từ bảng yeucauxuatbosung kết hợp PXK gốc & Biên bản thiếu hàng
      */
     public function getDanhSachYeuCauXuatBoSung($trangThaiFilter = 'CHO_PHE_DUYET', $keyword = '') {
         try {
             $sql = "
                 SELECT 
-                    bb.maBienBan,
-                    bb.maPXK,
-                    bb.maLo,
-                    bb.soLuongThieu,
-                    bb.lyDo,
-                    bb.ngayLap,
-                    pxk.maLenhDieuPhoi,
-                    pxk.ngayXuatThucTe,
-                    pxk.nguoiXuat AS nguoiLapPXK,
-                    pxk.ghiChu AS ghiChuPXK,
-                    l.maPhieuYeuCau AS maPhieuYeuCauGoc,
-                    l.maKho,
+                    yc.maYeuCau AS maBienBan,
+                    yc.maYeuCau,
+                    yc.maPXKGoc AS maPXK,
+                    yc.ngayYeuCau AS ngayLap,
+                    yc.nguoiYeuCau AS maNguoiYeuCau,
+                    COALESCE(nv_yc.hoTen, yc.nguoiYeuCau) AS nguoiYeuCauHienThi,
+                    yc.soLuongXuatBoSung AS soLuongThieu,
+                    yc.lyDoYeuCau AS lyDo,
+                    yc.minhChung,
+                    yc.trangThai AS trangThaiGoc,
+                    pxk.maLenh AS maLenhDieuPhoi,
+                    pxk.ngayXuat AS ngayXuatThucTe,
+                    COALESCE(nv_pxk.hoTen, pxk.nguoiLap) AS nguoiLapPXK,
+                    pxk.donViNhan AS donViYeuCau,
                     k.tenKho,
-                    p_goc.donViYeuCau,
-                    p_goc.nguoiYeuCau AS nguoiYeuCauGoc,
-                    lotp.maTP,
-                    lotp.ngaySanXuat,
-                    lotp.hanSuDung,
-                    lotp.phanXuong,
-                    tp.tenTP,
-                    tp.donViTinh,
-                    tp.quyCachDongGoi,
+                    bb.maBienBan AS maBienBanThieuHang,
+                    bb.soLuongThieu AS soLuongThieuBienBan,
+                    (
+                        SELECT ctpx.maLoTP FROM chitietphieuxuat ctpx
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS maLo,
+                    (
+                        SELECT tp.tenTP FROM chitietphieuxuat ctpx
+                        INNER JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+                        INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS tenTP,
+                    (
+                        SELECT tp.donViTinh FROM chitietphieuxuat ctpx
+                        INNER JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+                        INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS donViTinh,
+                    ppd.maPheDuyet,
+                    ppd.ngayPheDuyet,
+                    ppd.ketQua,
+                    ppd.lyDoTuChoi,
                     pyc_bs.maPhieuYeuCau AS maPhieuYeuCauBoSung,
-                    pyc_bs.ngayYeuCau AS ngayPheDuyet,
                     pyc_bs.trangThai AS trangThaiPhieuBoSung
-                FROM bienbanthieuhang bb
-                LEFT JOIN phieuxuatkho pxk ON bb.maPXK = pxk.maPXK
-                LEFT JOIN lenhdieuphoixuat l ON pxk.maLenhDieuPhoi = l.maLenh
-                LEFT JOIN kho k ON l.maKho = k.maKho
-                LEFT JOIN phieuyeucauxuat p_goc ON l.maPhieuYeuCau = p_goc.maPhieuYeuCau
-                LEFT JOIN lothanhpham lotp ON bb.maLo = lotp.maLoTP
-                LEFT JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                LEFT JOIN phieuyeucauxuat pyc_bs ON pyc_bs.maPhieuYeuCau = CASE
-                    WHEN bb.maBienBan LIKE 'BBTH_%' THEN CONCAT('PYCX_TP_BS_', SUBSTRING(bb.maBienBan, 6))
-                    ELSE CONCAT('PYCX_TP_BS_', bb.maBienBan)
-                END
-                ORDER BY bb.ngayLap DESC, bb.maBienBan DESC
+                FROM yeucauxuatbosung yc
+                LEFT JOIN nhanvien nv_yc ON yc.nguoiYeuCau = nv_yc.maNV
+                LEFT JOIN phieuxuatkho pxk ON yc.maPXKGoc = pxk.maPXK
+                LEFT JOIN nhanvien nv_pxk ON pxk.nguoiLap = nv_pxk.maNV
+                LEFT JOIN kho k ON pxk.maKho = k.maKho
+                LEFT JOIN bienbanthieuhang bb ON pxk.maPXK = bb.maPXK
+                LEFT JOIN phieupheduyet ppd ON ppd.maYeuCauBoSung = yc.maYeuCau
+                LEFT JOIN phieuyeucauxuat pyc_bs ON pyc_bs.maPhieuYeuCau = LEFT(
+                    CASE 
+                        WHEN yc.maYeuCau LIKE 'YCBS_%' THEN CONCAT('PYCX_TP_BS_', SUBSTRING(yc.maYeuCau, 6))
+                        ELSE CONCAT('PYCX_TP_BS_', yc.maYeuCau)
+                    END, 30
+                )
+                ORDER BY 
+                    CASE WHEN yc.trangThai = 'Chờ duyệt' THEN 0 ELSE 1 END ASC,
+                    yc.ngayYeuCau DESC,
+                    yc.maYeuCau DESC
             ";
 
             $stmt = $this->conn->prepare($sql);
@@ -103,29 +147,29 @@ class mPheDuyetXuatBoSung {
             $kw = mb_strtolower(trim($keyword), 'UTF-8');
 
             foreach ($rows as $r) {
-                $isApproved = !empty($r['maPhieuYeuCauBoSung']);
-                $trangThaiYeuCau = $isApproved ? 'Đã phê duyệt' : 'Chờ phê duyệt';
-                $nguoiYeuCau = !empty($r['nguoiLapPXK'])
-                    ? $r['nguoiLapPXK']
-                    : (!empty($r['nguoiYeuCauGoc']) ? $r['nguoiYeuCauGoc'] : null);
+                $statusRaw = $r['trangThaiGoc'] ?? 'Chờ duyệt';
+                $isChoDuyet = ($statusRaw === 'Chờ duyệt');
+                $isDaDuyet = ($statusRaw === 'Đã duyệt');
+                $isTuChoi = ($statusRaw === 'Từ chối');
 
-                // Lọc theo trạng thái
-                if ($trangThaiFilter === 'CHO_PHE_DUYET' && $isApproved) {
+                if ($trangThaiFilter === 'CHO_PHE_DUYET' && !$isChoDuyet) {
                     continue;
                 }
-                if ($trangThaiFilter === 'DA_PHE_DUYET' && !$isApproved) {
+                if ($trangThaiFilter === 'DA_PHE_DUYET' && !$isDaDuyet) {
+                    continue;
+                }
+                if ($trangThaiFilter === 'TU_CHOI' && !$isTuChoi) {
                     continue;
                 }
 
-                // Lọc theo từ khóa tìm kiếm
                 if ($kw !== '') {
                     $haystack = mb_strtolower(implode(' ', [
-                        $r['maBienBan'] ?? '',
+                        $r['maYeuCau'] ?? '',
                         $r['maPXK'] ?? '',
                         $r['maLo'] ?? '',
                         $r['tenTP'] ?? '',
                         $r['donViYeuCau'] ?? '',
-                        $nguoiYeuCau ?? '',
+                        $r['nguoiYeuCauHienThi'] ?? '',
                         $r['lyDo'] ?? ''
                     ]), 'UTF-8');
                     if (mb_strpos($haystack, $kw, 0, 'UTF-8') === false) {
@@ -133,38 +177,43 @@ class mPheDuyetXuatBoSung {
                     }
                 }
 
-                $r['nguoiYeuCauHienThi'] = $nguoiYeuCau;
-                $r['trangThaiYeuCau'] = $trangThaiYeuCau;
-                $r['isChoPheDuyet'] = !$isApproved;
-                $r['isDaPheDuyet'] = $isApproved;
+                $r['trangThaiYeuCau'] = $isChoDuyet ? 'Chờ phê duyệt' : ($isDaDuyet ? 'Đã phê duyệt' : $statusRaw);
+                $r['isChoPheDuyet'] = $isChoDuyet;
+                $r['isDaPheDuyet'] = $isDaDuyet;
+                $r['isTuChoi'] = $isTuChoi;
                 $result[] = $r;
             }
 
             return $result;
         } catch (PDOException $e) {
             error_log("Lỗi mPheDuyetXuatBoSung::getDanhSachYeuCauXuatBoSung: " . $e->getMessage());
-            throw new Exception("Lỗi truy vấn danh sách yêu cầu xuất bổ sung: " . $e->getMessage());
+            throw new Exception("Lỗi truy vấn danh sách yêu cầu xuất bổ sung.");
         }
     }
 
     /**
-     * Lấy thông tin chi tiết một Yêu cầu xuất bổ sung (theo maBienBan)
-     * Gồm: Thông tin Biên bản thiếu hàng, Phiếu xuất kho gốc, Lô thành phẩm bị thiếu và trạng thái phê duyệt
+     * Lấy thông tin chi tiết một Yêu cầu xuất bổ sung (theo maYeuCau)
      */
-    public function getChiTietYeuCau($maBienBan) {
+    public function getChiTietYeuCau($maYeuCau) {
         try {
+            $maPYCBS = $this->taoMaPhieuYeuCauBoSung($maYeuCau);
             $sql = "
                 SELECT 
-                    bb.maBienBan,
-                    bb.maPXK,
-                    bb.maLo,
-                    bb.soLuongThieu,
-                    bb.lyDo,
-                    bb.ngayLap,
-                    pxk.maLenhDieuPhoi,
-                    pxk.ngayXuatThucTe,
-                    pxk.nguoiXuat AS nguoiLapPXK,
-                    pxk.ghiChu AS ghiChuPXK,
+                    yc.maYeuCau AS maBienBan,
+                    yc.maYeuCau,
+                    yc.maPXKGoc AS maPXK,
+                    yc.ngayYeuCau AS ngayLap,
+                    yc.nguoiYeuCau AS maNguoiYeuCau,
+                    COALESCE(nv_yc.hoTen, yc.nguoiYeuCau) AS nguoiYeuCauHienThi,
+                    yc.soLuongXuatBoSung AS soLuongThieu,
+                    yc.lyDoYeuCau AS lyDo,
+                    yc.minhChung,
+                    yc.trangThai AS trangThaiGoc,
+                    pxk.maLenh AS maLenhDieuPhoi,
+                    pxk.ngayXuat AS ngayXuatThucTe,
+                    COALESCE(nv_pxk.hoTen, pxk.nguoiLap) AS nguoiLapPXK,
+                    pxk.lyDoChenhLech AS ghiChuPXK,
+                    pxk.donViNhan AS donViYeuCau,
                     l.maPhieuYeuCau AS maPhieuYeuCauGoc,
                     l.maKho,
                     l.ngayDieuPhoi,
@@ -172,43 +221,59 @@ class mPheDuyetXuatBoSung {
                     nv_dp.hoTen AS tenNguoiDieuPhoi,
                     k.tenKho,
                     k.diaChi AS diaChiKho,
-                    p_goc.donViYeuCau,
-                    p_goc.nguoiYeuCau AS nguoiYeuCauGoc,
-                    p_goc.lyDoXuat AS lyDoXuatGoc,
-                    p_goc.ngayYeuCau AS ngayYeuCauGoc,
-                    p_goc.tongSoLuong AS tongSoLuongGoc,
-                    lotp.maTP,
-                    lotp.ngaySanXuat,
-                    lotp.hanSuDung,
-                    lotp.phanXuong,
-                    lotp.soLuongTon AS soLuongTonLo,
-                    tp.tenTP,
-                    tp.donViTinh,
-                    tp.quyCachDongGoi,
+                    bb.maBienBan AS maBienBanThieuHang,
+                    bb.soLuongThieu AS soLuongThieuBienBan,
+                    bb.lyDoThieu,
+                    (
+                        SELECT ctpx.maLoTP FROM chitietphieuxuat ctpx
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS maLo,
+                    (
+                        SELECT lotp.maTP FROM chitietphieuxuat ctpx
+                        INNER JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS maTP,
+                    (
+                        SELECT tp.tenTP FROM chitietphieuxuat ctpx
+                        INNER JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+                        INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS tenTP,
+                    (
+                        SELECT tp.donViTinh FROM chitietphieuxuat ctpx
+                        INNER JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+                        INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                        WHERE ctpx.maPXK = pxk.maPXK AND ctpx.maLoTP IS NOT NULL
+                        ORDER BY ctpx.maChiTiet ASC LIMIT 1
+                    ) AS donViTinh,
+                    ppd.maPheDuyet,
+                    ppd.ngayPheDuyet,
+                    ppd.ketQua,
+                    ppd.lyDoTuChoi,
                     pyc_bs.maPhieuYeuCau AS maPhieuYeuCauBoSung,
                     pyc_bs.ngayYeuCau AS ngayTaoPhieuBoSung,
-                    pyc_bs.nguoiYeuCau AS nguoiYeuCauBoSung,
-                    pyc_bs.lyDoXuat AS lyDoXuatBoSung,
-                    pyc_bs.tongSoLuong AS tongSoLuongBoSung,
                     pyc_bs.trangThai AS trangThaiPhieuBoSung
-                FROM bienbanthieuhang bb
-                LEFT JOIN phieuxuatkho pxk ON bb.maPXK = pxk.maPXK
-                LEFT JOIN lenhdieuphoixuat l ON pxk.maLenhDieuPhoi = l.maLenh
+                FROM yeucauxuatbosung yc
+                LEFT JOIN nhanvien nv_yc ON yc.nguoiYeuCau = nv_yc.maNV
+                LEFT JOIN phieuxuatkho pxk ON yc.maPXKGoc = pxk.maPXK
+                LEFT JOIN nhanvien nv_pxk ON pxk.nguoiLap = nv_pxk.maNV
+                LEFT JOIN lenhdieuphoixuat l ON pxk.maLenh = l.maLenh
                 LEFT JOIN nhanvien nv_dp ON l.nguoiDieuPhoi = nv_dp.maNV
-                LEFT JOIN kho k ON l.maKho = k.maKho
-                LEFT JOIN phieuyeucauxuat p_goc ON l.maPhieuYeuCau = p_goc.maPhieuYeuCau
-                LEFT JOIN lothanhpham lotp ON bb.maLo = lotp.maLoTP
-                LEFT JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                LEFT JOIN kho k ON pxk.maKho = k.maKho
+                LEFT JOIN bienbanthieuhang bb ON pxk.maPXK = bb.maPXK
+                LEFT JOIN phieupheduyet ppd ON ppd.maYeuCauBoSung = yc.maYeuCau
                 LEFT JOIN phieuyeucauxuat pyc_bs ON pyc_bs.maPhieuYeuCau = :maPYCBS
-                WHERE bb.maBienBan = :maBienBan
+                WHERE yc.maYeuCau = :maYeuCau
                 LIMIT 1
             ";
 
-            $maPYCBS = $this->taoMaPhieuYeuCauBoSung($maBienBan);
             $stmt = $this->conn->prepare($sql);
             $stmt->execute([
-                ':maPYCBS'   => $maPYCBS,
-                ':maBienBan' => $maBienBan
+                ':maPYCBS'  => $maPYCBS,
+                ':maYeuCau' => $maYeuCau
             ]);
             $detail = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -216,42 +281,27 @@ class mPheDuyetXuatBoSung {
                 return null;
             }
 
-            $isApproved = !empty($detail['maPhieuYeuCauBoSung']);
+            $statusRaw = $detail['trangThaiGoc'] ?? 'Chờ duyệt';
+            $isChoDuyet = ($statusRaw === 'Chờ duyệt');
+            $isDaDuyet = ($statusRaw === 'Đã duyệt');
+
             $detail['maPhieuYeuCauBoSungDuKien'] = $maPYCBS;
-            $detail['nguoiYeuCauHienThi'] = !empty($detail['nguoiLapPXK'])
-                ? $detail['nguoiLapPXK']
-                : (!empty($detail['nguoiYeuCauGoc']) ? $detail['nguoiYeuCauGoc'] : null);
-            $detail['trangThaiYeuCau'] = $isApproved ? 'Đã phê duyệt' : 'Chờ phê duyệt';
-            $detail['isChoPheDuyet'] = !$isApproved;
-            $detail['isDaPheDuyet'] = $isApproved;
+            $detail['trangThaiYeuCau'] = $isChoDuyet ? 'Chờ phê duyệt' : ($isDaDuyet ? 'Đã phê duyệt' : $statusRaw);
+            $detail['isChoPheDuyet'] = $isChoDuyet;
+            $detail['isDaPheDuyet'] = $isDaDuyet;
+            $detail['isTuChoi'] = ($statusRaw === 'Từ chối');
 
             return $detail;
         } catch (PDOException $e) {
             error_log("Lỗi mPheDuyetXuatBoSung::getChiTietYeuCau: " . $e->getMessage());
-            throw new Exception("Lỗi truy vấn chi tiết yêu cầu xuất bổ sung: " . $e->getMessage());
+            throw new Exception("Lỗi truy vấn chi tiết yêu cầu xuất bổ sung.");
         }
     }
 
     /**
-     * PHÊ DUYỆT YÊU CẦU XUẤT BỔ SUNG (TRANSACTION TOÀN VẸN CSDL - MỤC 8 & 10)
-     * Thực hiện trong 1 Transaction:
-     * 1. Khóa bản ghi bienbanthieuhang (FOR UPDATE) để chống thao tác đồng thời.
-     * 2. Kiểm tra dữ liệu liên quan hợp lệ (Phiếu xuất kho gốc, Lô thành phẩm, Mặt hàng, Đơn vị nhận, Số lượng thiếu > 0).
-     * 3. Kiểm tra yêu cầu chưa được phê duyệt trước đó (tránh tạo trùng Phiếu yêu cầu xuất bổ sung).
-     * 4. Tạo Phiếu yêu cầu xuất bổ sung trong bảng phieuyeucauxuat:
-     *    - maPhieuYeuCau: có ký hiệu BS (PYCX_TP_BS_...)
-     *    - loaiYeuCau: 'TP' (để nối tiếp trực tiếp vào quy trình Điều phối xuất thành phẩm UC 4.1)
-     *    - donViYeuCau: lấy đúng từ đơn vị nhận của Phiếu xuất kho gốc
-     *    - ngayYeuCau: CURDATE()
-     *    - nguoiYeuCau: người yêu cầu từ PXK gốc
-     *    - lyDoXuat: tham chiếu rõ mã Phiếu xuất kho gốc (maPXK) và Biên bản thiếu hàng (maBienBan)
-     *    - tongSoLuong: lấy đúng soLuongThieu từ Biên bản thiếu hàng
-     *    - trangThai: 'Chờ xử lý'
-     * 5. Tạo chi tiết mặt hàng trong bảng chitietyeucauxuat (lấy đúng thành phẩm từ maLo bị thiếu).
-     * 6. Không sửa Phiếu xuất kho gốc, không sửa Biên bản thiếu hàng gốc.
-     * 7. Commit Transaction và trả về thông báo gửi Quản lý kho.
+     * PHÊ DUYỆT YÊU CẦU XUẤT BỔ SUNG (TRANSACTION TOÀN VẸN CSDL)
      */
-    public function pheDuyetYeuCau($maBienBan, $maNV, $tenNguoiPheDuyet) {
+    public function pheDuyetYeuCau($maYeuCau, $maNV, $tenNguoiPheDuyet) {
         if (empty($maNV)) {
             return [
                 'success'   => false,
@@ -260,46 +310,36 @@ class mPheDuyetXuatBoSung {
             ];
         }
 
-        if (empty($maBienBan)) {
+        if (empty($maYeuCau)) {
             return [
                 'success'   => false,
                 'errorCode' => 'INVALID_INPUT',
-                'message'   => 'Mã yêu cầu / biên bản thiếu hàng không được để trống!'
+                'message'   => 'Mã yêu cầu xuất bổ sung không được để trống!'
             ];
         }
 
         try {
             $this->conn->beginTransaction();
 
-            // 1. Khóa bản ghi bienbanthieuhang (FOR UPDATE)
-            $sqlLock = "
+            // 1. Khóa bản ghi yeucauxuatbosung (FOR UPDATE)
+            $stmtLock = $this->conn->prepare("
                 SELECT 
-                    bb.maBienBan,
-                    bb.maPXK,
-                    bb.maLo,
-                    bb.soLuongThieu,
-                    bb.lyDo,
-                    bb.ngayLap,
-                    pxk.maLenhDieuPhoi,
-                    pxk.nguoiXuat AS nguoiLapPXK,
-                    l.maPhieuYeuCau AS maPhieuYeuCauGoc,
-                    p_goc.donViYeuCau,
-                    p_goc.nguoiYeuCau AS nguoiYeuCauGoc,
-                    lotp.maTP,
-                    tp.tenTP,
-                    tp.donViTinh
-                FROM bienbanthieuhang bb
-                LEFT JOIN phieuxuatkho pxk ON bb.maPXK = pxk.maPXK
-                LEFT JOIN lenhdieuphoixuat l ON pxk.maLenhDieuPhoi = l.maLenh
-                LEFT JOIN phieuyeucauxuat p_goc ON l.maPhieuYeuCau = p_goc.maPhieuYeuCau
-                LEFT JOIN lothanhpham lotp ON bb.maLo = lotp.maLoTP
-                LEFT JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                WHERE bb.maBienBan = :maBienBan
+                    yc.maYeuCau,
+                    yc.maPXKGoc,
+                    yc.nguoiYeuCau,
+                    yc.soLuongXuatBoSung,
+                    yc.lyDoYeuCau,
+                    yc.trangThai,
+                    pxk.donViNhan,
+                    COALESCE(nv_yc.hoTen, yc.nguoiYeuCau) AS tenNguoiYeuCau
+                FROM yeucauxuatbosung yc
+                LEFT JOIN nhanvien nv_yc ON yc.nguoiYeuCau = nv_yc.maNV
+                LEFT JOIN phieuxuatkho pxk ON yc.maPXKGoc = pxk.maPXK
+                WHERE yc.maYeuCau = :maYeuCau
                 LIMIT 1
                 FOR UPDATE
-            ";
-            $stmtLock = $this->conn->prepare($sqlLock);
-            $stmtLock->execute([':maBienBan' => $maBienBan]);
+            ");
+            $stmtLock->execute([':maYeuCau' => $maYeuCau]);
             $yc = $stmtLock->fetch(PDO::FETCH_ASSOC);
 
             if (!$yc) {
@@ -307,123 +347,135 @@ class mPheDuyetXuatBoSung {
                 return [
                     'success'   => false,
                     'errorCode' => 'NOT_FOUND',
-                    'message'   => "Không tìm thấy yêu cầu xuất bổ sung '{$maBienBan}' trong cơ sở dữ liệu!"
+                    'message'   => "Không tìm thấy yêu cầu xuất bổ sung '{$maYeuCau}' trong cơ sở dữ liệu!"
                 ];
             }
 
-            // 2. Kiểm tra yêu cầu đã được phê duyệt trước đó chưa (Ngăn tạo trùng & xử lý xung đột đồng thời)
-            $maPYCBS = $this->taoMaPhieuYeuCauBoSung($maBienBan);
-            $stmtCheckDup = $this->conn->prepare("
-                SELECT maPhieuYeuCau, trangThai 
-                FROM phieuyeucauxuat 
-                WHERE maPhieuYeuCau = :maPYCBS 
-                   OR lyDoXuat LIKE :refPattern
-                LIMIT 1
-                FOR UPDATE
-            ");
-            $stmtCheckDup->execute([
-                ':maPYCBS'    => $maPYCBS,
-                ':refPattern' => "%{$maBienBan}%"
-            ]);
-            $existingPYC = $stmtCheckDup->fetch(PDO::FETCH_ASSOC);
-
-            if ($existingPYC) {
+            if ($yc['trangThai'] !== 'Chờ duyệt') {
                 $this->conn->rollBack();
                 return [
                     'success'       => false,
                     'errorCode'     => 'ALREADY_PROCESSED',
                     'requireReload' => true,
-                    'message'       => "Yêu cầu xuất bổ sung '{$maBienBan}' đã được xử lý trước đó (Đã tạo Phiếu yêu cầu xuất bổ sung: {$existingPYC['maPhieuYeuCau']}). Hệ thống sẽ tải lại dữ liệu mới nhất!"
+                    'message'       => "Yêu cầu '{$maYeuCau}' đã được xử lý trước đó (Trạng thái hiện tại: {$yc['trangThai']}). Hệ thống sẽ tải lại dữ liệu mới nhất!"
                 ];
             }
 
-            // 3. Kiểm tra tính hợp lệ của dữ liệu liên quan (PXK gốc, Lô thành phẩm, Số lượng thiếu)
-            if (empty($yc['maPXK']) || empty($yc['maLenhDieuPhoi'])) {
-                $this->conn->rollBack();
-                return [
-                    'success'   => false,
-                    'errorCode' => 'INVALID_ORIGINAL_PXK',
-                    'message'   => "Dữ liệu không hợp lệ: Không tìm thấy thông tin Phiếu xuất kho gốc '{$yc['maPXK']}' liên kết với yêu cầu '{$maBienBan}'!"
-                ];
-            }
-
-            if (empty($yc['maTP']) || empty($yc['tenTP'])) {
-                $this->conn->rollBack();
-                return [
-                    'success'   => false,
-                    'errorCode' => 'INVALID_PRODUCT',
-                    'message'   => "Dữ liệu không hợp lệ: Không xác định được thành phẩm từ mã lô '{$yc['maLo']}'!"
-                ];
-            }
-
-            $soLuongBoSung = (float)$yc['soLuongThieu'];
+            $soLuongBoSung = (float)$yc['soLuongXuatBoSung'];
             if ($soLuongBoSung <= 0) {
                 $this->conn->rollBack();
                 return [
                     'success'   => false,
                     'errorCode' => 'INVALID_QUANTITY',
-                    'message'   => "Dữ liệu không hợp lệ: Số lượng đề nghị xuất bổ sung phải lớn hơn 0!"
+                    'message'   => 'Số lượng đề nghị xuất bổ sung phải lớn hơn 0!'
                 ];
             }
 
-            $donViNhan = !empty($yc['donViYeuCau']) ? $yc['donViYeuCau'] : 'Đơn vị nhận theo PXK ' . $yc['maPXK'];
-            $nguoiYeuCau = !empty($yc['nguoiLapPXK'])
-                ? $yc['nguoiLapPXK']
-                : (!empty($yc['nguoiYeuCauGoc']) ? $yc['nguoiYeuCauGoc'] : $tenNguoiPheDuyet);
+            $maPYCBS = $this->taoMaPhieuYeuCauBoSung($maYeuCau);
+            $stmtCheckDup = $this->conn->prepare("
+                SELECT maPhieuYeuCau FROM phieuyeucauxuat WHERE maPhieuYeuCau = :maPYCBS LIMIT 1 FOR UPDATE
+            ");
+            $stmtCheckDup->execute([':maPYCBS' => $maPYCBS]);
+            if ($stmtCheckDup->fetchColumn()) {
+                $this->conn->rollBack();
+                return [
+                    'success'       => false,
+                    'errorCode'     => 'ALREADY_PROCESSED',
+                    'requireReload' => true,
+                    'message'       => "Phiếu yêu cầu xuất bổ sung '{$maPYCBS}' đã tồn tại trong hệ thống!"
+                ];
+            }
 
-            // Nội dung lý do xuất của Phiếu yêu cầu xuất bổ sung mới: tham chiếu rõ Phiếu xuất kho gốc và Biên bản thiếu hàng
-            $lyDoGoc = !empty($yc['lyDo']) ? trim($yc['lyDo']) : 'Bù hàng thiếu khi giao nhận';
-            $lyDoXuatMoi = "Xuất bổ sung theo {$yc['maBienBan']} (Tham chiếu PXK gốc: {$yc['maPXK']}) - {$lyDoGoc}";
+            // 2. Cập nhật trạng thái yeucauxuatbosung thành 'Đã duyệt'
+            $stmtUpdYC = $this->conn->prepare("
+                UPDATE yeucauxuatbosung SET trangThai = 'Đã duyệt' WHERE maYeuCau = :maYeuCau
+            ");
+            $stmtUpdYC->execute([':maYeuCau' => $maYeuCau]);
+
+            // 3. Lưu Phiếu phê duyệt vào bảng phieupheduyet
+            $maPheDuyet = $this->taoMaPhieuPheDuyet();
+            $stmtInsertPPD = $this->conn->prepare("
+                INSERT INTO phieupheduyet (
+                    maPheDuyet, loaiPheDuyet, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                ) VALUES (
+                    :maPheDuyet, 'Xuất bổ sung', :maYeuCau, 1, NOW(), :nguoiPheDuyet, 'Đồng ý', NULL
+                )
+            ");
+            $stmtInsertPPD->execute([
+                ':maPheDuyet'    => $maPheDuyet,
+                ':maYeuCau'      => $maYeuCau,
+                ':nguoiPheDuyet' => $maNV
+            ]);
+
+            // 4. Tạo Phiếu yêu cầu xuất bổ sung ở trạng thái 'Chờ điều phối' trong bảng phieuyeucauxuat
+            $xuongNhan = !empty($yc['donViNhan'])
+                ? $yc['donViNhan']
+                : (!empty($yc['maPXKGoc']) ? ('Đơn vị nhận theo PXK ' . $yc['maPXKGoc']) : 'Xuất bổ sung theo ' . $maYeuCau);
+            $nguoiYeuCauDisplay = !empty($yc['tenNguoiYeuCau']) ? $yc['tenNguoiYeuCau'] : $tenNguoiPheDuyet;
+            $refPXK = !empty($yc['maPXKGoc']) ? " (PXK gốc: {$yc['maPXKGoc']})" : '';
+            $lyDoXuatMoi = "Xuất bổ sung theo {$maYeuCau}{$refPXK} - " . trim((string)$yc['lyDoYeuCau']);
             if (mb_strlen($lyDoXuatMoi, 'UTF-8') > 255) {
                 $lyDoXuatMoi = mb_substr($lyDoXuatMoi, 0, 252, 'UTF-8') . '...';
             }
 
-            // 4. Tạo Phiếu yêu cầu xuất bổ sung ở trạng thái 'Chờ xử lý' trong bảng phieuyeucauxuat
-            $sqlInsertPYC = "
+            $stmtInsertPYC = $this->conn->prepare("
                 INSERT INTO phieuyeucauxuat (
-                    maPhieuYeuCau, loaiYeuCau, donViYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai
+                    maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai
                 ) VALUES (
-                    :maPhieuYeuCau, 'TP', :donViYeuCau, CURDATE(), :nguoiYeuCau, :lyDoXuat, :tongSoLuong, 'Chờ xử lý'
+                    :maPhieuYeuCau, 'Xuất thành phẩm', NULL, :xuongYeuCau, CURDATE(), :nguoiYeuCau, :lyDoXuat, :tongSoLuong, 'Chờ điều phối'
                 )
-            ";
-            $stmtInsertPYC = $this->conn->prepare($sqlInsertPYC);
+            ");
             $stmtInsertPYC->execute([
                 ':maPhieuYeuCau' => $maPYCBS,
-                ':donViYeuCau'   => $donViNhan,
-                ':nguoiYeuCau'   => $nguoiYeuCau,
+                ':xuongYeuCau'   => $xuongNhan,
+                ':nguoiYeuCau'   => $nguoiYeuCauDisplay,
                 ':lyDoXuat'      => $lyDoXuatMoi,
                 ':tongSoLuong'   => $soLuongBoSung
             ]);
 
-            // 5. Tạo Chi tiết phiếu yêu cầu xuất bổ sung trong bảng chitietyeucauxuat
-            $maChiTietBS = $this->taoMaChiTietYeuCauBoSung($maBienBan);
-            $sqlInsertCT = "
-                INSERT INTO chitietyeucauxuat (
-                    maChiTiet, maPhieuYeuCau, maMatHang, tenMatHang, soLuongYeuCau, donViTinh
-                ) VALUES (
-                    :maChiTiet, :maPhieuYeuCau, :maMatHang, :tenMatHang, :soLuongYeuCau, :donViTinh
-                )
-            ";
-            $stmtInsertCT = $this->conn->prepare($sqlInsertCT);
-            $stmtInsertCT->execute([
-                ':maChiTiet'     => $maChiTietBS,
-                ':maPhieuYeuCau' => $maPYCBS,
-                ':maMatHang'     => $yc['maTP'],
-                ':tenMatHang'    => $yc['tenTP'],
-                ':soLuongYeuCau' => $soLuongBoSung,
-                ':donViTinh'     => $yc['donViTinh'] ?: 'Hộp'
-            ]);
+            // 5. Tạo Chi tiết phiếu yêu cầu xuất bổ sung nếu xác định được thành phẩm từ PXK gốc
+            if (!empty($yc['maPXKGoc'])) {
+                $stmtItem = $this->conn->prepare("
+                    SELECT lotp.maTP, tp.donViTinh
+                    FROM chitietphieuxuat ctpx
+                    INNER JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+                    INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                    WHERE ctpx.maPXK = :maPXK AND ctpx.maLoTP IS NOT NULL
+                    ORDER BY ctpx.maChiTiet ASC
+                    LIMIT 1
+                ");
+                $stmtItem->execute([':maPXK' => $yc['maPXKGoc']]);
+                $itemInfo = $stmtItem->fetch(PDO::FETCH_ASSOC);
 
-            // 6. Commit Transaction
+                if ($itemInfo && !empty($itemInfo['maTP'])) {
+                    $maChiTietBS = $this->taoMaChiTietYeuCauBoSung($maYeuCau);
+                    $stmtInsertCT = $this->conn->prepare("
+                        INSERT INTO chitietyeucauxuat (
+                            maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuCau, donViTinh
+                        ) VALUES (
+                            :maChiTiet, :maPhieuYeuCau, NULL, :maTP, :soLuongYeuCau, :donViTinh
+                        )
+                    ");
+                    $stmtInsertCT->execute([
+                        ':maChiTiet'     => $maChiTietBS,
+                        ':maPhieuYeuCau' => $maPYCBS,
+                        ':maTP'          => $itemInfo['maTP'],
+                        ':soLuongYeuCau' => $soLuongBoSung,
+                        ':donViTinh'     => $itemInfo['donViTinh'] ?: 'Hộp'
+                    ]);
+                }
+            }
+
             $this->conn->commit();
 
             return [
                 'success'             => true,
-                'maBienBan'           => $maBienBan,
+                'maBienBan'           => $maYeuCau,
+                'maPheDuyet'          => $maPheDuyet,
                 'maPhieuYeuCauBoSung' => $maPYCBS,
-                'maPXKGoc'            => $yc['maPXK'],
+                'maPXKGoc'            => $yc['maPXKGoc'],
                 'notifyWarehouseMgr'  => true,
-                'message'             => "Phê duyệt thành công! Đã tạo Phiếu yêu cầu xuất bổ sung {$maPYCBS} (tham chiếu PXK gốc {$yc['maPXK']}) ở trạng thái 'Chờ xử lý' và gửi thông báo đến Quản lý kho."
+                'message'             => "Phê duyệt thành công! Đã lưu phiếu duyệt {$maPheDuyet}, tạo Phiếu yêu cầu xuất bổ sung {$maPYCBS} ở trạng thái 'Chờ điều phối' và gửi thông báo đến Quản lý kho."
             ];
         } catch (Exception $e) {
             if ($this->conn && $this->conn->inTransaction()) {
@@ -433,26 +485,15 @@ class mPheDuyetXuatBoSung {
             return [
                 'success'   => false,
                 'errorCode' => 'DB_TRANSACTION_ERROR',
-                'message'   => 'Thao tác phê duyệt thất bại do lỗi cơ sở dữ liệu (Đã rollback toàn bộ thay đổi): ' . $e->getMessage()
+                'message'   => 'Thao tác phê duyệt thất bại do lỗi cơ sở dữ liệu (Đã rollback toàn bộ thay đổi).'
             ];
         }
     }
 
     /**
-     * TỪ CHỐI YÊU CẦU XUẤT BỔ SUNG (MỤC 9 & 11)
-     * Kiểm tra:
-     * 1. Quyền người dùng.
-     * 2. Lý do từ chối bắt buộc, không vượt quá 255 ký tự và không chứa mã độc.
-     * 3. Kiểm tra trạng thái yêu cầu mới nhất trong CSDL.
-     * 4. Kiểm tra khả năng lưu kết quả từ chối và lý do từ chối của schema hiện tại:
-     *    - Tuân thủ tuyệt đối Mục 2.2, 2.3, 2.4 & Mục 9:
-     *      + Không tự ý thêm cột/bảng vào database.
-     *      + Không sửa dữ liệu Biên bản thiếu hàng gốc.
-     *      + Không ghi nhét lý do từ chối hoặc trạng thái vào cột `lyDo` hay `lyDoXuat` sai mục đích.
-     *    - Nếu bảng `bienbanthieuhang` chưa có cột `trangThai` / `lyDoTuChoi` và chưa có bảng `phieupheduyet`,
-     *      hệ thống báo cáo rõ ngoại lệ `SCHEMA_NOT_SUPPORTED` để không làm hỏng dữ liệu gốc.
+     * TỪ CHỐI YÊU CẦU XUẤT BỔ SUNG (TRANSACTION TOÀN VẸN CSDL)
      */
-    public function tuChoiYeuCau($maBienBan, $lyDoTuChoi, $maNV) {
+    public function tuChoiYeuCau($maYeuCau, $lyDoTuChoi, $maNV) {
         if (empty($maNV)) {
             return [
                 'success'   => false,
@@ -461,7 +502,7 @@ class mPheDuyetXuatBoSung {
             ];
         }
 
-        if (empty($maBienBan)) {
+        if (empty($maYeuCau)) {
             return [
                 'success'   => false,
                 'errorCode' => 'INVALID_INPUT',
@@ -469,8 +510,7 @@ class mPheDuyetXuatBoSung {
             ];
         }
 
-        // Kiểm tra lý do từ chối bắt buộc và giới hạn ký tự (Luồng 5.1 & 8.1)
-        $lyDoClean = trim($lyDoTuChoi ?? '');
+        $lyDoClean = trim((string)($lyDoTuChoi ?? ''));
         if ($lyDoClean === '') {
             return [
                 'success'   => false,
@@ -487,65 +527,68 @@ class mPheDuyetXuatBoSung {
             ];
         }
 
-        if (preg_match('/<\s*script/i', $lyDoClean)) {
+        if (preg_match('/<[^>]*>/', $lyDoClean)) {
             return [
                 'success'   => false,
                 'errorCode' => 'INVALID_CONTENT',
-                'message'   => 'Nội dung lý do từ chối chứa ký tự hoặc thẻ không hợp lệ!'
+                'message'   => 'Nội dung lý do từ chối không được chứa thẻ HTML hoặc mã script!'
             ];
         }
 
         try {
-            // Kiểm tra trạng thái yêu cầu mới nhất từ CSDL
-            $yc = $this->getChiTietYeuCau($maBienBan);
+            $this->conn->beginTransaction();
+
+            $stmtLock = $this->conn->prepare("
+                SELECT maYeuCau, trangThai FROM yeucauxuatbosung WHERE maYeuCau = :maYeuCau LIMIT 1 FOR UPDATE
+            ");
+            $stmtLock->execute([':maYeuCau' => $maYeuCau]);
+            $yc = $stmtLock->fetch(PDO::FETCH_ASSOC);
+
             if (!$yc) {
+                $this->conn->rollBack();
                 return [
                     'success'   => false,
                     'errorCode' => 'NOT_FOUND',
-                    'message'   => "Không tìm thấy yêu cầu xuất bổ sung '{$maBienBan}' trong cơ sở dữ liệu!"
+                    'message'   => "Không tìm thấy yêu cầu xuất bổ sung '{$maYeuCau}' trong cơ sở dữ liệu!"
                 ];
             }
 
-            if ($yc['isDaPheDuyet']) {
+            if ($yc['trangThai'] !== 'Chờ duyệt') {
+                $this->conn->rollBack();
                 return [
                     'success'       => false,
                     'errorCode'     => 'ALREADY_PROCESSED',
                     'requireReload' => true,
-                    'message'       => "Yêu cầu '{$maBienBan}' đã được xử lý trước đó (Phiếu xuất bổ sung: {$yc['maPhieuYeuCauBoSung']}). Hệ thống sẽ tải lại dữ liệu!"
+                    'message'       => "Yêu cầu '{$maYeuCau}' đã được xử lý trước đó (Trạng thái: {$yc['trangThai']}). Hệ thống sẽ tải lại dữ liệu!"
                 ];
             }
 
-            // Kiểm tra thực tế trong CSDL xem có bảng phieupheduyet hoặc cột trangThai/lyDoTuChoi trong bienbanthieuhang không
-            $stmtCols = $this->conn->query("SHOW COLUMNS FROM bienbanthieuhang");
-            $cols = $stmtCols->fetchAll(PDO::FETCH_COLUMN);
-            $hasStatusCol = in_array('trangThai', $cols, true);
-            $hasRejectReasonCol = in_array('lyDoTuChoi', $cols, true);
-
-            if (!$hasStatusCol || !$hasRejectReasonCol) {
-                // Tuân thủ Mục 2.4, 9 & 11: Không ghi đè vào cột lyDo của biên bản thiếu hàng gốc, không tự ý ALTER TABLE
-                return [
-                    'success'   => false,
-                    'errorCode' => 'SCHEMA_NOT_SUPPORTED',
-                    'message'   => "Cấu trúc CSDL hiện tại (bảng 'bienbanthieuhang') chưa có trường 'trangThai' và 'lyDoTuChoi' (và chưa có bảng 'phieupheduyet') để lưu kết quả từ chối mà không làm thay đổi nội dung Biên bản thiếu hàng gốc. Dữ liệu gốc được giữ nguyên an toàn!"
-                ];
-            }
-
-            // Nếu sau này CSDL được bổ sung cột trangThai & lyDoTuChoi thì tự động thực thi UPDATE chuẩn trong Transaction
-            $this->conn->beginTransaction();
             $stmtUpdate = $this->conn->prepare("
-                UPDATE bienbanthieuhang 
-                SET trangThai = 'Đã từ chối', lyDoTuChoi = :lyDoTuChoi 
-                WHERE maBienBan = :maBienBan
+                UPDATE yeucauxuatbosung SET trangThai = 'Từ chối' WHERE maYeuCau = :maYeuCau
             ");
-            $stmtUpdate->execute([
-                ':lyDoTuChoi' => $lyDoClean,
-                ':maBienBan'  => $maBienBan
+            $stmtUpdate->execute([':maYeuCau' => $maYeuCau]);
+
+            $maPheDuyet = $this->taoMaPhieuPheDuyet();
+            $stmtInsertPPD = $this->conn->prepare("
+                INSERT INTO phieupheduyet (
+                    maPheDuyet, loaiPheDuyet, maYeuCauBoSung, lanTrinh, ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                ) VALUES (
+                    :maPheDuyet, 'Xuất bổ sung', :maYeuCau, 1, NOW(), :nguoiPheDuyet, 'Từ chối', :lyDoTuChoi
+                )
+            ");
+            $stmtInsertPPD->execute([
+                ':maPheDuyet'    => $maPheDuyet,
+                ':maYeuCau'      => $maYeuCau,
+                ':nguoiPheDuyet' => $maNV,
+                ':lyDoTuChoi'    => $lyDoClean
             ]);
+
             $this->conn->commit();
 
             return [
-                'success' => true,
-                'message' => "Đã từ chối yêu cầu xuất bổ sung '{$maBienBan}' và gửi thông báo cho Quản lý kho."
+                'success'    => true,
+                'maPheDuyet' => $maPheDuyet,
+                'message'    => "Đã từ chối yêu cầu xuất bổ sung '{$maYeuCau}' (Phiếu duyệt {$maPheDuyet}) và gửi thông báo cho Quản lý kho."
             ];
         } catch (Exception $e) {
             if ($this->conn && $this->conn->inTransaction()) {
@@ -555,7 +598,7 @@ class mPheDuyetXuatBoSung {
             return [
                 'success'   => false,
                 'errorCode' => 'DB_ERROR',
-                'message'   => 'Lỗi cơ sở dữ liệu khi xử lý từ chối: ' . $e->getMessage()
+                'message'   => 'Lỗi cơ sở dữ liệu khi xử lý từ chối.'
             ];
         }
     }

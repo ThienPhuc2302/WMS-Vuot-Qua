@@ -93,9 +93,9 @@ $roleAllowedPages = [
     'KiemKe' => [
         'vBienBanKiemKe'
     ],
-    // 6. Ban giám đốc (6 chức năng - Bổ sung ban hành kế hoạch kiểm kê UC 4.5)
+    // 6. Ban giám đốc (6 chức năng)
     'BanGiamDoc' => [
-        'vPhieuPheDuyet', 'vDotKiemKe', 'vPheDuyetXuatBoSung', 'vBaoCaoNhapXuat', 'vTonKho', 'vBaoCaoThongKeTP'
+        'vBaoCaoNhapXuat', 'vTonKho', 'vPheDuyetXuatBoSung', 'vPhieuPheDuyet', 'vBaoCaoThongKeTP', 'vDotKiemKe'
     ]
 ];
 
