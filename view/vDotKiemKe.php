@@ -47,7 +47,7 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                         Hiện không có kho nào ở trạng thái "Hoạt động" thuộc phạm vi kiểm kê.
                     <?php endif; ?>
                     <?php if (!$hasThanhVienKK): ?>
-                        Hiện không có tài khoản Nhóm kiểm kê (VT05) nào khả dụng trong hệ thống.
+                        Hiện không có tài khoản Nhóm kiểm kê (VT04) nào khả dụng trong hệ thống.
                     <?php endif; ?>
                 </span>
             </div>
@@ -87,7 +87,7 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                     <label for="inputTenDot" class="block text-slate-700 font-semibold mb-1.5 text-xs">
                         Tên đợt kiểm kê <span class="text-rose-600">(*)</span>
                     </label>
-                    <input type="text" id="inputTenDot" name="tenDotKiemKe" maxlength="150"
+                    <input type="text" id="inputTenDot" name="tenDotKiemKe" maxlength="100"
                         oninput="clearFieldError(this)"
                         placeholder="Ví dụ: Kiểm kê định kỳ Kho Thành Phẩm Bánh Quy 1 (Tháng 11/2026)"
                         class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">

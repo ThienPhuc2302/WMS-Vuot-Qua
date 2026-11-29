@@ -2,17 +2,11 @@
 /**
  * =========================================================================
  * VIEW: vPheDuyetXuatBoSung.php
-<<<<<<< HEAD
- * Use Case: UC 4.3 - Phê duyệt yêu cầu xuất bổ sung
- * Actor chính: Ban giám đốc (Role: VT07 / BanGiamDoc)
- * Giao diện gọn gàng, dễ nhìn, dễ thao tác - Đồng bộ 100% CSDL MySQL
-=======
  * Chức năng: Phê duyệt yêu cầu xuất bổ sung
  * Use Case: UC 4.3 - Phê duyệt yêu cầu xuất bổ sung
- * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Phụ trách: Ban giám đốc (Role: VT06 / BanGiamDoc)
  * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
->>>>>>> origin/HEAD
  * =========================================================================
  */
 ?>

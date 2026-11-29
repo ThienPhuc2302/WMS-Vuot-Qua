@@ -29,7 +29,7 @@ class cDotKiemKe {
 
         $maVaiTro = $user['maVaiTro'] ?? '';
         $tenVaiTro = $user['vaiTro'] ?? '';
-        $allowed = ['VT06', 'VT07', 'BanGiamDoc', 'Ban giám đốc'];
+        $allowed = ['VT06', 'BanGiamDoc', 'Ban giám đốc'];
         return in_array($maVaiTro, $allowed, true) || in_array($tenVaiTro, $allowed, true);
     }
 

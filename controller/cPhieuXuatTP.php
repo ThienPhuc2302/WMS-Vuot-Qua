@@ -46,19 +46,20 @@ class cPhieuXuatTP {
         }
 
         $user = $_SESSION['user'] ?? null;
+        $maNV = $user['maNV'] ?? '';
         $keyword = trim($_GET['keyword'] ?? '');
         $trangThaiFilter = trim($_GET['trangThai'] ?? 'CHO_XUAT');
         $maKhoFilter = trim($_GET['maKho'] ?? '');
         $openFormMode = (isset($_GET['mode']) && $_GET['mode'] === 'form');
 
         // Lấy danh sách Kho thành phẩm được phân công cho Nhân viên kho
-        $danhSachKhoPhanCong = $this->model->getDanhSachKhoDuocPhanCong();
+        $danhSachKhoPhanCong = $this->model->getDanhSachKhoDuocPhanCong($maNV);
 
         // Lấy danh sách Lệnh điều phối xuất kho thuộc kho được phân công
-        $danhSachLenh = $this->model->getDanhSachLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter);
+        $danhSachLenh = $this->model->getDanhSachLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV);
 
         // Đếm số lượng lệnh đang ở trạng thái "Chờ xuất" để hiển thị thống kê nhanh
-        $allChoXuat = $this->model->getDanhSachLenhDieuPhoi('', 'CHO_XUAT', '');
+        $allChoXuat = $this->model->getDanhSachLenhDieuPhoi('', 'CHO_XUAT', '', $maNV);
         $soLenhChoXuat = count($allChoXuat);
 
         // Xác định lệnh được chọn
@@ -67,7 +68,7 @@ class cPhieuXuatTP {
         $errorMessage = null;
 
         if (!empty($selectedMaLenh)) {
-            $chiTietLenh = $this->model->getChiTietLenhDieuPhoi($selectedMaLenh);
+            $chiTietLenh = $this->model->getChiTietLenhDieuPhoi($selectedMaLenh, $maNV);
             if (!$chiTietLenh) {
                 $errorMessage = "Không tìm thấy lệnh điều phối xuất kho '{$selectedMaLenh}' trong hệ thống!";
             } elseif (!$chiTietLenh['isKhoDuocPhanCong']) {
@@ -86,7 +87,7 @@ class cPhieuXuatTP {
             if (empty($selectedMaLenh)) {
                 $selectedMaLenh = $danhSachLenh[0]['maLenh'];
             }
-            $chiTietLenh = $this->model->getChiTietLenhDieuPhoi($selectedMaLenh);
+            $chiTietLenh = $this->model->getChiTietLenhDieuPhoi($selectedMaLenh, $maNV);
         }
 
         // Nhúng layout chuẩn ERP và View
@@ -116,8 +117,9 @@ class cPhieuXuatTP {
             exit();
         }
 
+        $maNV = $_SESSION['user']['maNV'] ?? '';
         try {
-            $chiTiet = $this->model->getChiTietLenhDieuPhoi($maLenh);
+            $chiTiet = $this->model->getChiTietLenhDieuPhoi($maLenh, $maNV);
             if (!$chiTiet) {
                 echo json_encode(['success' => false, 'message' => "Không tìm thấy lệnh điều phối '{$maLenh}'!"]);
                 exit();
@@ -206,8 +208,9 @@ class cPhieuXuatTP {
             exit();
         }
 
+        $maNV = $_SESSION['user']['maNV'] ?? '';
         try {
-            $data = $this->model->getChiTietLenhDieuPhoi($maLenh);
+            $data = $this->model->getChiTietLenhDieuPhoi($maLenh, $maNV);
             if (!$data || !$data['isKhoDuocPhanCong']) {
                 echo json_encode(['success' => false, 'message' => 'Không tìm thấy dữ liệu phiếu xuất kho hoặc lệnh không thuộc kho phân công!']);
                 exit();

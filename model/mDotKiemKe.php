@@ -272,12 +272,12 @@ class mDotKiemKe {
                 'message'   => 'Tên đợt kiểm kê không được để trống!'
             ];
         }
-        if (mb_strlen($tenDot, 'UTF-8') > 150) {
+        if (mb_strlen($tenDot, 'UTF-8') > 100) {
             return [
                 'success'   => false,
                 'errorCode' => 'NAME_TOO_LONG',
                 'field'     => 'tenDotKiemKe',
-                'message'   => 'Tên đợt kiểm kê không được vượt quá 150 ký tự!'
+                'message'   => 'Tên đợt kiểm kê không được vượt quá 100 ký tự!'
             ];
         }
         if ($maDot === '' || !preg_match('/^[A-Z0-9_-]{3,30}$/', $maDot)) {
@@ -304,7 +304,8 @@ class mDotKiemKe {
                 'message'   => 'Vui lòng chọn thành viên Nhóm kiểm kê để phân công!'
             ];
         }
-        if ($ngayBD === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ngayBD) || strtotime($ngayBD) === false) {
+        $dtBD = DateTime::createFromFormat('Y-m-d', $ngayBD);
+        if ($ngayBD === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ngayBD) || !$dtBD || $dtBD->format('Y-m-d') !== $ngayBD) {
             return [
                 'success'   => false,
                 'errorCode' => 'INVALID_START_DATE',
@@ -313,7 +314,8 @@ class mDotKiemKe {
             ];
         }
         if ($ngayKT !== '') {
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $ngayKT) || strtotime($ngayKT) === false) {
+            $dtKT = DateTime::createFromFormat('Y-m-d', $ngayKT);
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $ngayKT) || !$dtKT || $dtKT->format('Y-m-d') !== $ngayKT) {
                 return [
                     'success'   => false,
                     'errorCode' => 'INVALID_END_DATE',

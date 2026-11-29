@@ -564,6 +564,15 @@ function openExportFormSection() {
     }
 }
 
+function escapeHtmlPrintTP(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Hiển thị lỗi kiểm tra dữ liệu (Luồng 8.2)
 function showValidationError(title, message) {
     const box = document.getElementById('formValidationErrorBox');
@@ -797,7 +806,7 @@ function submitConfirmExport() {
                 if (alertBox) {
                     alertBox.classList.remove('hidden');
                     if (listEl && Array.isArray(data.shortageDetails)) {
-                        listEl.innerHTML = data.shortageDetails.map(item => `<li>${item}</li>`).join('');
+                        listEl.innerHTML = data.shortageDetails.map(item => `<li>${escapeHtmlPrintTP(item)}</li>`).join('');
                     }
                     alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
@@ -849,7 +858,7 @@ function openPrintModal(maLenh) {
     .then(res => res.json())
     .then(res => {
         if (!res.success || !res.data) {
-            body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">' + (res.message || 'Không thể tải dữ liệu in!') + '</div>';
+            body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">' + escapeHtmlPrintTP(res.message || 'Không thể tải dữ liệu in!') + '</div>';
             return;
         }
         const d = res.data;
@@ -859,13 +868,13 @@ function openPrintModal(maLenh) {
             tongSL += parseFloat(ct.soLuongPhanBo || 0);
             rowsHtml += `
                 <tr class="border-b border-slate-300">
-                    <td class="p-2 border-r border-slate-300 text-center">${ct.stt}</td>
-                    <td class="p-2 border-r border-slate-300 font-semibold">${ct.tenTP}</td>
-                    <td class="p-2 border-r border-slate-300 font-mono">${ct.maLo}</td>
-                    <td class="p-2 border-r border-slate-300 text-center">${ct.hanSuDung ? ct.hanSuDung.split('-').reverse().join('/') : ''}</td>
-                    <td class="p-2 border-r border-slate-300">${ct.viTriHienThi} (${ct.maViTri})</td>
-                    <td class="p-2 border-r border-slate-300 text-right">${parseFloat(ct.soLuongPhanBo).toLocaleString('vi-VN')} ${ct.donViTinh}</td>
-                    <td class="p-2 text-right font-bold">${parseFloat(ct.soLuongCanThucXuat).toLocaleString('vi-VN')} ${ct.donViTinh}</td>
+                    <td class="p-2 border-r border-slate-300 text-center">${escapeHtmlPrintTP(ct.stt)}</td>
+                    <td class="p-2 border-r border-slate-300 font-semibold">${escapeHtmlPrintTP(ct.tenTP)}</td>
+                    <td class="p-2 border-r border-slate-300 font-mono">${escapeHtmlPrintTP(ct.maLo)}</td>
+                    <td class="p-2 border-r border-slate-300 text-center">${escapeHtmlPrintTP(ct.hanSuDung ? ct.hanSuDung.split('-').reverse().join('/') : '')}</td>
+                    <td class="p-2 border-r border-slate-300">${escapeHtmlPrintTP(ct.viTriHienThi)} (${escapeHtmlPrintTP(ct.maViTri)})</td>
+                    <td class="p-2 border-r border-slate-300 text-right">${parseFloat(ct.soLuongPhanBo).toLocaleString('vi-VN')} ${escapeHtmlPrintTP(ct.donViTinh)}</td>
+                    <td class="p-2 text-right font-bold">${parseFloat(ct.soLuongCanThucXuat).toLocaleString('vi-VN')} ${escapeHtmlPrintTP(ct.donViTinh)}</td>
                 </tr>
             `;
         });
@@ -878,22 +887,22 @@ function openPrintModal(maLenh) {
                         <p class="text-[11px] text-slate-500">Hệ thống Quản lý Kho Thành Phẩm Nhà Máy Bánh Quy</p>
                     </div>
                     <div class="text-right font-mono text-[11px]">
-                        <p>Mã PXK: <strong>${d.maPXK || d.maPXKDuKien}</strong></p>
-                        <p>Mã Lệnh: <strong>${d.maLenh}</strong></p>
+                        <p>Mã PXK: <strong>${escapeHtmlPrintTP(d.maPXK || d.maPXKDuKien)}</strong></p>
+                        <p>Mã Lệnh: <strong>${escapeHtmlPrintTP(d.maLenh)}</strong></p>
                     </div>
                 </div>
                 <div class="text-center my-4">
                     <h1 class="text-base font-extrabold uppercase text-slate-900">PHIẾU XUẤT KHO THÀNH PHẨM</h1>
-                    <p class="text-[11px] text-slate-500 italic">Ngày xuất: ${d.ngayXuatThucTe || new Date().toLocaleString('vi-VN')}</p>
+                    <p class="text-[11px] text-slate-500 italic">Ngày xuất: ${escapeHtmlPrintTP(d.ngayXuatThucTe || new Date().toLocaleString('vi-VN'))}</p>
                 </div>
                 <div class="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200 mb-4 text-[11px]">
                     <div>
-                        <p>Đơn vị nhận: <strong>${d.donViYeuCau || ''}</strong></p>
-                        <p class="mt-1">Lý do xuất: <span>${d.lyDoXuat || ''}</span></p>
+                        <p>Đơn vị nhận: <strong>${escapeHtmlPrintTP(d.donViYeuCau || '')}</strong></p>
+                        <p class="mt-1">Lý do xuất: <span>${escapeHtmlPrintTP(d.lyDoXuat || '')}</span></p>
                     </div>
                     <div>
-                        <p>Kho xuất: <strong>${d.tenKho} (${d.maKho})</strong></p>
-                        <p class="mt-1">Nhân viên xuất kho: <strong>${d.nguoiXuat || '<?= htmlspecialchars($tenNhanVienHienTai, ENT_QUOTES, 'UTF-8') ?>'}</strong></p>
+                        <p>Kho xuất: <strong>${escapeHtmlPrintTP(d.tenKho)} (${escapeHtmlPrintTP(d.maKho)})</strong></p>
+                        <p class="mt-1">Nhân viên xuất kho: <strong>${d.nguoiXuat ? escapeHtmlPrintTP(d.nguoiXuat) : '<?= htmlspecialchars($tenNhanVienHienTai, ENT_QUOTES, 'UTF-8') ?>'}</strong></p>
                     </div>
                 </div>
                 <table class="w-full text-left border-collapse border border-slate-300 text-[11px] mb-6">
@@ -925,7 +934,7 @@ function openPrintModal(maLenh) {
         `;
     })
     .catch(err => {
-        body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">Lỗi tải bản in: ' + err.message + '</div>';
+        body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">Lỗi tải bản in: ' + escapeHtmlPrintTP(err.message) + '</div>';
     });
 }
 

@@ -140,6 +140,12 @@ class cDieuPhoiXuatTP {
     public function handleGetPrintData() {
         header('Content-Type: application/json; charset=utf-8');
 
+        if (!$this->checkPermission()) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập dữ liệu in lệnh điều phối!']);
+            exit();
+        }
+
         $maLenh = trim($_GET['maLenh'] ?? $_POST['maLenh'] ?? '');
         $maPYC = trim($_GET['maPhieuYeuCau'] ?? $_POST['maPhieuYeuCau'] ?? '');
 

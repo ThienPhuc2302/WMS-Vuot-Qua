@@ -535,6 +535,15 @@ function confirmDispatch(maPYC) {
     });
 }
 
+function escapeHtmlPrint(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // In bảng phân bổ FEFO chuẩn khổ A4
 function printAllocation(maPYC, maLenh) {
     const modal = document.getElementById('printModal');
@@ -560,14 +569,14 @@ function printAllocation(maPYC, maLenh) {
     .then(res => res.json())
     .then(res => {
         if (!res.success) {
-            body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">' + (res.message || 'Lỗi tải bản in') + '</div>';
+            body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">' + escapeHtmlPrint(res.message || 'Lỗi tải bản in') + '</div>';
             return;
         }
 
         renderPrintA4(res);
     })
     .catch(err => {
-        body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">Lỗi kết nối: ' + err.message + '</div>';
+        body.innerHTML = '<div class="p-6 text-center text-rose-600 font-bold">Lỗi kết nối: ' + escapeHtmlPrint(err.message) + '</div>';
     });
 }
 
@@ -596,8 +605,8 @@ function renderPrintA4(response) {
                     <p class="text-[11px] text-slate-500">Địa chỉ: Lô B1 - Khu Công Nghiệp Tân Bình, TP. Hồ Chí Minh</p>
                 </div>
                 <div class="text-right">
-                    <p class="text-[11px] font-mono text-slate-600">Mã PYC: <strong>${isSaved ? data.maPhieuYeuCau : data.phieu.maPhieuYeuCau}</strong></p>
-                    ${isSaved && data.maLenh ? `<p class="text-[11px] font-mono text-emerald-800 font-bold">Lệnh: ${data.maLenh}</p>` : ''}
+                    <p class="text-[11px] font-mono text-slate-600">Mã PYC: <strong>${escapeHtmlPrint(isSaved ? data.maPhieuYeuCau : data.phieu.maPhieuYeuCau)}</strong></p>
+                    ${isSaved && data.maLenh ? `<p class="text-[11px] font-mono text-emerald-800 font-bold">Lệnh: ${escapeHtmlPrint(data.maLenh)}</p>` : ''}
                     <p class="text-[10px] text-slate-400 mt-0.5">Ngày in: ${new Date().toLocaleDateString('vi-VN')} ${new Date().toLocaleTimeString('vi-VN')}</p>
                 </div>
             </div>
@@ -611,12 +620,12 @@ function renderPrintA4(response) {
             <!-- Thông tin chung -->
             <div class="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200 mb-4 text-[11px]">
                 <div>
-                    <p>Khách hàng/Đơn vị nhận: <strong>${isSaved ? (data.donViYeuCau || '') : (data.phieu.donViYeuCau || '')}</strong></p>
-                    <p class="mt-1">Lý do xuất: <span>${isSaved ? (data.lyDoXuat || '') : (data.phieu.lyDoXuat || '')}</span></p>
+                    <p>Khách hàng/Đơn vị nhận: <strong>${escapeHtmlPrint(isSaved ? (data.donViYeuCau || '') : (data.phieu.donViYeuCau || ''))}</strong></p>
+                    <p class="mt-1">Lý do xuất: <span>${escapeHtmlPrint(isSaved ? (data.lyDoXuat || '') : (data.phieu.lyDoXuat || ''))}</span></p>
                 </div>
                 <div>
-                    <p>Kho xuất hàng: <strong>${isSaved ? (data.tenKho || 'Kho Thành Phẩm') : 'Kho Thành Phẩm Bánh Quy'}</strong></p>
-                    <p class="mt-1">Người điều phối: <strong>${isSaved ? (data.tenNguoiDieuPhoi || 'Quản lý kho') : '<?= htmlspecialchars($_SESSION['user']['hoTen'] ?? 'Quản lý kho') ?>'}</strong></p>
+                    <p>Kho xuất hàng: <strong>${escapeHtmlPrint(isSaved ? (data.tenKho || 'Kho Thành Phẩm') : 'Kho Thành Phẩm Bánh Quy')}</strong></p>
+                    <p class="mt-1">Người điều phối: <strong>${isSaved ? escapeHtmlPrint(data.tenNguoiDieuPhoi || 'Quản lý kho') : '<?= htmlspecialchars($_SESSION['user']['hoTen'] ?? 'Quản lý kho', ENT_QUOTES, 'UTF-8') ?>'}</strong></p>
                 </div>
             </div>
 
@@ -645,11 +654,11 @@ function renderPrintA4(response) {
             html += `
                 <tr class="border-b border-slate-200">
                     <td class="p-2 border-r border-slate-200 text-center">${stt++}</td>
-                    <td class="p-2 border-r border-slate-200 font-semibold">${item.tenTP}</td>
-                    <td class="p-2 border-r border-slate-200 font-mono">${item.maLo}</td>
-                    <td class="p-2 border-r border-slate-200 text-center">${item.hanSuDung ? item.hanSuDung.split('-').reverse().join('/') : ''}</td>
-                    <td class="p-2 border-r border-slate-200">${item.day ? `Dãy ${item.day} • Kệ ${item.ke} • Tầng ${item.tang}` : item.maViTri}</td>
-                    <td class="p-2 text-right font-bold">${parseFloat(item.soLuongPhanBo).toLocaleString('vi-VN')} ${item.donViTinh || ''}</td>
+                    <td class="p-2 border-r border-slate-200 font-semibold">${escapeHtmlPrint(item.tenTP)}</td>
+                    <td class="p-2 border-r border-slate-200 font-mono">${escapeHtmlPrint(item.maLo)}</td>
+                    <td class="p-2 border-r border-slate-200 text-center">${escapeHtmlPrint(item.hanSuDung ? item.hanSuDung.split('-').reverse().join('/') : '')}</td>
+                    <td class="p-2 border-r border-slate-200">${escapeHtmlPrint(item.day ? `Dãy ${item.day} • Kệ ${item.ke} • Tầng ${item.tang}` : item.maViTri)}</td>
+                    <td class="p-2 text-right font-bold">${parseFloat(item.soLuongPhanBo).toLocaleString('vi-VN')} ${escapeHtmlPrint(item.donViTinh || '')}</td>
                 </tr>
             `;
         });
@@ -662,11 +671,11 @@ function renderPrintA4(response) {
                         html += `
                             <tr class="border-b border-slate-200">
                                 <td class="p-2 border-r border-slate-200 text-center">${stt++}</td>
-                                <td class="p-2 border-r border-slate-200 font-semibold">${mh.tenMatHang}</td>
-                                <td class="p-2 border-r border-slate-200 font-mono">${lo.maLo}</td>
-                                <td class="p-2 border-r border-slate-200 text-center">${lo.hanSuDung ? lo.hanSuDung.split('-').reverse().join('/') : ''}</td>
-                                <td class="p-2 border-r border-slate-200">${lo.viTriHienThi}</td>
-                                <td class="p-2 text-right font-bold">${parseFloat(lo.soLuongPhanBo).toLocaleString('vi-VN')} ${mh.donViTinh || ''}</td>
+                                <td class="p-2 border-r border-slate-200 font-semibold">${escapeHtmlPrint(mh.tenMatHang)}</td>
+                                <td class="p-2 border-r border-slate-200 font-mono">${escapeHtmlPrint(lo.maLo)}</td>
+                                <td class="p-2 border-r border-slate-200 text-center">${escapeHtmlPrint(lo.hanSuDung ? lo.hanSuDung.split('-').reverse().join('/') : '')}</td>
+                                <td class="p-2 border-r border-slate-200">${escapeHtmlPrint(lo.viTriHienThi)}</td>
+                                <td class="p-2 text-right font-bold">${parseFloat(lo.soLuongPhanBo).toLocaleString('vi-VN')} ${escapeHtmlPrint(mh.donViTinh || '')}</td>
                             </tr>
                         `;
                     }
@@ -690,13 +699,13 @@ function renderPrintA4(response) {
                     <p class="font-bold text-slate-900">NGƯỜI YÊU CẦU</p>
                     <p class="text-[10px] text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
                     <div class="h-16"></div>
-                    <p class="font-medium text-slate-700">${isSaved ? (data.nguoiYeuCau || '') : (data.phieu.nguoiYeuCau || '')}</p>
+                    <p class="font-medium text-slate-700">${escapeHtmlPrint(isSaved ? (data.nguoiYeuCau || '') : (data.phieu.nguoiYeuCau || ''))}</p>
                 </div>
                 <div>
                     <p class="font-bold text-slate-900">QUẢN LÝ KHO (ĐIỀU PHỐI)</p>
                     <p class="text-[10px] text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
                     <div class="h-16"></div>
-                    <p class="font-medium text-slate-700">${isSaved ? (data.tenNguoiDieuPhoi || 'Quản lý kho') : '<?= htmlspecialchars($_SESSION['user']['hoTen'] ?? 'Quản lý kho') ?>'}</p>
+                    <p class="font-medium text-slate-700">${isSaved ? escapeHtmlPrint(data.tenNguoiDieuPhoi || 'Quản lý kho') : '<?= htmlspecialchars($_SESSION['user']['hoTen'] ?? 'Quản lý kho', ENT_QUOTES, 'UTF-8') ?>'}</p>
                 </div>
                 <div>
                     <p class="font-bold text-slate-900">THỦ KHO XUẤT THỰC TẾ</p>

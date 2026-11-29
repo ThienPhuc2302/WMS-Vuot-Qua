@@ -18,18 +18,44 @@ class mPhieuXuatTP {
     }
 
     /**
+     * Lấy mã kho được phân công của Nhân viên kho từ bảng nhanvien
+     */
+    private function getMaKhoPhanCongCuaNhanVien($maNV) {
+        if (empty($maNV)) {
+            return null;
+        }
+        $stmt = $this->conn->prepare("SELECT maKho FROM nhanvien WHERE maNV = :maNV LIMIT 1");
+        $stmt->execute([':maNV' => trim((string)$maNV)]);
+        $maKho = $stmt->fetchColumn();
+        return ($maKho !== false && $maKho !== null && trim((string)$maKho) !== '') ? trim((string)$maKho) : null;
+    }
+
+    /**
      * Lấy danh sách các Kho thành phẩm được phân công cho Nhân viên kho
      */
-    public function getDanhSachKhoDuocPhanCong() {
+    public function getDanhSachKhoDuocPhanCong($maNV = '') {
         try {
+            $params = [];
+            $where = ["loaiKho = 'Kho Thành phẩm'", "trangThai = 'Hoạt động'"];
+
+            if (!empty($maNV)) {
+                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+                if ($assignedKho === null) {
+                    return [];
+                }
+                $where[] = "maKho = :assignedKho";
+                $params[':assignedKho'] = $assignedKho;
+            }
+
+            $whereSql = implode(' AND ', $where);
             $sql = "
                 SELECT maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai
                 FROM kho
-                WHERE loaiKho = 'Kho Thành phẩm' AND trangThai = 'Hoạt động'
+                WHERE {$whereSql}
                 ORDER BY maKho ASC
             ";
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute();
+            $stmt->execute($params);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Lỗi mPhieuXuatTP::getDanhSachKhoDuocPhanCong: " . $e->getMessage());
@@ -41,7 +67,7 @@ class mPhieuXuatTP {
      * Lấy danh sách Lệnh điều phối xuất kho thuộc Kho thành phẩm được phân công
      * Mặc định lọc trạng thái 'Chờ xuất' ('Chờ xuất', 'Chờ xuất kho') theo mục 3.1 UC 4.2
      */
-    public function getDanhSachLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '') {
+    public function getDanhSachLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '', $maNV = '') {
         try {
             $params = [];
             // Chỉ lấy lệnh thuộc kho được phân công (loaiKho = 'Kho Thành phẩm') và phiếu yêu cầu loại 'Xuất thành phẩm'
@@ -49,6 +75,15 @@ class mPhieuXuatTP {
                 "k.loaiKho = 'Kho Thành phẩm'",
                 "p.loaiYeuCau = 'Xuất thành phẩm'"
             ];
+
+            if (!empty($maNV)) {
+                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+                if ($assignedKho === null) {
+                    return [];
+                }
+                $where[] = "l.maKho = :assignedKho";
+                $params[':assignedKho'] = $assignedKho;
+            }
 
             if ($trangThaiFilter === 'CHO_XUAT') {
                 $where[] = "l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')";
@@ -148,7 +183,7 @@ class mPhieuXuatTP {
      * Lấy thông tin chi tiết một Lệnh điều phối xuất kho kèm danh sách từng Lô – Vị trí
      * và kiểm tra tình trạng tồn kho hiện tại tại từng Lô – Vị trí (Mục 3.2 & 3.3)
      */
-    public function getChiTietLenhDieuPhoi($maLenh) {
+    public function getChiTietLenhDieuPhoi($maLenh, $maNV = '') {
         try {
             $sqlLenh = "
                 SELECT 
@@ -194,6 +229,10 @@ class mPhieuXuatTP {
 
             // Kiểm tra kho của lệnh có thuộc kho được phân công cho Nhân viên kho thành phẩm không
             $isKhoDuocPhanCong = (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') === 'kho thành phẩm');
+            if ($isKhoDuocPhanCong && !empty($maNV)) {
+                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+                $isKhoDuocPhanCong = ($assignedKho !== null && $lenh['maKho'] === $assignedKho);
+            }
             $lenh['isKhoDuocPhanCong'] = $isKhoDuocPhanCong;
             $lenh['isChoXuat'] = in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho']);
             $lenh['isDaHoanTat'] = in_array($lenh['trangThai'], ['Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho']);
@@ -405,7 +444,8 @@ class mPhieuXuatTP {
             }
 
             // 2. Kiểm tra kho được phân công (Mục 3.1 & 3.4.1: Không cho Nhân viên kho thực hiện lệnh thuộc kho không được phân công)
-            if (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') !== 'kho thành phẩm' || $lenh['loaiYeuCau'] !== 'Xuất thành phẩm') {
+            $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+            if ($assignedKho === null || $lenh['maKho'] !== $assignedKho || mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') !== 'kho thành phẩm' || $lenh['loaiYeuCau'] !== 'Xuất thành phẩm') {
                 $this->conn->rollBack();
                 return [
                     'success'   => false,

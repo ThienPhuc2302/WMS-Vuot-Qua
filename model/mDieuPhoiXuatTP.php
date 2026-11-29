@@ -187,7 +187,7 @@ class mDieuPhoiXuatTP {
             throw new Exception("Không tìm thấy phiếu yêu cầu xuất: " . htmlspecialchars($maPhieuYeuCau));
         }
 
-        $isDaDieuPhoi = in_array($phieu['trangThai'], ['Đã điều phối', 'Đã xuất kho']);
+        $isDaDieuPhoi = in_array($phieu['trangThai'], ['Đã điều phối', 'Đã xuất kho', 'Hoàn tất']);
         $result = [
             'phieu'                => $phieu,
             'isDaDieuPhoi'         => $isDaDieuPhoi,
@@ -296,6 +296,9 @@ class mDieuPhoiXuatTP {
         }
 
         // Trường hợp phiếu "Chờ điều phối": Thực hiện thuật toán tự động FEFO
+        $maKeHoach = trim((string)($phieu['maKeHoach'] ?? ''));
+        $keHoachFilter = ($maKeHoach !== '') ? " AND lotp.maKeHoach = :maKeHoach" : "";
+
         $sqlLoFEFO = "
             SELECT 
                 tk.maTonKho,
@@ -332,7 +335,7 @@ class mDieuPhoiXuatTP {
               AND tk.trangThai = 'Khả dụng'
               AND k.trangThai = 'Hoạt động'
               AND k.loaiKho = 'Kho Thành phẩm'
-              AND (tk.slTon - tk.soLuongTamGiu) > 0
+              AND (tk.slTon - tk.soLuongTamGiu) > 0{$keHoachFilter}
             ORDER BY 
                 lotp.hanSuDung ASC,
                 tk.maLoTP ASC,
@@ -344,7 +347,11 @@ class mDieuPhoiXuatTP {
             $maTP = $mh['maMatHang'];
             $slYeuCau = (float)$mh['soLuongYeuCau'];
 
-            $stmtLo->execute([':maTP' => $maTP]);
+            $loParams = [':maTP' => $maTP];
+            if ($maKeHoach !== '') {
+                $loParams[':maKeHoach'] = $maKeHoach;
+            }
+            $stmtLo->execute($loParams);
             $availableLots = $stmtLo->fetchAll(PDO::FETCH_ASSOC);
 
             // Tính tổng tồn khả dụng của mặt hàng này
@@ -449,7 +456,7 @@ class mDieuPhoiXuatTP {
 
             // 1. Kiểm tra trạng thái mới nhất của phiếu yêu cầu trong CSDL (Khóa FOR UPDATE)
             $sqlCheck = "
-                SELECT maPhieuYeuCau, trangThai, xuongYeuCau AS donViYeuCau, tongSoLuong 
+                SELECT maPhieuYeuCau, maKeHoach, trangThai, xuongYeuCau AS donViYeuCau, tongSoLuong 
                 FROM phieuyeucauxuat 
                 WHERE maPhieuYeuCau = :maPYC AND loaiYeuCau = 'Xuất thành phẩm'
                 FOR UPDATE
@@ -486,6 +493,9 @@ class mDieuPhoiXuatTP {
             }
 
             // 3. Khóa các dòng tồn kho liên quan và phân bổ theo FEFO
+            $maKeHoach = trim((string)($phieu['maKeHoach'] ?? ''));
+            $keHoachFilter = ($maKeHoach !== '') ? " AND lotp.maKeHoach = :maKeHoach" : "";
+
             $sqlLoLock = "
                 SELECT 
                     tk.maTonKho,
@@ -512,7 +522,7 @@ class mDieuPhoiXuatTP {
                   AND tk.trangThai = 'Khả dụng'
                   AND k.trangThai = 'Hoạt động'
                   AND k.loaiKho = 'Kho Thành phẩm'
-                  AND (tk.slTon - tk.soLuongTamGiu) > 0
+                  AND (tk.slTon - tk.soLuongTamGiu) > 0{$keHoachFilter}
                 ORDER BY 
                     lotp.hanSuDung ASC,
                     tk.maLoTP ASC,
@@ -528,7 +538,11 @@ class mDieuPhoiXuatTP {
                 $maTP = $it['maMatHang'];
                 $slYeuCau = (float)$it['soLuongYeuCau'];
 
-                $stmtLoLock->execute([':maTP' => $maTP]);
+                $lockParams = [':maTP' => $maTP];
+                if ($maKeHoach !== '') {
+                    $lockParams[':maKeHoach'] = $maKeHoach;
+                }
+                $stmtLoLock->execute($lockParams);
                 $lots = $stmtLoLock->fetchAll(PDO::FETCH_ASSOC);
 
                 $tongKhaDung = 0.0;
