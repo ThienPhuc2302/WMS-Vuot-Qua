@@ -2,23 +2,20 @@
 /**
  * =========================================================================
  * MODEL: mPhieuNhapTP
- * Chức năng: Lập phiếu nhập thành phẩm
+ * Chức năng: Lập phiếu nhập thành phẩm (Hỗ trợ phân bổ đa kệ - chitietphieunhap)
  * Use Case: UC 3.2 - Lập phiếu nhập thành phẩm
  * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
- * Tài liệu: Module 3 (05_Usecase/module 3 test case usecase fix.md)
- * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class mPhieuNhapTP {
     private $conn;
 
     public function __construct() {
-        // Tự động nhận kết nối MySQL Singleton từ Database.php
         $this->conn = Database::getInstance()->getConnection();
     }
 
     /**
-     * Lấy danh sách Lệnh điều phối tiếp nhận thành phẩm thực tế từ CSDL MySQL
+     * Lấy danh sách Lệnh điều phối tiếp nhận thành phẩm + chi tiết đa kệ đã nhập (nếu có)
      */
     public function getDanhSachLenhDieuPhoi() {
         try {
@@ -46,7 +43,6 @@ class mPhieuNhapTP {
                     COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
                     pnk.maPNK,
                     pnk.ngayNhapThucTe,
-                    (SELECT GROUP_CONCAT(ct.maViTri ORDER BY ct.maChiTiet SEPARATOR ', ') FROM chitietphieunhap ct WHERE ct.maPNK = pnk.maPNK) AS viTriDaNhap,
                     pnk.ghiChu AS ghiChuNhapKho,
                     pnk.slThucNhap,
                     pnk.soLuongChenhLech,
@@ -69,7 +65,43 @@ class mPhieuNhapTP {
             ";
             $stmt = $this->conn->prepare($sql);
             $stmt->execute();
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            // Nạp chi tiết các ô kệ đã lưu từ bảng chitietphieunhap cho các lệnh đã có phiếu nhập
+            $pnkIds = [];
+            foreach ($orders as $o) {
+                if (!empty($o['maPNK'])) {
+                    $pnkIds[] = $o['maPNK'];
+                }
+            }
+            $pnkIds = array_values(array_unique($pnkIds));
+
+            $chiTietMap = [];
+            if (!empty($pnkIds)) {
+                $placeholders = implode(',', array_fill(0, count($pnkIds), '?'));
+                $stmtCT = $this->conn->prepare("
+                    SELECT maPNK, maViTri, soLuongNhap
+                    FROM chitietphieunhap
+                    WHERE maPNK IN ($placeholders)
+                    ORDER BY maChiTiet ASC
+                ");
+                $stmtCT->execute($pnkIds);
+                foreach ($stmtCT->fetchAll(PDO::FETCH_ASSOC) as $ct) {
+                    $chiTietMap[$ct['maPNK']][] = [
+                        'maViTri'     => $ct['maViTri'],
+                        'soLuongNhap' => (float)$ct['soLuongNhap']
+                    ];
+                }
+            }
+
+            foreach ($orders as &$o) {
+                $o['chiTietKe'] = (!empty($o['maPNK']) && isset($chiTietMap[$o['maPNK']]))
+                    ? $chiTietMap[$o['maPNK']]
+                    : [];
+            }
+            unset($o);
+
+            return $orders;
         } catch (PDOException $e) {
             $errMsg = "Lỗi truy vấn danh sách lệnh điều phối: " . $e->getMessage();
             error_log($errMsg);
@@ -78,9 +110,7 @@ class mPhieuNhapTP {
     }
 
     /**
-     * Lấy danh sách Vị trí kệ khả dụng trong kho thành phẩm từ CSDL MySQL
-     * Phân loại tự động dựa trên loaiKho = 'Kho Thành phẩm' trong bảng kho,
-     * không cố định mã kho để hỗ trợ đa kho thành phẩm (Kho TP 1, Kho TP 2...)
+     * Lấy danh sách vị trí kệ thuộc Kho Thành phẩm & Kho Hàng lỗi kèm sức chứa còn trống thực tế
      */
     public function getViTriKhoKhaDung($maKho = null) {
         try {
@@ -94,11 +124,14 @@ class mPhieuNhapTP {
                     v.ke,
                     v.tang,
                     v.sucChuaKhaDung,
+                    COALESCE(SUM(tk.slTon), 0) AS slDangChua,
+                    GREATEST(0, v.sucChuaKhaDung - COALESCE(SUM(tk.slTon), 0)) AS sucChuaConTrong,
                     v.trangThaiSuDung,
                     v.trangThaiChuaHang
                 FROM vitrikho v
                 INNER JOIN kho k ON v.maKho = k.maKho
-                WHERE k.loaiKho = 'Kho Thành phẩm'
+                LEFT JOIN tonkho tk ON v.maViTri = tk.maViTri AND tk.slTon > 0
+                WHERE k.loaiKho IN ('Kho Thành phẩm', 'Kho Hàng lỗi')
                   AND v.maViTri NOT LIKE '%/%'
             ";
 
@@ -109,11 +142,13 @@ class mPhieuNhapTP {
             }
 
             $sql .= "
+                GROUP BY v.maViTri, v.maKho, k.tenKho, k.loaiKho, v.day, v.ke, v.tang,
+                         v.sucChuaKhaDung, v.trangThaiSuDung, v.trangThaiChuaHang
                 ORDER BY 
                     CASE 
-                        WHEN v.trangThaiSuDung = 'Trống' OR v.trangThaiSuDung = 'Còn trống' THEN 1 
-                        WHEN v.trangThaiSuDung = 'Đang chứa' THEN 2
-                        ELSE 3 
+                        WHEN v.trangThaiChuaHang = 'Khả dụng' AND (v.trangThaiSuDung = 'Trống' OR v.trangThaiSuDung = 'Còn trống') THEN 1
+                        WHEN v.trangThaiChuaHang = 'Khả dụng' AND v.trangThaiSuDung = 'Đang chứa' AND (v.sucChuaKhaDung - COALESCE(SUM(tk.slTon), 0)) > 0 THEN 2
+                        ELSE 3
                     END ASC,
                     v.maKho ASC, v.day ASC, v.ke ASC, v.tang ASC
             ";
@@ -129,21 +164,26 @@ class mPhieuNhapTP {
     }
 
     /**
-     * Thực hiện Lưu Phiếu Nhập Kho Thành Phẩm (Giao dịch Transaction toàn vẹn CSDL)
+     * Lưu Phiếu Nhập Kho Thành Phẩm hỗ trợ phân bổ ĐA KỆ (Transaction toàn vẹn)
+     * @param array $phanBoKe Mảng các mục [['maViTri' => '...', 'soLuongNhap' => 1000], ...]
      */
-    public function luuPhieuNhapKho($maLenhDieuPhoi, $maViTri, $maNV, $ghiChu = '', $slThucNhap = null, $lyDoChenhLech = null) {
+    public function luuPhieuNhapKho($maLenhDieuPhoi, $phanBoKe, $maNV, $ghiChu = '', $slThucNhap = null, $lyDoChenhLech = null) {
         if (empty($maNV)) {
             return ['success' => false, 'message' => 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại!'];
+        }
+
+        if (!is_array($phanBoKe) || count($phanBoKe) === 0) {
+            return ['success' => false, 'message' => 'Vui lòng chọn ít nhất 1 vị trí kệ và nhập số lượng phân bổ!'];
         }
 
         try {
             $this->conn->beginTransaction();
 
-            // 1. Kiểm tra Lệnh điều phối
+            // 1. Khóa và kiểm tra Lệnh điều phối
             $stmtCheck = $this->conn->prepare("
-                SELECT l.*, l.maLoTP AS maLo, lotp.soLuongTon AS slTonLo 
+                SELECT l.*, lotp.maTP, lotp.soLuongTon AS slTonLo
                 FROM lenhdieuphoinhap l
-                JOIN lothanhpham lotp ON l.maLoTP = lotp.maLoTP
+                INNER JOIN lothanhpham lotp ON l.maLoTP = lotp.maLoTP
                 WHERE l.maLenhDieuPhoi = :maLenh
                 LIMIT 1
                 FOR UPDATE
@@ -156,221 +196,289 @@ class mPhieuNhapTP {
                 return ['success' => false, 'message' => 'Không tìm thấy lệnh điều phối tiếp nhận trong CSDL!'];
             }
 
-            // [CẢI TIẾN 1 - WHITELIST CHUẨN]: Chỉ cho phép lập phiếu khi lệnh ở trạng thái sẵn sàng tiếp nhận
             $trangThaiHopLe = ['Chờ nhập kho', 'Chờ tiếp nhận'];
-            if (!in_array($lenh['trangThai'], $trangThaiHopLe)) {
+            if (!in_array($lenh['trangThai'], $trangThaiHopLe, true)) {
                 $this->conn->rollBack();
                 return [
-                    'success' => false, 
-                    'message' => "Lệnh điều phối này không ở trạng thái sẵn sàng tiếp nhận nhập kho (Trạng thái hiện tại: '{$lenh['trangThai']}')!"
+                    'success' => false,
+                    'message' => "Lệnh điều phối này không ở trạng thái chờ nhập kho (Trạng thái hiện tại: '{$lenh['trangThai']}')!"
                 ];
             }
 
-            // Chặn trùng lặp ở mức bảng PhieuNhapKho: Một lệnh chỉ được có duy nhất 1 phiếu nhập
-            $stmtCheckPNK = $this->conn->prepare("SELECT maPNK FROM PhieuNhapKho WHERE maLenhDieuPhoi = :maLenh LIMIT 1");
+            // Chặn trùng lặp phiếu nhập trên cùng 1 lệnh điều phối
+            $stmtCheckPNK = $this->conn->prepare("SELECT maPNK FROM phieunhapkho WHERE maLenhDieuPhoi = :maLenh LIMIT 1");
             $stmtCheckPNK->execute([':maLenh' => $maLenhDieuPhoi]);
             if ($stmtCheckPNK->fetch()) {
                 $this->conn->rollBack();
                 return ['success' => false, 'message' => 'Lệnh điều phối này đã tồn tại Phiếu nhập kho trong hệ thống!'];
             }
 
-            // 2. Tính toán số lượng thực nhập & kiểm tra chênh lệch nghiệp vụ UC 3.2
-            if ($slThucNhap === null) {
+            // 2. Kiểm tra số lượng thực nhận & lý do chênh lệch
+            if ($slThucNhap === null || $slThucNhap === '') {
                 $this->conn->rollBack();
                 return ['success' => false, 'message' => 'Số lượng thực nhận không được để trống!'];
             }
 
-            $slThuc = (float)$slThucNhap;
-            $slPhanBo = (float)$lenh['soLuongPhanBo'];
+            $slThuc = round((float)$slThucNhap, 2);
+            $slPhanBo = round((float)$lenh['soLuongPhanBo'], 2);
 
             if ($slThuc <= 0) {
                 $this->conn->rollBack();
                 return ['success' => false, 'message' => 'Số lượng thực nhận phải lớn hơn 0!'];
             }
 
-            if ($slPhanBo > 0 && $slThuc > $slPhanBo) {
+            if ($slPhanBo > 0 && $slThuc > $slPhanBo + 0.001) {
                 $this->conn->rollBack();
-                return ['success' => false, 'message' => 'Số lượng thực nhận không được vượt quá số lượng điều phối!'];
+                return ['success' => false, 'message' => 'Số lượng thực nhận không được vượt quá số lượng phân bổ của lệnh điều phối!'];
             }
 
-            $soLuongChenhLech = max(0, $slPhanBo - $slThuc);
-
-            // BẮT BUỘC NHẬP LÝ DO NẾU CÓ HAO HỤT (TUYỆT ĐỐI KHÔNG TỰ BỊA)
-            if ($soLuongChenhLech > 0 && empty(trim($lyDoChenhLech ?? ''))) {
+            $soLuongChenhLech = round(max(0, $slPhanBo - $slThuc), 2);
+            if ($soLuongChenhLech > 0 && empty(trim((string)$lyDoChenhLech))) {
                 $this->conn->rollBack();
                 return ['success' => false, 'message' => 'Số lượng thực nhận nhỏ hơn điều phối. Bắt buộc phải nhập lý do chênh lệch/hao hụt!'];
             }
 
-            // Trạng thái lệnh nhập kho chuẩn
-            $trangThaiLenh = 'Đã nhập kho';
+            // 3. Khóa và kiểm tra danh sách phân bổ ĐA KỆ
+            $validatedAllocations = [];
+            $seenShelves = [];
+            $tongPhanBoKe = 0.0;
 
-            // 3. Kiểm tra Vị trí kệ
-            $stmtViTri = $this->conn->prepare("SELECT * FROM ViTriKho WHERE maViTri = :maVT LIMIT 1 FOR UPDATE");
-            $stmtViTri->execute([':maVT' => $maViTri]);
-            $viTri = $stmtViTri->fetch(PDO::FETCH_ASSOC);
+            $stmtLockVT = $this->conn->prepare("SELECT * FROM vitrikho WHERE maViTri = :maVT LIMIT 1 FOR UPDATE");
+            $stmtTonKe  = $this->conn->prepare("SELECT COALESCE(SUM(slTon), 0) AS slDangChua FROM tonkho WHERE maViTri = :maVT FOR UPDATE");
 
-            if (!$viTri) {
-                $this->conn->rollBack();
-                return ['success' => false, 'message' => 'Vị trí kệ không hợp lệ!'];
-            }
+            foreach ($phanBoKe as $item) {
+                $maVT = trim((string)($item['maViTri'] ?? ''));
+                $slKe = round((float)($item['soLuongNhap'] ?? 0), 2);
 
-            // [LỖI 1 ĐÃ SỬA]: Đối chiếu kho của vị trí với maKhoTiepNhan của lệnh điều phối (Ngăn chặn lưu sai kho)
-            if (!empty($lenh['maKhoTiepNhan']) && !empty($viTri['maKho']) && $viTri['maKho'] !== $lenh['maKhoTiepNhan']) {
-                $this->conn->rollBack();
-                return [
-                    'success' => false, 
-                    'message' => "Lỗi sai kho tiếp nhận: Lệnh này chỉ định tiếp nhận vào kho '{$lenh['maKhoTiepNhan']}', nhưng vị trí kệ '{$maViTri}' lại thuộc kho '{$viTri['maKho']}'!"
+                if ($maVT === '' || $slKe <= 0) {
+                    $this->conn->rollBack();
+                    return ['success' => false, 'message' => 'Danh sách phân bổ kệ chứa vị trí rỗng hoặc số lượng không hợp lệ (phải > 0)!'];
+                }
+
+                if (isset($seenShelves[$maVT])) {
+                    $this->conn->rollBack();
+                    return ['success' => false, 'message' => "Vị trí kệ {$maVT} bị trùng lặp trong danh sách phân bổ!"];
+                }
+                $seenShelves[$maVT] = true;
+
+                $stmtLockVT->execute([':maVT' => $maVT]);
+                $viTri = $stmtLockVT->fetch(PDO::FETCH_ASSOC);
+                if (!$viTri) {
+                    $this->conn->rollBack();
+                    return ['success' => false, 'message' => "Vị trí kệ {$maVT} không tồn tại trong hệ thống!"];
+                }
+
+                // Kiểm tra đúng kho tiếp nhận của lệnh
+                if (!empty($lenh['maKhoTiepNhan']) && !empty($viTri['maKho']) && $viTri['maKho'] !== $lenh['maKhoTiepNhan']) {
+                    $this->conn->rollBack();
+                    return [
+                        'success' => false,
+                        'message' => "Lỗi sai kho: Lệnh chỉ định kho '{$lenh['maKhoTiepNhan']}', nhưng kệ '{$maVT}' thuộc kho '{$viTri['maKho']}'!"
+                    ];
+                }
+
+                // Kiểm tra trạng thái khóa/bảo trì
+                if (!empty($viTri['trangThaiChuaHang']) && $viTri['trangThaiChuaHang'] !== 'Khả dụng') {
+                    $this->conn->rollBack();
+                    return ['success' => false, 'message' => "Vị trí kệ {$maVT} đang ở trạng thái '{$viTri['trangThaiChuaHang']}', không thể lưu hàng!"];
+                }
+
+                if ($viTri['trangThaiSuDung'] === 'Đầy') {
+                    $this->conn->rollBack();
+                    return ['success' => false, 'message' => "Vị trí kệ {$maVT} đã đầy! Vui lòng chọn kệ còn sức chứa trống."];
+                }
+
+                // Đối chiếu sức chứa còn trống thực tế
+                $stmtTonKe->execute([':maVT' => $maVT]);
+                $slDangChua = (float)$stmtTonKe->fetchColumn();
+                $sucChuaToiDa = (float)($viTri['sucChuaKhaDung'] ?? 0);
+                $sucChuaConTrong = max(0, $sucChuaToiDa - $slDangChua);
+
+                if ($sucChuaToiDa > 0 && $slKe > $sucChuaConTrong + 0.001) {
+                    $this->conn->rollBack();
+                    return [
+                        'success' => false,
+                        'message' => "Vượt sức chứa kệ {$maVT}: Sức chứa còn trống chỉ còn " . number_format($sucChuaConTrong, 0, ',', '.') . ", không đủ xếp " . number_format($slKe, 0, ',', '.') . "!"
+                    ];
+                }
+
+                $tongPhanBoKe = round($tongPhanBoKe + $slKe, 2);
+                $validatedAllocations[] = [
+                    'maViTri'       => $maVT,
+                    'soLuongNhap'   => $slKe,
+                    'slDangChua'    => $slDangChua,
+                    'sucChuaToiDa'  => $sucChuaToiDa
                 ];
             }
 
-            // [LỖI 3 ĐÃ SỬA]: Kiểm tra trạng thái sử dụng VÀ trạng thái chứa hàng (Khóa / Bảo trì)
-            if ($viTri['trangThaiSuDung'] !== 'Trống' && $viTri['trangThaiSuDung'] !== 'Còn trống') {
-                $this->conn->rollBack();
-                return ['success' => false, 'message' => "Vị trí kệ {$maViTri} hiện không trống ({$viTri['trangThaiSuDung']}). Vui lòng chọn kệ còn trống!"];
-            }
-
-            if (!empty($viTri['trangThaiChuaHang']) && $viTri['trangThaiChuaHang'] !== 'Khả dụng') {
-                $this->conn->rollBack();
-                return ['success' => false, 'message' => "Vị trí kệ {$maViTri} hiện đang ở trạng thái '{$viTri['trangThaiChuaHang']}' (không khả dụng để chứa hàng)!"];
-            }
-
-            // [LỖI 4 ĐÃ SỬA]: Kiểm tra sức chứa tối đa của kệ so với số lượng thực nhận
-            $sucChuaKhaDung = (float)($viTri['sucChuaKhaDung'] ?? 0);
-            if ($sucChuaKhaDung > 0 && $slThuc > $sucChuaKhaDung) {
+            if (abs($tongPhanBoKe - $slThuc) > 0.001) {
                 $this->conn->rollBack();
                 return [
-                    'success' => false, 
-                    'message' => "Vượt quá sức chứa kệ: Số lượng thực nhận ({$slThuc}) vượt quá sức chứa tối đa của vị trí {$maViTri} ({$sucChuaKhaDung} Thùng)!"
+                    'success' => false,
+                    'message' => "Tổng số lượng phân bổ lên các kệ (" . number_format($tongPhanBoKe, 0, ',', '.') . ") phải bằng đúng Số lượng thực nhận (" . number_format($slThuc, 0, ',', '.') . ")!"
                 ];
             }
 
-            // 4. Sinh mã Phiếu Nhập Kho (PNK) tự động (Khóa bi quan FOR UPDATE MAX chống Race Condition)
+            // 4. Sinh mã Phiếu Nhập Kho (PNK_TP_YYYYMMDD_xxx)
             $datePrefix = date('Ymd');
-            $stmtMax = $this->conn->prepare("
-                SELECT maPNK 
-                FROM PhieuNhapKho 
-                WHERE maPNK LIKE :pattern 
-                ORDER BY maPNK DESC 
-                LIMIT 1 
+            $stmtMaxPNK = $this->conn->prepare("
+                SELECT maPNK FROM phieunhapkho
+                WHERE maPNK LIKE :pattern
+                ORDER BY maPNK DESC
+                LIMIT 1
                 FOR UPDATE
             ");
-            $stmtMax->execute([':pattern' => "PNK_TP_{$datePrefix}%"]);
-            $lastCode = $stmtMax->fetchColumn();
-
+            $stmtMaxPNK->execute([':pattern' => "PNK_TP_{$datePrefix}_%"]);
+            $lastPNK = $stmtMaxPNK->fetchColumn();
             $nextSeq = 1;
-            if ($lastCode) {
-                $parts = explode('_', $lastCode);
-                $lastSeq = (int)end($parts);
-                $nextSeq = $lastSeq + 1;
+            if ($lastPNK) {
+                $parts = explode('_', $lastPNK);
+                $nextSeq = (int)end($parts) + 1;
             }
-            $maPNK = 'PNK_TP_' . $datePrefix . '_' . str_pad($nextSeq, 3, '0', STR_PAD_LEFT);
+            $maPNK = 'PNK_TP_' . $datePrefix . '_' . str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
 
-            // 5. INSERT vào bảng phieunhapkho + chitietphieunhap
-            $stmtInsert = $this->conn->prepare("
-                INSERT INTO phieunhapkho 
+            // 5. INSERT bảng cha phieunhapkho (KHÔNG còn cột maViTri)
+            $stmtInsertPNK = $this->conn->prepare("
+                INSERT INTO phieunhapkho
                 (maPNK, maLenhDieuPhoi, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai)
-                VALUES 
+                VALUES
                 (:maPNK, :maLenh, NOW(), :nguoiLap, :slThucNhap, :soLuongChenhLech, :lyDoChenhLech, :ghiChu, 'Hoàn tất')
             ");
-            $stmtInsert->execute([
+            $stmtInsertPNK->execute([
                 ':maPNK'            => $maPNK,
                 ':maLenh'           => $maLenhDieuPhoi,
                 ':nguoiLap'         => $maNV,
                 ':slThucNhap'       => $slThuc,
                 ':soLuongChenhLech' => $soLuongChenhLech,
-                ':lyDoChenhLech'    => !empty(trim($lyDoChenhLech ?? '')) ? trim($lyDoChenhLech) : NULL,
-                ':ghiChu'           => !empty(trim($ghiChu ?? '')) ? trim($ghiChu) : NULL
+                ':lyDoChenhLech'    => !empty(trim((string)$lyDoChenhLech)) ? trim((string)$lyDoChenhLech) : null,
+                ':ghiChu'           => !empty(trim((string)$ghiChu)) ? trim((string)$ghiChu) : null
             ]);
 
-            $maCTPN = 'CTPN_' . substr(uniqid(), -8);
+            // 6. Sinh STT cho bảng con chitietphieunhap (CTPN_xxxxx)
+            $stmtMaxCT = $this->conn->prepare("
+                SELECT COALESCE(MAX(CAST(SUBSTRING(maChiTiet, 6) AS UNSIGNED)), 0)
+                FROM chitietphieunhap
+                WHERE maChiTiet LIKE 'CTPN_%'
+                FOR UPDATE
+            ");
+            $stmtMaxCT->execute();
+            $nextCtSeq = (int)$stmtMaxCT->fetchColumn();
+
             $stmtInsertCT = $this->conn->prepare("
                 INSERT INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap)
-                VALUES (:maCT, :maPNK, :maViTri, :soLuongNhap)
+                VALUES (:maCT, :maPNK, :maVT, :slNhap)
             ");
-            $stmtInsertCT->execute([
-                ':maCT'          => $maCTPN,
-                ':maPNK'         => $maPNK,
-                ':maViTri'       => $maViTri,
-                ':soLuongNhap'   => $slThuc
-            ]);
-
-            // 6. CẬP NHẬT bảng LenhDieuPhoiNhap
-            $stmtUpdateLenh = $this->conn->prepare("
-                UPDATE LenhDieuPhoiNhap 
-                SET trangThai = :trangThai 
-                WHERE maLenhDieuPhoi = :maLenh
-            ");
-            $stmtUpdateLenh->execute([
-                ':trangThai' => $trangThaiLenh,
-                ':maLenh'    => $maLenhDieuPhoi
-            ]);
-
-            // 7. CẬP NHẬT bảng lothanhpham -> Tăng tồn kho và chuyển trạng thái 'Đã lưu kho'
-            $stmtUpdateLo = $this->conn->prepare("
-                UPDATE lothanhpham 
-                SET soLuongTon = soLuongTon + :sl,
-                    trangThai = 'Đã lưu kho'
-                WHERE maLoTP = :maLo
-            ");
-            $stmtUpdateLo->execute([
-                ':sl'   => $slThuc,
-                ':maLo' => $lenh['maLoTP']
-            ]);
-
-            // 8. CẬP NHẬT bảng tonkho
             $stmtCheckTK = $this->conn->prepare("
-                SELECT maTonKho, slTon FROM tonkho 
-                WHERE maLoTP = :maLo AND maViTri = :maViTri 
-                LIMIT 1
+                SELECT maTonKho FROM tonkho
+                WHERE maLoTP = :maLo AND maViTri = :maVT
+                LIMIT 1 FOR UPDATE
             ");
-            $stmtCheckTK->execute([
-                ':maLo'    => $lenh['maLoTP'],
-                ':maViTri' => $maViTri
-            ]);
-            $tonKho = $stmtCheckTK->fetch(PDO::FETCH_ASSOC);
+            $stmtUpdateTK = $this->conn->prepare("
+                UPDATE tonkho SET slTon = slTon + :sl, ngayCapNhat = NOW()
+                WHERE maTonKho = :maTK
+            ");
+            $stmtInsertTK = $this->conn->prepare("
+                INSERT INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai)
+                VALUES (:maTK, NULL, :maLo, :maVT, :sl, 0.00, NOW(), 'Khả dụng')
+            ");
+            $stmtUpdateVT = $this->conn->prepare("
+                UPDATE vitrikho SET trangThaiSuDung = :tt WHERE maViTri = :maVT
+            ");
 
-            if ($tonKho) {
-                $stmtUpdateTK = $this->conn->prepare("
-                    UPDATE tonkho 
-                    SET slTon = slTon + :sl, ngayCapNhat = NOW() 
-                    WHERE maTonKho = :maTK
-                ");
-                $stmtUpdateTK->execute([
-                    ':sl'   => $slThuc,
-                    ':maTK' => $tonKho['maTonKho']
+            $savedDetails = [];
+            $updatedShelves = [];
+
+            // 7. Vòng lặp ghi nhận từng ô kệ vào chitietphieunhap + tonkho + vitrikho
+            foreach ($validatedAllocations as $alloc) {
+                $nextCtSeq++;
+                $maChiTiet = 'CTPN_' . str_pad((string)$nextCtSeq, 5, '0', STR_PAD_LEFT);
+                $maVT = $alloc['maViTri'];
+                $slKe = $alloc['soLuongNhap'];
+
+                // 7a. INSERT chitietphieunhap
+                $stmtInsertCT->execute([
+                    ':maCT'   => $maChiTiet,
+                    ':maPNK'  => $maPNK,
+                    ':maVT'   => $maVT,
+                    ':slNhap' => $slKe
                 ]);
-            } else {
-                $maTK = 'TK_' . date('Ymd') . '_' . strtoupper(substr(md5(uniqid()), 0, 6));
-                $stmtInsertTK = $this->conn->prepare("
-                    INSERT INTO tonkho 
-                    (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, trangThai)
-                    VALUES 
-                    (:maTK, NULL, :maLo, :maViTri, :sl, 0.00, 'Khả dụng')
-                ");
-                $stmtInsertTK->execute([
-                    ':maTK'    => $maTK,
-                    ':maLo'    => $lenh['maLoTP'],
-                    ':maViTri' => $maViTri,
-                    ':sl'      => $slThuc
-                ]);
+
+                // 7b. Cộng/Tạo tồn kho theo lô & từng ô kệ
+                $stmtCheckTK->execute([':maLo' => $lenh['maLoTP'], ':maVT' => $maVT]);
+                $tonKho = $stmtCheckTK->fetch(PDO::FETCH_ASSOC);
+
+                if ($tonKho) {
+                    $stmtUpdateTK->execute([':sl' => $slKe, ':maTK' => $tonKho['maTonKho']]);
+                } else {
+                    $maTK = 'TK_' . $datePrefix . '_' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
+                    $stmtInsertTK->execute([
+                        ':maTK' => $maTK,
+                        ':maLo' => $lenh['maLoTP'],
+                        ':maVT' => $maVT,
+                        ':sl'   => $slKe
+                    ]);
+                }
+
+                // 7c. Cập nhật trạng thái kệ chính xác ('Đầy' nếu chạm mức sức chứa, ngược lại 'Đang chứa')
+                $slMoiTrenKe = round($alloc['slDangChua'] + $slKe, 2);
+                $sucChua = $alloc['sucChuaToiDa'];
+                $trangThaiKeMoi = ($sucChua > 0 && $slMoiTrenKe >= $sucChua - 0.001) ? 'Đầy' : 'Đang chứa';
+                $stmtUpdateVT->execute([':tt' => $trangThaiKeMoi, ':maVT' => $maVT]);
+
+                $savedDetails[] = ['maViTri' => $maVT, 'soLuongNhap' => $slKe];
+                $updatedShelves[] = [
+                    'maViTri'         => $maVT,
+                    'slDangChua'      => $slMoiTrenKe,
+                    'sucChuaConTrong' => max(0, $sucChua - $slMoiTrenKe),
+                    'trangThai'       => $trangThaiKeMoi
+                ];
             }
 
-            // 9. CẬP NHẬT trạng thái Vị trí kệ -> 'Đang chứa'
-            $stmtUpdateVT = $this->conn->prepare("
-                UPDATE ViTriKho 
-                SET trangThaiSuDung = 'Đang chứa' 
-                WHERE maViTri = :maViTri
-            ");
-            $stmtUpdateVT->execute([':maViTri' => $maViTri]);
+            // 8. Cập nhật trạng thái lệnh điều phối -> 'Đã nhập kho'
+            $this->conn->prepare("
+                UPDATE lenhdieuphoinhap SET trangThai = 'Đã nhập kho' WHERE maLenhDieuPhoi = :maLenh
+            ")->execute([':maLenh' => $maLenhDieuPhoi]);
 
-            // Hoàn tất transaction an toàn
+            // 9. Đồng bộ tồn kho trên lothanhpham, thanhpham và sucChuaHienTai trên kho
+            $this->conn->prepare("
+                UPDATE lothanhpham
+                SET soLuongTon = soLuongTon + :sl, trangThai = 'Đã lưu kho'
+                WHERE maLoTP = :maLo
+            ")->execute([':sl' => $slThuc, ':maLo' => $lenh['maLoTP']]);
+
+            $this->conn->prepare("
+                UPDATE thanhpham SET soLuongTon = soLuongTon + :sl WHERE maTP = :maTP
+            ")->execute([':sl' => $slThuc, ':maTP' => $lenh['maTP']]);
+
+            if (!empty($lenh['maKhoTiepNhan'])) {
+                $this->conn->prepare("
+                    UPDATE kho SET sucChuaHienTai = sucChuaHienTai + :sl WHERE maKho = :maKho
+                ")->execute([':sl' => $slThuc, ':maKho' => $lenh['maKhoTiepNhan']]);
+            }
+
+            // 10. Nếu tất cả lệnh & chi tiết thuộc Phiếu yêu cầu nhập đã xong -> cập nhật PYCN sang 'Hoàn tất'
+            if (!empty($lenh['maPhieuYeuCau'])) {
+                $stmtRemain = $this->conn->prepare("
+                    SELECT
+                        (SELECT COUNT(*) FROM lenhdieuphoinhap WHERE maPhieuYeuCau = :pycn1 AND trangThai = 'Chờ nhập kho') +
+                        (SELECT COUNT(*) FROM chitietyeucaunhap WHERE maPhieuYeuCau = :pycn2 AND trangThai = 'Chờ xử lý') AS conLai
+                ");
+                $stmtRemain->execute([':pycn1' => $lenh['maPhieuYeuCau'], ':pycn2' => $lenh['maPhieuYeuCau']]);
+                if ((int)$stmtRemain->fetchColumn() === 0) {
+                    $this->conn->prepare("
+                        UPDATE phieuyeucaunhap SET trangThai = 'Hoàn tất' WHERE maPhieuYeuCau = :pycn
+                    ")->execute([':pycn' => $lenh['maPhieuYeuCau']]);
+                }
+            }
+
             $this->conn->commit();
 
             return [
-                'success' => true,
-                'message' => 'Lập phiếu nhập kho thành phẩm thành công!',
-                'maPNK'   => $maPNK,
-                'maViTri' => $maViTri
+                'success'        => true,
+                'message'        => 'Lập phiếu nhập kho thành phẩm thành công! Đã phân bổ lên ' . count($savedDetails) . ' vị trí kệ.',
+                'maPNK'          => $maPNK,
+                'chiTietKe'      => $savedDetails,
+                'updatedShelves' => $updatedShelves
             ];
 
         } catch (Exception $e) {
@@ -386,7 +494,7 @@ class mPhieuNhapTP {
     }
 
     /**
-     * Lấy thông tin phiếu nhập đầy đủ để phục vụ xem/in phiếu
+     * Lấy chi tiết phiếu nhập đầy đủ kèm danh sách các kệ từ chitietphieunhap để xem/in phiếu
      */
     public function getChiTietPhieuNhap($maPNK) {
         try {
@@ -416,7 +524,21 @@ class mPhieuNhapTP {
             ";
             $stmt = $this->conn->prepare($sql);
             $stmt->execute([':maPNK' => $maPNK]);
-            return $stmt->fetch(PDO::FETCH_ASSOC);
+            $data = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($data) {
+                $stmtCT = $this->conn->prepare("
+                    SELECT ct.maChiTiet, ct.maViTri, ct.soLuongNhap, v.day, v.ke, v.tang
+                    FROM chitietphieunhap ct
+                    LEFT JOIN vitrikho v ON ct.maViTri = v.maViTri
+                    WHERE ct.maPNK = :maPNK
+                    ORDER BY ct.maChiTiet ASC
+                ");
+                $stmtCT->execute([':maPNK' => $maPNK]);
+                $data['chiTietKe'] = $stmtCT->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            return $data;
         } catch (PDOException $e) {
             $msg = "Lỗi truy vấn chi tiết phiếu nhập kho: " . $e->getMessage();
             error_log($msg);
