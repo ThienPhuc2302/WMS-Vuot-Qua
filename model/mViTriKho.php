@@ -9,7 +9,6 @@
  * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
-require_once __DIR__ . '/Database.php';
 
 class mViTriKho {
     private $conn;
