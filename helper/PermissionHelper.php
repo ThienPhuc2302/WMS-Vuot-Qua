@@ -229,7 +229,7 @@ class PermissionHelper {
     /**
      * Trả về danh sách các trang (v...) mà vai trò được phép truy cập theo CSDL
      */
-    public static function getAllowedPages($maVaiTro, array $perms = null) {
+    public static function getAllowedPages($maVaiTro, ?array $perms = null) {
         if ($perms === null) {
             $perms = self::getRolePermissions($maVaiTro);
         }
@@ -246,7 +246,7 @@ class PermissionHelper {
     /**
      * Xác định trang hạ cánh mặc định khi đăng nhập hoặc bị chuyển hướng
      */
-    public static function getLandingPage($maVaiTro, array $perms = null) {
+    public static function getLandingPage($maVaiTro, ?array $perms = null) {
         $allowed = self::getAllowedPages($maVaiTro, $perms);
         if (empty($allowed)) {
             return null;
@@ -273,7 +273,7 @@ class PermissionHelper {
      * - Nếu tổng số mục <= 5: hiển thị phẳng gọn gàng
      * - Nếu tổng số mục > 5: tự động gom nhóm theo phân hệ nghiệp vụ
      */
-    public static function getSidebarMenu($maVaiTro, array $perms = null) {
+    public static function getSidebarMenu($maVaiTro, ?array $perms = null) {
         if ($perms === null) {
             $perms = self::getRolePermissions($maVaiTro);
         }
