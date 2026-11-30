@@ -39,7 +39,7 @@ COMMENT='6 vai trò hệ thống chuẩn theo đặc tả Use Case';
 
 INSERT INTO vaitro (maVaiTro, tenVaiTro, moTa, ngayTao, laMacDinh, isDeleted) VALUES
 ('VT01', 'Quản trị viên', 'Quản trị hệ thống: quản lý tài khoản, vai trò và ma trận phân quyền, danh mục', '2026-10-01', 1, 0),
-('VT02', 'Quản lý kho', 'Tiếp nhận Import Excel (UC 1.1), điều phối nhập/xuất FEFO, quản lý danh mục/kho/vị trí, lập hồ sơ chênh lệch/hàng hỏng/tiêu hủy, xem báo cáo', '2026-10-01', 1, 0),
+('VT02', 'Quản lý kho', 'Tiếp nhận phiếu yêu cầu nhập xuất từ Excel, điều phối nhập/xuất FEFO, quản lý danh mục/kho/vị trí, lập hồ sơ chênh lệch/hàng hỏng/tiêu hủy, xem báo cáo', '2026-10-01', 1, 0),
 ('VT03', 'Nhân viên kho', 'Trực tiếp lập phiếu nhập kho, phiếu xuất kho, phiếu xuất tiêu hủy, cập nhật vị trí lưu trữ (không điều phối)', '2026-10-01', 1, 0),
 ('VT04', 'Nhóm kiểm kê', 'Thực hiện kiểm đếm thực địa, lập biên bản kiểm kê và ghi nhận chênh lệch', '2026-10-01', 1, 0),
 ('VT05', 'Bộ phận QC', 'Kiểm định chất lượng lô nguyên liệu & thành phẩm theo bộ tiêu chí, lập biên bản kiểm định', '2026-10-01', 1, 0),
@@ -121,7 +121,7 @@ CREATE TABLE chucnang (
 COMMENT='Danh mục chức năng nghiệp vụ cho ma trận phân quyền RBAC';
 
 INSERT INTO chucnang (maChucNang, tenChucNang, maModule, tenModule) VALUES
-('CN001', 'Tiếp nhận & Import Excel phiếu yêu cầu (UC 1.1)', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
+('CN001', 'Tiếp nhận & Import Excel phiếu yêu cầu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
 ('CN002', 'Quản lý danh mục nguyên liệu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
 ('CN003', 'Điều phối nhập nguyên liệu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
 ('CN004', 'Lập phiếu nhập nguyên liệu', 'MOD01', 'Nguyên vật liệu & Nhập kho'),
@@ -1789,15 +1789,16 @@ INSERT INTO chitietphieuxuattieuhuy (maChiTiet, maPhieuXuatTH, maLoNL, maLoTP, m
 -- ---------------------------------------------------------------------
 -- 7. MỞ RỘNG DATA DÀY ĐẶN CHO ĐỦ MỌI CASE TEST (MODULE 1 -> 5)
 -- ---------------------------------------------------------------------
--- 7.1. MODULE 2 (UC 2.5): Vai trò tùy chỉnh (sửa/xóa mềm) & Vai trò đã xóa mềm
-INSERT INTO vaitro (maVaiTro, tenVaiTro, moTa, ngayTao, laMacDinh, isDeleted) VALUES
-('VT07', 'Kiểm soát nội bộ', 'Vai trò tùy chỉnh xem báo cáo tồn kho, lịch sử kiểm kê và phê duyệt', '2026-11-01', 0, 0),
-('VT08', 'Thực tập sinh kho (Đã xóa)', 'Vai trò thử nghiệm đã được xóa mềm để kiểm tra lọc danh sách', '2026-10-15', 0, 1);
-
-INSERT INTO phanquyen (maVaiTro, maChucNang, xem, them, sua, xoa, duyet) VALUES
-('VT07', 'CN006', 1, 0, 0, 0, 0),
-('VT07', 'CN016', 1, 0, 0, 0, 0),
-('VT07', 'CN018', 1, 0, 0, 0, 0);
+-- 7.1. MODULE 1 (UC 1.5): Bổ sung hồ sơ nhân viên mới từ HR (chưa cấp tài khoản) để test
+INSERT IGNORE INTO nhanvien (maNV, hoTen, vaiTro, soDienThoai, email, maKho) VALUES
+('NV018', 'Lý Minh Khang',   'VT03', '0908111222', 'khang.kho@kho.vn',  'KHO_TP_01'),
+('NV019', 'Đặng Ngọc Mai',   'VT05', '0908333444', 'mai.qc@kho.vn',     NULL),
+('NV020', 'Phan Quốc Huy',   'VT03', '0908555666', 'huy.kho@kho.vn',    'KHO_NVL_01'),
+('NV021', 'Bùi Thị Thu Hà',  'VT04', '0908777888', 'ha.kiemke@kho.vn',  NULL),
+('NV022', 'Hồ Tuấn Kiệt',    'VT03', '0908999111', 'kiet.kho@kho.vn',   'KHO_NVL_02'),
+('NV023', 'Nguyễn Thị Lan',  'VT02', '0908222333', 'lan.qlk@kho.vn',    NULL),
+('NV024', 'Võ Hoàng Nam',    'VT03', '0908444555', 'nam.kho@kho.vn',    'KHO_LOI_01'),
+('NV025', 'Trịnh Bảo Trâm',  'VT06', '0908666777', 'tram.ksnb@kho.vn',  NULL);
 
 -- 7.2. MODULE 1 (UC 1.1, 1.3, 1.4): PYCN hỗn hợp Đạt + Không đạt + Chờ KĐ, PYCN Đã hủy & LDPN chờ nhập NL
 INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
