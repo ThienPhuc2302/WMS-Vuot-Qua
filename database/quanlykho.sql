@@ -2176,3 +2176,98 @@ INSERT IGNORE INTO lenhdieuphoinhap
 ('LDPN_20261126_001', 'PYCN_20261126_001', NULL, 'LOTP_20261126_001', 'KHO_TP_01', 1200.00, '2026-11-26 10:00:00', 'NV004', 'Điều phối trước lô Oreo Vani 133g về Kho TP 01', 'Chờ nhập kho'),
 ('LDPN_20261122_001', 'PYCN_20261122_001', NULL, 'LOTP_20261122_001', 'KHO_TP_01', 700.00, '2026-11-22 09:30:00', 'NV003', 'Điều phối Danisa 200g vào Kho TP 01', 'Chờ nhập kho'),
 ('LDPN_20261122_002', 'PYCN_20261122_001', NULL, 'LOTP_20261122_002', 'KHO_TP_02', 850.00, '2026-11-22 09:35:00', 'NV003', 'Tách Cosy Marie 300g sang Kho TP 02', 'Chờ nhập kho');
+
+-- =========================================================================
+-- MIGRATION BẢNG THỨ 42: chitietphieunhap (NHẬP ĐA KỆ ĐỐI XỨNG chitietphieuxuat)
+-- =========================================================================
+USE quanlykho_vuotqua;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. Tạo bảng chitietphieunhap
+DROP TABLE IF EXISTS chitietphieunhap;
+CREATE TABLE chitietphieunhap (
+  maChiTiet   VARCHAR(30)   NOT NULL COMMENT 'PK: CTPN_xxxxx',
+  maPNK       VARCHAR(30)   NOT NULL COMMENT 'FK -> phieunhapkho(maPNK)',
+  maViTri     VARCHAR(20)   NOT NULL COMMENT 'FK -> vitrikho(maViTri) xác định ô kệ cất hàng',
+  soLuongNhap DECIMAL(12,2) NOT NULL COMMENT 'Số lượng thực tế xếp vào ô kệ này',
+  PRIMARY KEY (maChiTiet),
+  UNIQUE KEY uq_ctpn_pnk_vitri (maPNK, maViTri),
+  KEY fk_ctpn_vitri (maViTri),
+  CONSTRAINT fk_ctpn_pnk   FOREIGN KEY (maPNK)   REFERENCES phieunhapkho (maPNK) ON DELETE CASCADE,
+  CONSTRAINT fk_ctpn_vitri FOREIGN KEY (maViTri) REFERENCES vitrikho (maViTri),
+  CONSTRAINT chk_ctpn_sl   CHECK (soLuongNhap > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Chi tiết phân bổ hàng thực nhập vào từng vị trí kệ (1 phiếu nhập nhiều kệ)';
+
+-- 2. Chuyển toàn bộ dữ liệu vị trí cũ từ phieunhapkho sang chitietphieunhap
+INSERT INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap)
+SELECT
+  CONCAT('CTPN_', LPAD(ROW_NUMBER() OVER (ORDER BY maPNK), 5, '0')),
+  maPNK,
+  maViTri,
+  slThucNhap
+FROM phieunhapkho
+WHERE maViTri IS NOT NULL;
+
+-- Gỡ cột maViTri đơn lẻ khỏi bảng cha phieunhapkho
+ALTER TABLE phieunhapkho
+  DROP FOREIGN KEY fk_pnk_vitri,
+  DROP INDEX fk_pnk_vitri,
+  DROP COLUMN maViTri;
+
+-- 3. Bổ sung thêm kệ trống để test chia đa kệ nhiều phiếu liên tục
+INSERT IGNORE INTO vitrikho (maViTri, maKho, day, ke, tang, sucChuaKhaDung, trangThaiSuDung, trangThaiChuaHang) VALUES
+('B3-K01-T01', 'KHO_TP_01', 'B3', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('B3-K01-T02', 'KHO_TP_01', 'B3', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('B3-K01-T03', 'KHO_TP_01', 'B3', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('B3-K02-T01', 'KHO_TP_01', 'B3', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('B3-K02-T02', 'KHO_TP_01', 'B3', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('B3-K02-T03', 'KHO_TP_01', 'B3', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('B3-K03-T01', 'KHO_TP_01', 'B3', 'K03', 'T01', 1000, 'Trống', 'Khả dụng'),
+('B3-K03-T02', 'KHO_TP_01', 'B3', 'K03', 'T02', 1000, 'Trống', 'Khả dụng'),
+('B3-K03-T03', 'KHO_TP_01', 'B3', 'K03', 'T03', 1000, 'Trống', 'Khả dụng'),
+('C2-K01-T01', 'KHO_TP_02', 'C2', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('C2-K01-T02', 'KHO_TP_02', 'C2', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('C2-K01-T03', 'KHO_TP_02', 'C2', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A3-K01-T01', 'KHO_NVL_01', 'A3', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A3-K01-T02', 'KHO_NVL_01', 'A3', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A3-K01-T03', 'KHO_NVL_01', 'A3', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A3-K02-T01', 'KHO_NVL_01', 'A3', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A3-K02-T02', 'KHO_NVL_01', 'A3', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A3-K02-T03', 'KHO_NVL_01', 'A3', 'K02', 'T03', 1000, 'Trống', 'Khả dụng');
+
+-- 4. Làm dày dữ liệu mẫu đa kệ cho các phiếu nhập đã hoàn tất
+UPDATE chitietphieunhap
+SET soLuongNhap = 800.00
+WHERE maPNK = 'PNK_20261006_001' AND maViTri = 'B2-K02-T01';
+
+INSERT IGNORE INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap) VALUES
+('CTPN_90001', 'PNK_20261006_001', 'B2-K02-T02', 700.00),
+('CTPN_90002', 'PNK_20261006_001', 'B2-K02-T03', 480.00);
+
+INSERT IGNORE INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20261015_001', 'TP001', 'KHSX2026100101', '2026-10-14', '2027-04-14', 2400.00, 2400.00, 'Đạt', 'Đã lưu kho');
+
+INSERT IGNORE INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261015_001', 'PYCN_20261025_001', NULL, 'LOTP_20261015_001', 'KHO_TP_01', 2400.00, '2026-10-15 08:00:00', 'NV003', 'Phân bổ mẻ lớn 2.400 hộp chia 3 kệ dãy B1', 'Đã nhập kho');
+
+INSERT IGNORE INTO phieunhapkho (maPNK, maLenhDieuPhoi, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) VALUES
+('PNK_TP_20261015_001', 'LDPN_20261015_001', '2026-10-15 10:30:00', 'NV006', 2400.00, 0.00, NULL, 'Đã xếp đủ 2.400 hộp lên 3 kệ Dãy B1', 'Hoàn tất');
+
+INSERT IGNORE INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap) VALUES
+('CTPN_90003', 'PNK_TP_20261015_001', 'B1-K04-T01', 1000.00),
+('CTPN_90004', 'PNK_TP_20261015_001', 'B1-K04-T02', 1000.00),
+('CTPN_90005', 'PNK_TP_20261015_001', 'B2-K01-T01', 400.00);
+
+INSERT IGNORE INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
+('TK_TP_MULTI_01', NULL, 'LOTP_20261015_001', 'B1-K04-T01', 1000.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng'),
+('TK_TP_MULTI_02', NULL, 'LOTP_20261015_001', 'B1-K04-T02', 1000.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng'),
+('TK_TP_MULTI_03', NULL, 'LOTP_20261015_001', 'B2-K01-T01', 400.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng');
+
+INSERT IGNORE INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
+('LOTP_20261128_099', 'TP004', 'KHSX2026110105', '2026-11-28', '2027-05-28', 2500.00, 0.00, 'Đạt', 'Chờ nhập kho');
+
+INSERT IGNORE INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
+('LDPN_20261128_099', 'PYCN_20261122_001', NULL, 'LOTP_20261128_099', 'KHO_TP_01', 2500.00, '2026-11-28 08:30:00', 'NV003', 'Lô xuất khẩu cuối năm 2.500 hộp (test chia 3 kệ)', 'Chờ nhập kho');
+
+SET FOREIGN_KEY_CHECKS = 1;
