@@ -46,7 +46,7 @@ class mPhieuNhapTP {
                     COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
                     pnk.maPNK,
                     pnk.ngayNhapThucTe,
-                    pnk.maViTri AS viTriDaNhap,
+                    (SELECT GROUP_CONCAT(ct.maViTri ORDER BY ct.maChiTiet SEPARATOR ', ') FROM chitietphieunhap ct WHERE ct.maPNK = pnk.maPNK) AS viTriDaNhap,
                     pnk.ghiChu AS ghiChuNhapKho,
                     pnk.slThucNhap,
                     pnk.soLuongChenhLech,
@@ -265,22 +265,33 @@ class mPhieuNhapTP {
             }
             $maPNK = 'PNK_TP_' . $datePrefix . '_' . str_pad($nextSeq, 3, '0', STR_PAD_LEFT);
 
-            // 5. INSERT vào bảng PhieuNhapKho
+            // 5. INSERT vào bảng phieunhapkho + chitietphieunhap
             $stmtInsert = $this->conn->prepare("
-                INSERT INTO PhieuNhapKho 
-                (maPNK, maLenhDieuPhoi, maViTri, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai)
+                INSERT INTO phieunhapkho 
+                (maPNK, maLenhDieuPhoi, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai)
                 VALUES 
-                (:maPNK, :maLenh, :maViTri, NOW(), :nguoiLap, :slThucNhap, :soLuongChenhLech, :lyDoChenhLech, :ghiChu, 'Hoàn tất')
+                (:maPNK, :maLenh, NOW(), :nguoiLap, :slThucNhap, :soLuongChenhLech, :lyDoChenhLech, :ghiChu, 'Hoàn tất')
             ");
             $stmtInsert->execute([
                 ':maPNK'            => $maPNK,
                 ':maLenh'           => $maLenhDieuPhoi,
-                ':maViTri'          => $maViTri,
                 ':nguoiLap'         => $maNV,
                 ':slThucNhap'       => $slThuc,
                 ':soLuongChenhLech' => $soLuongChenhLech,
                 ':lyDoChenhLech'    => !empty(trim($lyDoChenhLech ?? '')) ? trim($lyDoChenhLech) : NULL,
                 ':ghiChu'           => !empty(trim($ghiChu ?? '')) ? trim($ghiChu) : NULL
+            ]);
+
+            $maCTPN = 'CTPN_' . substr(uniqid(), -8);
+            $stmtInsertCT = $this->conn->prepare("
+                INSERT INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap)
+                VALUES (:maCT, :maPNK, :maViTri, :soLuongNhap)
+            ");
+            $stmtInsertCT->execute([
+                ':maCT'          => $maCTPN,
+                ':maPNK'         => $maPNK,
+                ':maViTri'       => $maViTri,
+                ':soLuongNhap'   => $slThuc
             ]);
 
             // 6. CẬP NHẬT bảng LenhDieuPhoiNhap

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- CƠ SỞ DỮ LIỆU CHUẨN: HỆ THỐNG QUẢN LÝ KHO NHÀ MÁY BÁNH QUY (NHÓM VƯỢT QUA)
 -- Database  : quanlykho_vuotqua
--- Quy mô    : Đầy đủ 41 Bảng + Dữ liệu kiểm thử 6 phân hệ + 9 Views
+-- Quy mô    : Đầy đủ 42 Bảng (gồm bảng chitietphieunhap) + Dữ liệu kiểm thử 6 phân hệ + 9 Views
 -- Vai trò   : Đúng 6 vai trò theo Use Case Diagram (VT01..VT06)
 -- Ghi chú   : Đầu vào PhieuYeuCauNhap, PhieuYeuCauXuat, YeuCauXuatBoSung
 --             được tiếp nhận từ file Excel qua UC 1.1 (Quản lý kho).
@@ -1500,7 +1500,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- =====================================================================
 -- SCRIPT BỔ SUNG DỮ LIỆU TEST ĐẦY ĐỦ 6 MODULE (BASIC + EXCEPTION FLOWS)
--- Chạy ngay sau khi import file quanlykho_vuotqua.sql (41 bảng)
+-- Chạy ngay sau khi import file quanlykho_vuotqua.sql (42 bảng (gồm bảng chitietphieunhap))
 -- Mốc thời gian test: Cuối tháng 11/2026 (có sẵn dữ liệu Tháng 09, 10, 11)
 -- =====================================================================
 USE quanlykho_vuotqua;
@@ -2123,8 +2123,8 @@ INSERT IGNORE INTO phieuyeucaunhap
 ('PYCN_20261126_001', '2026-11-26', '2026-11-27', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101503', 'SX-PX3-20261126', 'Đang điều phối'),
 ('PYCN_20261125_001', '2026-11-25', '2026-11-26', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026102004', 'SX-PX4-20261125', 'Đang điều phối'),
 ('PYCN_20261124_002', '2026-11-24', '2026-11-25', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101503', 'SX-PX3-20261124', 'Đã kiểm định - Đạt'),
-('PYCN_20261123_001', '2026-11-23', '2026-11-24', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026102004', 'SX-PX4-20261123', 'Đã kiểm định - Không đạt'),
-('PYCN_20261122_001', '2026-11-22', '2026-11-23', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026110105', 'SX-PX1-20261122', 'Đã điều phối');
+('PYCN_20261123_002', '2026-11-23', '2026-11-24', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026102004', 'SX-PX4-20261123', 'Đã kiểm định - Không đạt'),
+('PYCN_20261122_002', '2026-11-22', '2026-11-23', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026110105', 'SX-PX1-20261122', 'Đã điều phối');
 
 -- 2. Thêm các Lô thành phẩm tương ứng (Đạt, Không đạt, Chờ kiểm định)
 INSERT IGNORE INTO lothanhpham
@@ -2144,13 +2144,13 @@ INSERT IGNORE INTO lothanhpham
 ('LOTP_20261125_001', 'TP010', 'KHSX2026102004', '2026-11-24', '2027-03-24', 500.00, 0.00, 'Đạt', 'Chờ điều phối'),
 ('LOTP_20261125_002', 'TP011', 'KHSX2026102004', '2026-11-24', '2027-02-24', 350.00, 0.00, 'Chờ kiểm định', 'Chờ điều phối'),
 -- Phiếu 6: 2 lô Đạt
-('LOTP_20261124_001', 'TP008', 'KHSX2026101503', '2026-11-23', '2027-05-23', 900.00, 0.00, 'Đạt', 'Chờ điều phối'),
-('LOTP_20261124_002', 'TP009', 'KHSX2026101503', '2026-11-23', '2027-05-23', 750.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261124_011', 'TP008', 'KHSX2026101503', '2026-11-23', '2027-05-23', 900.00, 0.00, 'Đạt', 'Chờ điều phối'),
+('LOTP_20261124_012', 'TP009', 'KHSX2026101503', '2026-11-23', '2027-05-23', 750.00, 0.00, 'Đạt', 'Chờ điều phối'),
 -- Phiếu 7: 1 lô Không đạt
-('LOTP_20261123_001', 'TP012', 'KHSX2026102004', '2026-11-22', '2027-04-22', 200.00, 0.00, 'Không đạt', 'Chờ điều phối'),
+('LOTP_20261123_011', 'TP012', 'KHSX2026102004', '2026-11-22', '2027-04-22', 200.00, 0.00, 'Không đạt', 'Chờ điều phối'),
 -- Phiếu 8 (Đã điều phối xong): 2 lô đã chuyển sang Chờ nhập kho
-('LOTP_20261122_001', 'TP001', 'KHSX2026110105', '2026-11-21', '2027-05-21', 700.00, 0.00, 'Đạt', 'Chờ nhập kho'),
-('LOTP_20261122_002', 'TP004', 'KHSX2026110105', '2026-11-21', '2027-05-21', 850.00, 0.00, 'Đạt', 'Chờ nhập kho');
+('LOTP_20261122_011', 'TP001', 'KHSX2026110105', '2026-11-21', '2027-05-21', 700.00, 0.00, 'Đạt', 'Chờ nhập kho'),
+('LOTP_20261122_012', 'TP004', 'KHSX2026110105', '2026-11-21', '2027-05-21', 850.00, 0.00, 'Đạt', 'Chờ nhập kho');
 
 -- 3. Thêm Chi tiết yêu cầu nhập cho 8 phiếu trên
 INSERT IGNORE INTO chitietyeucaunhap
@@ -2164,18 +2164,18 @@ INSERT IGNORE INTO chitietyeucaunhap
 ('CTYCN000107', 'PYCN_20261126_001', NULL, 'TP007', 600.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261126_002', 'Chờ xử lý'),
 ('CTYCN000108', 'PYCN_20261125_001', NULL, 'TP010', 500.00, 'Gói', '24 gói/thùng', 'LOTP_20261125_001', 'Chờ xử lý'),
 ('CTYCN000109', 'PYCN_20261125_001', NULL, 'TP011', 350.00, 'Hộp', '12 hộp/thùng', 'LOTP_20261125_002', 'Chờ xử lý'),
-('CTYCN000110', 'PYCN_20261124_002', NULL, 'TP008', 900.00, 'Hộp', '16 hộp/thùng', 'LOTP_20261124_001', 'Chờ xử lý'),
-('CTYCN000111', 'PYCN_20261124_002', NULL, 'TP009', 750.00, 'Hộp', '16 hộp/thùng', 'LOTP_20261124_002', 'Chờ xử lý'),
-('CTYCN000112', 'PYCN_20261123_001', NULL, 'TP012', 200.00, 'Hộp', '20 hộp/thùng (Chảy chip socola)', 'LOTP_20261123_001', 'Chờ xử lý'),
-('CTYCN000113', 'PYCN_20261122_001', NULL, 'TP001', 700.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261122_001', 'Đã điều phối'),
-('CTYCN000114', 'PYCN_20261122_001', NULL, 'TP004', 850.00, 'Gói', '20 gói/thùng', 'LOTP_20261122_002', 'Đã điều phối');
+('CTYCN000110', 'PYCN_20261124_002', NULL, 'TP008', 900.00, 'Hộp', '16 hộp/thùng', 'LOTP_20261124_011', 'Chờ xử lý'),
+('CTYCN000111', 'PYCN_20261124_002', NULL, 'TP009', 750.00, 'Hộp', '16 hộp/thùng', 'LOTP_20261124_012', 'Chờ xử lý'),
+('CTYCN000112', 'PYCN_20261123_002', NULL, 'TP012', 200.00, 'Hộp', '20 hộp/thùng (Chảy chip socola)', 'LOTP_20261123_011', 'Chờ xử lý'),
+('CTYCN000113', 'PYCN_20261122_002', NULL, 'TP001', 700.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261122_011', 'Đã điều phối'),
+('CTYCN000114', 'PYCN_20261122_002', NULL, 'TP004', 850.00, 'Gói', '20 gói/thùng', 'LOTP_20261122_012', 'Đã điều phối');
 
 -- 4. Thêm Lệnh điều phối nhập tương ứng cho các lô đã điều phối (Phiếu 4 & Phiếu 8)
 INSERT IGNORE INTO lenhdieuphoinhap
 (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
 ('LDPN_20261126_001', 'PYCN_20261126_001', NULL, 'LOTP_20261126_001', 'KHO_TP_01', 1200.00, '2026-11-26 10:00:00', 'NV004', 'Điều phối trước lô Oreo Vani 133g về Kho TP 01', 'Chờ nhập kho'),
-('LDPN_20261122_001', 'PYCN_20261122_001', NULL, 'LOTP_20261122_001', 'KHO_TP_01', 700.00, '2026-11-22 09:30:00', 'NV003', 'Điều phối Danisa 200g vào Kho TP 01', 'Chờ nhập kho'),
-('LDPN_20261122_002', 'PYCN_20261122_001', NULL, 'LOTP_20261122_002', 'KHO_TP_02', 850.00, '2026-11-22 09:35:00', 'NV003', 'Tách Cosy Marie 300g sang Kho TP 02', 'Chờ nhập kho');
+('LDPN_20261122_001', 'PYCN_20261122_002', NULL, 'LOTP_20261122_011', 'KHO_TP_01', 700.00, '2026-11-22 09:30:00', 'NV003', 'Điều phối Danisa 200g vào Kho TP 01', 'Chờ nhập kho'),
+('LDPN_20261122_002', 'PYCN_20261122_002', NULL, 'LOTP_20261122_012', 'KHO_TP_02', 850.00, '2026-11-22 09:35:00', 'NV003', 'Tách Cosy Marie 300g sang Kho TP 02', 'Chờ nhập kho');
 
 -- =========================================================================
 -- MIGRATION BẢNG THỨ 42: chitietphieunhap (NHẬP ĐA KỆ ĐỐI XỨNG chitietphieuxuat)
@@ -2246,23 +2246,29 @@ INSERT IGNORE INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap) VAL
 ('CTPN_90002', 'PNK_20261006_001', 'B2-K02-T03', 480.00);
 
 INSERT IGNORE INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
-('LOTP_20261015_001', 'TP001', 'KHSX2026100101', '2026-10-14', '2027-04-14', 2400.00, 2400.00, 'Đạt', 'Đã lưu kho');
+('LOTP_20261015_099', 'TP001', 'KHSX2026100101', '2026-10-14', '2027-04-14', 2400.00, 2400.00, 'Đạt', 'Đã lưu kho');
 
 INSERT IGNORE INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
-('LDPN_20261015_001', 'PYCN_20261025_001', NULL, 'LOTP_20261015_001', 'KHO_TP_01', 2400.00, '2026-10-15 08:00:00', 'NV003', 'Phân bổ mẻ lớn 2.400 hộp chia 3 kệ dãy B1', 'Đã nhập kho');
+('LDPN_20261015_001', 'PYCN_20261025_001', NULL, 'LOTP_20261015_099', 'KHO_TP_01', 2400.00, '2026-10-15 08:00:00', 'NV003', 'Phân bổ mẻ lớn 2.400 hộp chia 3 kệ dãy B1', 'Đã nhập kho');
 
 INSERT IGNORE INTO phieunhapkho (maPNK, maLenhDieuPhoi, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) VALUES
 ('PNK_TP_20261015_001', 'LDPN_20261015_001', '2026-10-15 10:30:00', 'NV006', 2400.00, 0.00, NULL, 'Đã xếp đủ 2.400 hộp lên 3 kệ Dãy B1', 'Hoàn tất');
 
 INSERT IGNORE INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap) VALUES
-('CTPN_90003', 'PNK_TP_20261015_001', 'B1-K04-T01', 1000.00),
-('CTPN_90004', 'PNK_TP_20261015_001', 'B1-K04-T02', 1000.00),
-('CTPN_90005', 'PNK_TP_20261015_001', 'B2-K01-T01', 400.00);
+('CTPN_90003', 'PNK_TP_20261015_001', 'B3-K03-T01', 1000.00),
+('CTPN_90004', 'PNK_TP_20261015_001', 'B3-K03-T02', 1000.00),
+('CTPN_90005', 'PNK_TP_20261015_001', 'B3-K03-T03', 400.00);
 
 INSERT IGNORE INTO tonkho (maTonKho, maLoNL, maLoTP, maViTri, slTon, soLuongTamGiu, ngayCapNhat, trangThai) VALUES
-('TK_TP_MULTI_01', NULL, 'LOTP_20261015_001', 'B1-K04-T01', 1000.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng'),
-('TK_TP_MULTI_02', NULL, 'LOTP_20261015_001', 'B1-K04-T02', 1000.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng'),
-('TK_TP_MULTI_03', NULL, 'LOTP_20261015_001', 'B2-K01-T01', 400.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng');
+('TK_TP_MULTI_01', NULL, 'LOTP_20261015_099', 'B3-K03-T01', 1000.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng'),
+('TK_TP_MULTI_02', NULL, 'LOTP_20261015_099', 'B3-K03-T02', 1000.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng'),
+('TK_TP_MULTI_03', NULL, 'LOTP_20261015_099', 'B3-K03-T03', 400.00, 0.00, '2026-10-15 10:30:00', 'Khả dụng');
+
+UPDATE vitrikho SET trangThaiSuDung = 'Đầy', trangThaiChuaHang = 'Khả dụng'
+WHERE maViTri IN ('B3-K03-T01', 'B3-K03-T02');
+UPDATE vitrikho SET trangThaiSuDung = 'Đang chứa', trangThaiChuaHang = 'Khả dụng'
+WHERE maViTri = 'B3-K03-T03';
+
 
 INSERT IGNORE INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai) VALUES
 ('LOTP_20261128_099', 'TP004', 'KHSX2026110105', '2026-11-28', '2027-05-28', 2500.00, 0.00, 'Đạt', 'Chờ nhập kho');
