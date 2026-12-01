@@ -1,15 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vPheDuyetXuatBoSung.php
- * =========================================================================
- * 📌 LƯU Ý QUAN TRỌNG DÀNH CHO BẠN:
- * 1. File này CHỈ dùng để viết mã HTML/CSS hiển thị giao diện cho người dùng.
- * 2. Header (đầu trang) và Footer (chân trang) đã được Controller tự động nạp sẵn, 
- *    bạn không cần nạp lại.
- * 3. TUYỆT ĐỐI KHÔNG gõ require, KHÔNG tạo Controller (new c...) hay Model tại đây.
- * 4. Toàn bộ dữ liệu từ CSDL sẽ do Controller nạp sang, bạn chỉ việc dùng biến PHP 
- *    để hiển thị (ví dụ dùng <?php foreach ($danhSach as $row): ?> để vẽ bảng).
+ * VIEW: vPheDuyetXuatBoSung.php
+ * Chức năng: Phê duyệt yêu cầu xuất bổ sung
+ * Use Case: UC 4.3 - Phê duyệt yêu cầu xuất bổ sung
+ * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

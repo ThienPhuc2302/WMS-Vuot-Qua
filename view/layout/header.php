@@ -18,10 +18,37 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BiscuitWMS - Hệ Thống Quản Lý Kho</title>
     <!-- CSRF Token & Kho dữ liệu WMS toàn cục cho toàn bộ hệ thống BiscuitWMS -->
-    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+    <meta name="csrf-token" content="<?= htmlspecialchars(CsrfHelper::getToken(), ENT_QUOTES, 'UTF-8') ?>">
     <script>
-        window.csrfToken = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
+        window.csrfToken = <?= json_encode(CsrfHelper::getToken()) ?>;
         window.wmsData = window.wmsData || {};
+
+        // 1. Tự động chèn csrf_token vào TẤT CẢ thẻ <form method="POST"> khi bấm Submit
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (form && String(form.method).toUpperCase() === 'POST') {
+                if (!form.querySelector('input[name="csrf_token"]')) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'csrf_token';
+                    input.value = window.csrfToken;
+                    form.appendChild(input);
+                }
+            }
+        });
+
+        // 2. Tự động chèn header X-CSRF-TOKEN vào TẤT CẢ lệnh fetch() POST
+        const _origFetch = window.fetch;
+        window.fetch = function (url, options = {}) {
+            const method = (options.method || 'GET').toUpperCase();
+            if (method === 'POST') {
+                options.headers = new Headers(options.headers || {});
+                if (!options.headers.has('X-CSRF-TOKEN')) {
+                    options.headers.set('X-CSRF-TOKEN', window.csrfToken);
+                }
+            }
+            return _origFetch.call(this, url, options);
+        };
     </script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>

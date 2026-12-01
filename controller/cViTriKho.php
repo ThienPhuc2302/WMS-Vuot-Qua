@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cViTriKho
+ * Chức năng: Quản lý vị trí hàng hóa
+ * Use Case: UC 6.3 - Quản lý vị trí hàng hóa
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 6 (thi gk/Module6_ThemUC.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class cViTriKho {
     private $model;
 

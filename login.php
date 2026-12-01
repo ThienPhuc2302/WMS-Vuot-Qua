@@ -7,24 +7,9 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-require_once __DIR__ . '/model/Database.php';
+require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/model/mTaiKhoan.php';
-
-// Bản đồ trang chuyển hướng mặc định theo mã vai trò từ CSDL (Chuẩn 6 vai trò dự án)
-$roleLanding = [
-    'VT01'        => 'vTaiKhoan',            // Quản trị viên (Admin) -> Quản lý tài khoản
-    'Admin'       => 'vTaiKhoan',
-    'VT02'        => 'vDieuPhoiXuatTP',      // Quản lý kho -> Điều phối xuất thành phẩm
-    'QuanLyKho'   => 'vDieuPhoiXuatTP',
-    'VT03'        => 'vPhieuNhapTP',         // Nhân viên kho (Thủ kho) -> Lập phiếu nhập thành phẩm
-    'NhanVienKho' => 'vPhieuNhapTP',
-    'VT05'        => 'vBienBanKiemKe',       // Nhóm kiểm kê -> Lập biên bản kiểm kê
-    'KiemKe'      => 'vBienBanKiemKe',
-    'VT06'        => 'vKiemDinhNL',          // Bộ phận QC -> Kiểm định nguyên liệu
-    'QC'          => 'vKiemDinhNL',
-    'VT07'        => 'vPhieuPheDuyet',       // Ban giám đốc -> Phê duyệt kiểm kê & tiêu hủy
-    'BanGiamDoc'  => 'vPhieuPheDuyet'
-];
+require_once __DIR__ . '/helper/PermissionHelper.php';
 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -81,9 +66,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'vaiTro'      => $user['vaiTro']
         ];
 
-        $landing = $roleLanding[$user['maVaiTro']] ?? ($roleLanding[$user['vaiTro']] ?? null);
+        // Đọc ma trận phân quyền trực tiếp từ bảng phanquyen và xác định trang khởi đầu
+        $perms   = PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $_SESSION['permissions'] = $perms;
+        $landing = PermissionHelper::getLandingPage($user['maVaiTro'], $perms);
         if (!$landing) {
-            $msg = "Lỗi phân quyền: Chưa cấu hình trang khởi đầu cho vai trò '{$user['vaiTro']}'!";
+            $msg = "Tài khoản thuộc vai trò '{$user['vaiTro']}' hiện chưa được cấp quyền truy cập chức năng nào trong hệ thống!";
+            unset($_SESSION['user'], $_SESSION['permissions']);
             if ($isAjax) {
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode(['success' => false, 'message' => $msg]);

@@ -2,8 +2,9 @@
 /**
  * =========================================================================
  * CONTROLLER: cPhieuNhapTP
- * Use Case: UC 3.4 - Lập phiếu nhập kho thành phẩm
- * Phụ trách: Nguyễn Hữu Lộc
+ * Chức năng: Lập phiếu nhập thành phẩm (Hỗ trợ phân bổ đa kệ)
+ * Use Case: UC 3.2 - Lập phiếu nhập thành phẩm
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
  * =========================================================================
  */
 class cPhieuNhapTP {
@@ -13,68 +14,65 @@ class cPhieuNhapTP {
         $this->model = new mPhieuNhapTP();
     }
 
-    /**
-     * Hiển thị giao diện chính Lập phiếu nhập kho thành phẩm
-     */
     public function index() {
-        // Lấy 100% dữ liệu trực tiếp từ CSDL MySQL. Nếu có lỗi, để Exception ném trực tiếp ra màn hình, tuyệt đối không nuốt lỗi thành mảng rỗng []
         $orders = $this->model->getDanhSachLenhDieuPhoi();
-        // Lấy tự động danh sách vị trí kệ thuộc Loại kho Thành phẩm từ CSDL, không cố định mã kho
         $shelves = $this->model->getViTriKhoKhaDung();
 
-        // Nhúng layout chuẩn và view
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vPhieuNhapTP.php';
         include __DIR__ . '/../view/layout/footer.php';
     }
 
     /**
-     * Tiếp nhận và xử lý lưu Phiếu Nhập Kho thành phẩm
+     * Tiếp nhận và xử lý lưu Phiếu Nhập Kho thành phẩm (Hỗ trợ danh sách đa kệ phanBoKe)
      */
     public function handleSave() {
+        header('Content-Type: application/json; charset=utf-8');
+
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Phương thức yêu cầu không hợp lệ!']);
+            echo json_encode(['success' => false, 'message' => 'Phương thức yêu cầu không hợp lệ!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
         $maNV = $_SESSION['user']['maNV'] ?? '';
         $maLenh = trim($_POST['maLenhDieuPhoi'] ?? '');
-        $maViTri = trim($_POST['maViTri'] ?? '');
         $ghiChu = trim($_POST['ghiChu'] ?? '');
-        $slThucNhap = isset($_POST['slThucNhap']) && $_POST['slThucNhap'] !== '' ? (float)$_POST['slThucNhap'] : null;
+        $slThucNhap = (isset($_POST['slThucNhap']) && $_POST['slThucNhap'] !== '') ? (float)$_POST['slThucNhap'] : null;
         $lyDoChenhLech = trim($_POST['lyDoChenhLech'] ?? '');
 
-        // Validation nghiệp vụ
+        // Tiếp nhận danh sách phân bổ đa kệ (JSON)
+        $phanBoKe = [];
+        $rawPhanBo = $_POST['phanBoKe'] ?? '';
+        if (!empty($rawPhanBo)) {
+            $decoded = json_decode($rawPhanBo, true);
+            if (is_array($decoded)) {
+                $phanBoKe = $decoded;
+            }
+        } elseif (!empty($_POST['maViTri']) && $slThucNhap !== null) {
+            // Tương thích ngược nếu request chỉ gửi 1 vị trí đơn lẻ
+            $phanBoKe = [[
+                'maViTri'     => trim($_POST['maViTri']),
+                'soLuongNhap' => $slThucNhap
+            ]];
+        }
+
         if (empty($maLenh)) {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Vui lòng chọn lệnh điều phối cần nhập kho!']);
+            echo json_encode(['success' => false, 'message' => 'Vui lòng chọn lệnh điều phối cần nhập kho!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
-        if (empty($maViTri)) {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Vui lòng chọn vị trí lưu kho (kệ)!']);
+        if ($slThucNhap === null || $slThucNhap <= 0) {
+            echo json_encode(['success' => false, 'message' => 'Số lượng thực nhận phải là số lớn hơn 0!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
-        if ($slThucNhap === null) {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Vui lòng nhập số lượng thực nhận!']);
+        if (empty($phanBoKe)) {
+            echo json_encode(['success' => false, 'message' => 'Vui lòng chọn ít nhất 1 vị trí kệ lưu kho và nhập số lượng phân bổ!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
-        if ($slThucNhap <= 0) {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Số lượng thực nhận phải lớn hơn 0!']);
-            exit();
-        }
-
-        // Gọi Model xử lý giao dịch CSDL
-        $result = $this->model->luuPhieuNhapKho($maLenh, $maViTri, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech);
-
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($result);
+        $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech);
+        echo json_encode($result, JSON_UNESCAPED_UNICODE);
         exit();
     }
 
@@ -82,42 +80,37 @@ class cPhieuNhapTP {
      * Lấy chi tiết phiếu nhập phục vụ xem/in phiếu
      */
     public function getPrintData() {
+        header('Content-Type: application/json; charset=utf-8');
+
         $maNV = $_SESSION['user']['maNV'] ?? '';
         if (empty($maNV)) {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại!']);
+            echo json_encode(['success' => false, 'message' => 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
-        // Kiểm tra quyền xem phiếu
         $maVaiTro = $_SESSION['user']['maVaiTro'] ?? '';
         $tenVaiTro = $_SESSION['user']['vaiTro'] ?? '';
-        $allowedRoles = ['VT03', 'NhanVienKho', 'VT02', 'QuanLyKho', 'VT07', 'BanGiamDoc'];
-        if (!in_array($maVaiTro, $allowedRoles) && !in_array($tenVaiTro, $allowedRoles)) {
-            header('HTTP/1.1 403 Forbidden');
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền truy cập dữ liệu phiếu nhập kho!']);
+        $allowedRoles = ['VT01', 'VT02', 'VT03', 'VT06', 'QuanTriVien', 'QuanLyKho', 'NhanVienKho', 'BanGiamDoc'];
+        if (!in_array($maVaiTro, $allowedRoles, true) && !in_array($tenVaiTro, $allowedRoles, true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền truy cập dữ liệu phiếu nhập kho!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
         $maPNK = trim($_GET['maPNK'] ?? '');
-        header('Content-Type: application/json; charset=utf-8');
         try {
             $data = $this->model->getChiTietPhieuNhap($maPNK);
             if (!$data) {
-                echo json_encode(['success' => false, 'message' => "Không tìm thấy dữ liệu phiếu nhập kho với mã: {$maPNK}"]);
+                echo json_encode(['success' => false, 'message' => "Không tìm thấy dữ liệu phiếu nhập kho với mã: {$maPNK}"], JSON_UNESCAPED_UNICODE);
             } else {
-                echo json_encode(['success' => true, 'data' => $data]);
+                echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
             }
         } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
         exit();
     }
 
-    /**
-     * Alias chuẩn MVC cho handleSave
-     */
     public function save() {
         $this->handleSave();
     }
