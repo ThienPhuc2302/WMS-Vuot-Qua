@@ -71,8 +71,12 @@ class cPhieuNhapTP {
             exit();
         }
 
-        $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech);
-        echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        try {
+            $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech);
+            echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
         exit();
     }
 
@@ -105,7 +109,7 @@ class cPhieuNhapTP {
             } else {
                 echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
             }
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
         exit();

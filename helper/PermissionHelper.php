@@ -67,39 +67,39 @@ class PermissionHelper {
             [
                 'id' => 'vDieuPhoiNhapTP', 'title' => 'Điều phối nhập thành phẩm', 'icon' => 'fa-solid fa-route',
                 'group' => 'grp_tp', 'groupTitle' => 'Quản lý Thành phẩm', 'groupIcon' => 'fa-solid fa-cookie-bite',
-                'cn' => 'CN010', 'rule' => 'view_and_approve'
+                'cn' => 'CN010', 'rule' => 'view'
             ],
             [
                 'id' => 'vDieuPhoiXuatTP', 'title' => 'Điều phối xuất thành phẩm', 'icon' => 'fa-solid fa-truck-fast',
                 'group' => 'grp_tp', 'groupTitle' => 'Quản lý Thành phẩm', 'groupIcon' => 'fa-solid fa-cookie-bite',
-                'cn' => 'CN012', 'rule' => 'view_and_approve'
+                'cn' => 'CN012', 'rule' => 'view'
             ],
             [
                 'id' => 'vPhieuNhapTP', 'title' => 'Lập phiếu nhập thành phẩm', 'icon' => 'fa-solid fa-box-archive',
                 'group' => 'grp_tp', 'groupTitle' => 'Quản lý Thành phẩm', 'groupIcon' => 'fa-solid fa-cookie-bite',
-                'cn' => 'CN010', 'rule' => 'view_no_approve'
+                'cn' => 'CN019', 'rule' => 'view'
             ],
             [
                 'id' => 'vPhieuXuatTP', 'title' => 'Lập phiếu xuất thành phẩm', 'icon' => 'fa-solid fa-truck-moving',
                 'group' => 'grp_tp', 'groupTitle' => 'Quản lý Thành phẩm', 'groupIcon' => 'fa-solid fa-cookie-bite',
-                'cn' => 'CN012', 'rule' => 'view_no_approve'
+                'cn' => 'CN020', 'rule' => 'view'
             ],
 
             // Nhóm Kho bãi & Xử lý sự cố
             [
                 'id' => 'vKho', 'title' => 'Quản lý danh sách kho', 'icon' => 'fa-solid fa-building',
                 'group' => 'grp_kho', 'groupTitle' => 'Kho bãi & Xử lý sự cố', 'groupIcon' => 'fa-solid fa-warehouse',
-                'cn' => 'CN015', 'rule' => 'view_and_create_edit'
+                'cn' => 'CN015', 'rule' => 'view'
             ],
             [
                 'id' => 'vViTriKho', 'title' => 'Quản lý vị trí hàng hóa', 'icon' => 'fa-solid fa-table-cells',
                 'group' => 'grp_kho', 'groupTitle' => 'Kho bãi & Xử lý sự cố', 'groupIcon' => 'fa-solid fa-warehouse',
-                'cn' => 'CN015', 'rule' => 'view_and_create_edit'
+                'cn' => 'CN021', 'rule' => 'view'
             ],
             [
                 'id' => 'vXuLyChenhLech', 'title' => 'Xử lý chênh lệch kiểm kê', 'icon' => 'fa-solid fa-scale-unbalanced',
                 'group' => 'grp_kho', 'groupTitle' => 'Kho bãi & Xử lý sự cố', 'groupIcon' => 'fa-solid fa-warehouse',
-                'cn' => 'CN018', 'rule' => 'view_edit_no_approve'
+                'cn' => 'CN018', 'rule' => 'view'
             ],
             [
                 'id' => 'vDeNghiTieuHuy', 'title' => 'Xử lý hàng hư hỏng/tiêu hủy', 'icon' => 'fa-solid fa-trash-can',
@@ -109,7 +109,7 @@ class PermissionHelper {
             [
                 'id' => 'vPhieuXuatTieuHuy', 'title' => 'Lập phiếu xuất kho tiêu hủy', 'icon' => 'fa-solid fa-file-circle-xmark',
                 'group' => 'grp_kho', 'groupTitle' => 'Kho bãi & Xử lý sự cố', 'groupIcon' => 'fa-solid fa-warehouse',
-                'cn' => 'CN018', 'rule' => 'view_no_edit_no_approve'
+                'cn' => 'CN022', 'rule' => 'view'
             ],
 
             // Nhóm QC & Kiểm kê
@@ -121,7 +121,7 @@ class PermissionHelper {
             [
                 'id' => 'vKiemDinhTP', 'title' => 'Kiểm định thành phẩm', 'icon' => 'fa-solid fa-vial-circle-check',
                 'group' => 'grp_qc', 'groupTitle' => 'Kiểm định chất lượng', 'groupIcon' => 'fa-solid fa-vial-circle-check',
-                'cn' => 'CN017', 'rule' => 'view'
+                'cn' => 'CN023', 'rule' => 'view'
             ],
             [
                 'id' => 'vBienBanKiemKe', 'title' => 'Lập biên bản kiểm kê', 'icon' => 'fa-solid fa-list-check',
@@ -132,12 +132,12 @@ class PermissionHelper {
             [
                 'id' => 'vPhieuPheDuyet', 'title' => 'Phê duyệt kiểm kê & tiêu hủy', 'icon' => 'fa-solid fa-check-double',
                 'group' => 'grp_duyet', 'groupTitle' => 'Phê duyệt & Kiểm kê', 'groupIcon' => 'fa-solid fa-stamp',
-                'cn' => 'CN018', 'rule' => 'view_and_approve'
+                'cn' => 'CN024', 'rule' => 'view'
             ],
             [
                 'id' => 'vDotKiemKe', 'title' => 'Ban hành kế hoạch kiểm kê', 'icon' => 'fa-solid fa-calendar-check',
                 'group' => 'grp_duyet', 'groupTitle' => 'Phê duyệt & Kiểm kê', 'groupIcon' => 'fa-solid fa-stamp',
-                'cn' => 'CN015', 'rule' => 'view_and_approve'
+                'cn' => 'CN025', 'rule' => 'view'
             ],
             [
                 'id' => 'vPheDuyetXuatBoSung', 'title' => 'Phê duyệt xuất bổ sung', 'icon' => 'fa-solid fa-file-circle-check',
@@ -154,12 +154,12 @@ class PermissionHelper {
             [
                 'id' => 'vTonKho', 'title' => 'Xem báo cáo tồn kho', 'icon' => 'fa-solid fa-boxes-stacked',
                 'group' => 'grp_bc', 'groupTitle' => 'Báo cáo & Thống kê', 'groupIcon' => 'fa-solid fa-chart-line',
-                'cn' => 'CN006', 'rule' => 'view'
+                'cn' => 'CN026', 'rule' => 'view'
             ],
             [
                 'id' => 'vBaoCaoThongKeTP', 'title' => 'Báo cáo thống kê', 'icon' => 'fa-solid fa-chart-area',
                 'group' => 'grp_bc', 'groupTitle' => 'Báo cáo & Thống kê', 'groupIcon' => 'fa-solid fa-chart-line',
-                'cn' => 'CN006', 'rule' => 'view'
+                'cn' => 'CN027', 'rule' => 'view'
             ]
         ];
     }

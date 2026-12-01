@@ -161,10 +161,12 @@ wmsData.finishedInboundOrders = (Array.isArray(initialDBOrders) ? initialDBOrder
 });
 wmsData.finishedInboundOrders = sortInboundOrdersByPriority(wmsData.finishedInboundOrders);
 
+var viewMode = 'list'; // 'list' | 'detail'
 var selectedIndex = 0;
 var orderCurrentPage = 1;
-var orderPageSize = 5;
+var orderPageSize = 10;
 var orderSearchKeyword = '';
+var orderStatusFilter = '';
 
 var shelfCurrentPage = 1;
 var shelfPageSize = 4;
@@ -202,30 +204,53 @@ function getWarehouseTotalFreeCapacity(tpOrder) {
     }, 0);
 }
 
+function hasValidActualQty(tpOrder) {
+    if (!tpOrder) return false;
+    var val = tpOrder.soLuongThucNhan;
+    if (val === '' || val === null || val === undefined || isNaN(Number(val))) return false;
+    var num = Number(val);
+    if (num <= 0) return false;
+    if (tpOrder.soLuongPhanBo !== null && num > tpOrder.soLuongPhanBo) return false;
+    return true;
+}
+
 function renderAllocationSummaryHtml(tpOrder) {
     var dvt = escapeHtml(tpOrder.donViTinh || 'ĐV');
-    var slThuc = (tpOrder.soLuongThucNhan !== '' && tpOrder.soLuongThucNhan !== null && !isNaN(Number(tpOrder.soLuongThucNhan)))
-        ? Number(tpOrder.soLuongThucNhan)
+    var rawVal = tpOrder.soLuongThucNhan;
+    var slThuc = (rawVal !== '' && rawVal !== null && rawVal !== undefined && !isNaN(Number(rawVal)))
+        ? Number(rawVal)
         : 0;
+    if (slThuc <= 0) {
+        return '<div class="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 flex items-center gap-2.5 text-xs text-amber-800">'
+            + '<i class="fa-solid fa-circle-info text-amber-600 text-sm shrink-0"></i>'
+            + '<span>Vui lòng nhập <strong>Số lượng thực nhận</strong> ở cột bên trái để bắt đầu chọn &amp; chia lên các ô kệ.</span>'
+            + '</div>';
+    }
+
+    if (tpOrder.soLuongPhanBo !== null && slThuc > tpOrder.soLuongPhanBo) {
+        return '<div class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 font-semibold flex items-center gap-2">'
+            + '<i class="fa-solid fa-circle-exclamation shrink-0"></i>'
+            + '<span>Số lượng thực nhận (' + slThuc.toLocaleString('vi-VN') + ') vượt quá phân bổ (' + Number(tpOrder.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + dvt + '). Vui lòng sửa lại!</span>'
+            + '</div>';
+    }
+
     var daPhanBo = getAllocatedTotal(tpOrder);
     var conLai = Math.round((slThuc - daPhanBo) * 100) / 100;
     var tongTrongKho = getWarehouseTotalFreeCapacity(tpOrder);
-    var isWarehouseShort = slThuc > 0 && slThuc > tongTrongKho;
+    var isWarehouseShort = slThuc > tongTrongKho;
 
     var boxClass = 'bg-slate-50 border-slate-200';
-    var badgeHtml = '<span class="text-xs font-semibold text-slate-600">Nhập SL thực nhận trước</span>';
+    var badgeHtml = '';
 
-    if (slThuc > 0) {
-        if (Math.abs(conLai) < 0.001) {
-            boxClass = 'bg-emerald-50/70 border-emerald-200';
-            badgeHtml = '<span class="text-xs font-bold text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Đã chia đủ 100%</span>';
-        } else if (conLai > 0) {
-            boxClass = 'bg-amber-50/70 border-amber-200';
-            badgeHtml = '<span class="text-xs font-bold text-amber-700">Còn lại: ' + conLai.toLocaleString('vi-VN') + ' ' + dvt + '</span>';
-        } else {
-            boxClass = 'bg-rose-50/70 border-rose-200';
-            badgeHtml = '<span class="text-xs font-bold text-rose-700">Vượt quá: ' + Math.abs(conLai).toLocaleString('vi-VN') + ' ' + dvt + '</span>';
-        }
+    if (Math.abs(conLai) < 0.001) {
+        boxClass = 'bg-emerald-50/70 border-emerald-200';
+        badgeHtml = '<span class="text-xs font-bold text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Đã chia đủ 100%</span>';
+    } else if (conLai > 0) {
+        boxClass = 'bg-amber-50/70 border-amber-200';
+        badgeHtml = '<span class="text-xs font-bold text-amber-700">Còn lại: ' + conLai.toLocaleString('vi-VN') + ' ' + dvt + '</span>';
+    } else {
+        boxClass = 'bg-rose-50/70 border-rose-200';
+        badgeHtml = '<span class="text-xs font-bold text-rose-700">Vượt quá: ' + Math.abs(conLai).toLocaleString('vi-VN') + ' ' + dvt + '</span>';
     }
 
     var warnHtml = isWarehouseShort
@@ -237,7 +262,7 @@ function renderAllocationSummaryHtml(tpOrder) {
 
     return '<div class="rounded-lg border px-3 py-2.5 ' + boxClass + '">'
         + '<div class="flex items-center justify-between gap-2 flex-wrap">'
-        + '<div class="text-xs text-slate-700">Đã xếp: <strong class="text-slate-900">' + daPhanBo.toLocaleString('vi-VN') + '</strong> / <strong>' + (slThuc > 0 ? slThuc.toLocaleString('vi-VN') : (tpOrder.soLuongPhanBo ? tpOrder.soLuongPhanBo.toLocaleString('vi-VN') : '0')) + ' ' + dvt + '</strong>'
+        + '<div class="text-xs text-slate-700">Đã xếp: <strong class="text-slate-900">' + daPhanBo.toLocaleString('vi-VN') + '</strong> / <strong>' + slThuc.toLocaleString('vi-VN') + ' ' + dvt + '</strong>'
         + ' <span class="text-slate-400">(' + tpOrder.phanBoKe.length + ' kệ)</span></div>'
         + badgeHtml
         + '</div>'
@@ -263,6 +288,22 @@ function updateAllocationSummaryDOM() {
     if (sumBox) sumBox.innerHTML = renderAllocationSummaryHtml(tpOrder);
     var chipsBox = document.getElementById('selectedShelvesChips');
     if (chipsBox) chipsBox.innerHTML = renderSelectedChipsHtml(tpOrder, isOrderCompleted(tpOrder));
+
+    var unlocked = isOrderCompleted(tpOrder) || hasValidActualQty(tpOrder);
+    var btnAuto = document.getElementById('btnAutoAllocateShelves');
+    if (btnAuto) {
+        btnAuto.disabled = !unlocked;
+        btnAuto.className = 'px-2.5 py-1 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap '
+            + (unlocked ? 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800 cursor-pointer' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60');
+    }
+    var panel = document.getElementById('shelfAllocationPanel');
+    if (panel) {
+        if (unlocked) {
+            panel.classList.remove('opacity-50', 'pointer-events-none', 'select-none');
+        } else {
+            panel.classList.add('opacity-50', 'pointer-events-none', 'select-none');
+        }
+    }
 }
 
 function renderCurrentView() {
@@ -284,6 +325,8 @@ function renderCurrentView() {
     // Lọc & phân trang bảng lệnh điều phối
     var kw = orderSearchKeyword.toLowerCase().trim();
     var filteredOrders = wmsData.finishedInboundOrders.filter(function(o) {
+        if (orderStatusFilter === 'PENDING' && isOrderCompleted(o)) return false;
+        if (orderStatusFilter === 'DONE' && !isOrderCompleted(o)) return false;
         if (!kw) return true;
         return String(o.maLenhDP || '').toLowerCase().includes(kw)
             || String(o.maLo || '').toLowerCase().includes(kw)
@@ -330,33 +373,55 @@ function renderCurrentView() {
 
     var allocMap = {};
     (tpOrder.phanBoKe || []).forEach(function(a) { allocMap[a.maViTri] = a.soLuongNhap; });
+    var hasActualQty = hasValidActualQty(tpOrder);
+    var allocationUnlocked = isDone || hasActualQty;
 
     container.innerHTML = `
 <div class="max-w-7xl mx-auto space-y-5 pb-0">
     <div>
+        <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+            <span>Quản lý Thành phẩm</span>
+            <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+            ${viewMode === 'detail' ? `
+                <button type="button" onclick="backToOrderList()" class="hover:text-amber-600 font-medium cursor-pointer transition">Lập phiếu nhập thành phẩm</button>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="text-slate-900 font-bold">${escapeHtml(tpOrder.maLenhDP)}</span>
+            ` : `
+                <span class="text-slate-800 font-semibold">Lập phiếu nhập thành phẩm</span>
+            `}
+        </nav>
         <h1 class="text-xl font-bold text-slate-900">Lập phiếu nhập thành phẩm</h1>
         <p class="text-sm text-slate-500 mt-1">Tiếp nhận lô thành phẩm từ phân xưởng theo lệnh điều phối và phân bổ lưu trữ lên một hoặc nhiều vị trí kệ</p>
     </div>
 
-    <!-- Bảng danh sách lệnh điều phối -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    ${viewMode === 'list' ? `
+    <!-- Bảng danh sách lệnh điều phối (Màn hình 1: Danh sách) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden view-transition-in">
         <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
                 <i class="fa-solid fa-list-check text-amber-600 text-lg"></i>
                 <h2 class="text-base font-bold text-slate-900 uppercase tracking-tight">DANH SÁCH LỆNH ĐIỀU PHỐI TIẾP NHẬN THÀNH PHẨM</h2>
             </div>
-            <div class="relative w-full sm:w-72">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                </span>
-                <input type="text" id="orderSearchInput" oninput="handleOrderSearch(this.value)" value="${escapeHtml(orderSearchKeyword)}"
-                    placeholder="Tìm mã lệnh, mã lô, bánh..."
-                    class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition">
-                ${orderSearchKeyword ? `
-                    <button type="button" onclick="clearOrderSearch()" title="Xóa tìm kiếm" class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
-                        <i class="fa-solid fa-xmark text-xs"></i>
-                    </button>
-                ` : ''}
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <select id="orderStatusFilter" onchange="handleOrderStatusChange(this.value)"
+                    class="py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 cursor-pointer transition">
+                    <option value="" ${orderStatusFilter === '' ? 'selected' : ''}>Tất cả trạng thái</option>
+                    <option value="PENDING" ${orderStatusFilter === 'PENDING' ? 'selected' : ''}>Chờ nhập kho</option>
+                    <option value="DONE" ${orderStatusFilter === 'DONE' ? 'selected' : ''}>Đã nhập kho</option>
+                </select>
+                <div class="relative flex-1 sm:w-64">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </span>
+                    <input type="text" id="orderSearchInput" oninput="handleOrderSearch(this.value)" value="${escapeHtml(orderSearchKeyword)}"
+                        placeholder="Tìm mã lệnh, mã lô, bánh..."
+                        class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition">
+                    ${orderSearchKeyword ? `
+                        <button type="button" onclick="clearOrderSearch()" title="Xóa tìm kiếm" class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    ` : ''}
+                </div>
             </div>
         </div>
         <div class="overflow-x-auto">
@@ -382,13 +447,18 @@ function renderCurrentView() {
                     ` : displayedOrders.map(function(orderItem) {
                         var globalIdx = wmsData.finishedInboundOrders.indexOf(orderItem);
                         return `
-                        <tr onclick="selectListItem(${globalIdx})" class="cursor-pointer transition ${globalIdx === selectedIndex ? 'bg-slate-100 font-medium' : 'hover:bg-slate-50'}">
+                        <tr onclick="selectListItem(${globalIdx})" class="group cursor-pointer transition ${globalIdx === selectedIndex ? 'border-l-4 border-l-amber-500 bg-amber-50/40 font-medium' : 'hover:bg-slate-50'}">
                             <td class="py-3.5 px-6 font-semibold text-slate-900">${escapeHtml(orderItem.maLenhDP)}</td>
                             <td class="py-3.5 px-4">${escapeHtml(orderItem.maLo)}</td>
                             <td class="py-3.5 px-4">${escapeHtml(orderItem.tenTP)}</td>
                             <td class="py-3.5 px-4 text-slate-600">${orderItem.phanXuong ? escapeHtml(orderItem.phanXuong) : '<span class="text-slate-400 italic">Chưa xác định</span>'}</td>
                             <td class="py-3.5 px-4 text-right font-semibold">${orderItem.soLuongPhanBo !== null ? Number(orderItem.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + escapeHtml(orderItem.donViTinh) : '<span class="text-rose-600 italic">Thiếu CSDL</span>'}</td>
-                            <td class="py-3.5 px-6">${renderStatusDot(orderItem.trangThai)}</td>
+                            <td class="py-3.5 px-6">
+                                <div class="flex items-center justify-between gap-2">
+                                    ${renderStatusDot(orderItem.trangThai)}
+                                    <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amber-600 transition" title="${isOrderCompleted(orderItem) ? 'Xem phiếu' : 'Lập phiếu'}"></i>
+                                </div>
+                            </td>
                         </tr>`;
                     }).join('')}
                 </tbody>
@@ -408,9 +478,9 @@ function renderCurrentView() {
             </div>
         </div>
     </div>
-
-    <!-- 2 Cột: Chi tiết phiếu nhập (7 cột) & Phân bổ đa kệ (5 cột) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    ` : `
+    <!-- 2 Cột: Chi tiết phiếu nhập (7 cột) & Phân bổ vị trí lưu trữ (5 cột) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch view-transition-in">
         <!-- Cột Trái -->
         <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
             <div>
@@ -422,37 +492,37 @@ function renderCurrentView() {
                     ${isDone && tpOrder.maPhieuNhap ? '<span class="px-2.5 py-1 rounded-md bg-slate-100 text-xs font-semibold text-slate-700 tracking-wider">' + escapeHtml(tpOrder.maPhieuNhap) + '</span>' : ''}
                 </div>
 
-                <div class="grid grid-cols-2 gap-x-5 gap-y-4 text-sm pt-3.5">
-                    <div>
-                        <span class="text-slate-500 block text-xs">Mã lệnh điều phối</span>
-                        <strong class="text-slate-900 mt-1 block">${escapeHtml(tpOrder.maLenhDP)}</strong>
+                <div class="grid grid-cols-2 gap-x-5 gap-y-3 text-sm pt-3.5">
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Mã lệnh điều phối</span>
+                        <span class="text-sm font-bold text-slate-900 mt-1 block">${escapeHtml(tpOrder.maLenhDP)}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Mã lô thành phẩm</span>
-                        <strong class="text-slate-900 mt-1 block">${escapeHtml(tpOrder.maLo)}</strong>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Mã lô thành phẩm</span>
+                        <span class="text-sm font-bold text-slate-900 mt-1 block">${escapeHtml(tpOrder.maLo)}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Tên thành phẩm</span>
-                        <strong class="text-slate-900 mt-1 block truncate" title="${escapeHtml(tpOrder.tenTP)}">${escapeHtml(tpOrder.tenTP)}</strong>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Tên thành phẩm</span>
+                        <span class="text-sm font-bold text-slate-900 mt-1 block truncate" title="${escapeHtml(tpOrder.tenTP)}">${escapeHtml(tpOrder.tenTP)}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Quy cách đóng gói</span>
-                        <strong class="text-slate-900 mt-1 block">${tpOrder.quyCach ? escapeHtml(tpOrder.quyCach) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</strong>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Quy cách đóng gói</span>
+                        <span class="text-sm font-medium text-slate-800 mt-1 block">${tpOrder.quyCach ? escapeHtml(tpOrder.quyCach) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Kho tiếp nhận</span>
-                        <strong class="text-slate-900 mt-1 block">${tpOrder.khoTiepNhan ? escapeHtml(tpOrder.khoTiepNhan) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</strong>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Kho tiếp nhận</span>
+                        <span class="text-sm font-medium text-slate-800 mt-1 block">${tpOrder.khoTiepNhan ? escapeHtml(tpOrder.khoTiepNhan) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Hạn sử dụng</span>
-                        <strong class="text-slate-900 mt-1 block">${(tpOrder.nsx && tpOrder.hsd) ? escapeHtml(tpOrder.nsx + ' – ' + tpOrder.hsd) : (tpOrder.hsd ? escapeHtml(tpOrder.hsd) : '<span class="text-slate-400 italic font-normal">Chưa có HSD</span>')}</strong>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Hạn sử dụng</span>
+                        <span class="text-sm font-medium text-slate-800 mt-1 block tabular-nums">${(tpOrder.nsx && tpOrder.hsd) ? escapeHtml(tpOrder.nsx + ' – ' + tpOrder.hsd) : (tpOrder.hsd ? escapeHtml(tpOrder.hsd) : '<span class="text-slate-400 italic font-normal">Chưa có HSD</span>')}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Người điều phối</span>
-                        <strong class="text-slate-900 mt-1 block">${tpOrder.nguoiDieuPhoi ? escapeHtml(tpOrder.nguoiDieuPhoi) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</strong>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Người điều phối</span>
+                        <span class="text-sm font-medium text-slate-800 mt-1 block">${tpOrder.nguoiDieuPhoi ? escapeHtml(tpOrder.nguoiDieuPhoi) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</span>
                     </div>
-                    <div>
-                        <span class="text-slate-500 block text-xs">Kiểm định chất lượng</span>
+                    <div class="border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-medium text-slate-600 block">Kiểm định chất lượng</span>
                         <div class="mt-1 flex items-center gap-2">${tpOrder.trangThaiQC ? renderStatusDot(tpOrder.trangThaiQC) : '<span class="text-slate-400 italic text-sm">Chưa kiểm định</span>'}</div>
                     </div>
                     <div>
@@ -490,12 +560,12 @@ function renderCurrentView() {
                 <div class="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <i class="fa-solid fa-table-cells text-amber-600 text-base"></i>
-                        <h3 class="text-base font-bold text-slate-900">${isDone ? 'Vị trí lưu trữ đã phân bổ' : 'Phân bổ vị trí lưu trữ (Đa kệ)'}</h3>
+                        <h3 class="text-base font-bold text-slate-900">${isDone ? 'Vị trí lưu trữ đã phân bổ' : 'Phân bổ vị trí lưu trữ'}</h3>
                     </div>
                     ${!isDone ? `
-                        <button type="button" onclick="autoAllocateShelves()"
-                            class="px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
-                            title="Tự động gợi ý chia lên các kệ còn trống liền kề">
+                        <button type="button" id="btnAutoAllocateShelves" onclick="autoAllocateShelves()" ${allocationUnlocked ? '' : 'disabled'}
+                            class="px-2.5 py-1 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap ${allocationUnlocked ? 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800 cursor-pointer' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'}"
+                            title="${allocationUnlocked ? 'Tự động gợi ý chia lên các kệ còn trống liền kề' : 'Vui lòng nhập Số lượng thực nhận trước'}">
                             <i class="fa-solid fa-wand-magic-sparkles text-[11px]"></i>
                             <span>Tự động chia kệ</span>
                         </button>
@@ -535,6 +605,7 @@ function renderCurrentView() {
                         <div id="selectedShelvesChips">${renderSelectedChipsHtml(tpOrder, false)}</div>
                     </div>
 
+                    <div id="shelfAllocationPanel" class="flex-1 flex flex-col transition-opacity ${allocationUnlocked ? '' : 'opacity-50 pointer-events-none select-none'}">
                     <!-- Bộ lọc Dãy / Kệ / Tầng -->
                     <div class="py-2.5 border-b border-slate-100 flex items-center gap-1.5">
                         <div class="grid grid-cols-3 gap-1.5 flex-1">
@@ -596,7 +667,7 @@ function renderCurrentView() {
                                         <input type="number" min="1" max="${vt.sucChuaConTrong}" step="any"
                                             value="${allocVal}"
                                             onclick="event.stopPropagation()"
-                                            oninput="updateShelfAllocationQty('${escapeHtml(vt.maViTri)}', this.value)"
+                                            oninput="updateShelfAllocationQty('${escapeHtml(vt.maViTri)}', this.value, this)"
                                             class="w-20 px-2 py-1 text-right text-xs font-bold border border-amber-400 rounded bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
                                             title="Số lượng xếp lên kệ ${escapeHtml(vt.maViTri)} (tối đa ${vt.sucChuaConTrong})">
                                     ` : statusBadge}
@@ -621,13 +692,15 @@ function renderCurrentView() {
                             </button>
                         </div>
                     </div>
+                    </div>
                 `}
             </div>
 
             <!-- Nút thao tác -->
             <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3 mt-auto">
-                <button type="button" onclick="window.print()"
-                    class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium flex items-center gap-2 whitespace-nowrap cursor-pointer">
+                <button type="button" onclick="window.print()" ${isDone ? '' : 'disabled'}
+                    title="${isDone ? 'In phiếu nhập kho' : 'Lưu phiếu nhập kho xong mới có thể in phiếu'}"
+                    class="px-4 py-2.5 rounded-lg border text-sm font-medium flex items-center gap-2 whitespace-nowrap transition ${isDone ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer' : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70'}">
                     <i class="fa-solid fa-print"></i><span>In phiếu</span>
                 </button>
                 <button type="button" id="btnSaveFinishedInbound" onclick="saveFinishedInbound()" ${isDone ? 'disabled' : ''}
@@ -638,16 +711,30 @@ function renderCurrentView() {
             </div>
         </div>
     </div>
+    `}
 </div>`;
+}
+
+function highlightOrderRow(idx) {
+    selectedIndex = idx;
+    renderCurrentView();
 }
 
 function selectListItem(idx) {
     selectedIndex = idx;
+    viewMode = 'detail';
     shelfCurrentPage = 1;
     selectedShelfDay = '';
     selectedShelfKe = '';
     selectedShelfTang = '';
     renderCurrentView();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function backToOrderList() {
+    viewMode = 'list';
+    renderCurrentView();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function changeOrderPage(p) {
@@ -671,6 +758,20 @@ function handleOrderSearch(val) {
 function clearOrderSearch() {
     orderSearchKeyword = '';
     orderCurrentPage = 1;
+    renderCurrentView();
+}
+
+function handleOrderStatusChange(val) {
+    orderStatusFilter = String(val || '');
+    orderCurrentPage = 1;
+    var firstMatchIdx = wmsData.finishedInboundOrders.findIndex(function(o) {
+        if (orderStatusFilter === 'PENDING' && isOrderCompleted(o)) return false;
+        if (orderStatusFilter === 'DONE' && !isOrderCompleted(o)) return false;
+        return true;
+    });
+    if (firstMatchIdx !== -1) {
+        selectedIndex = firstMatchIdx;
+    }
     renderCurrentView();
 }
 
@@ -710,14 +811,37 @@ function handleQuantityChange(val) {
     if (!tpOrder) return;
     var str = String(val).trim();
     var rowChenhLech = document.getElementById('rowLyDoChenhLech');
+    var inputEl = document.getElementById('inputSoLuongThucNhan');
+
     if (str === '') {
         tpOrder.soLuongThucNhan = '';
         if (rowChenhLech) rowChenhLech.classList.add('hidden');
+        if (inputEl) inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
         updateAllocationSummaryDOM();
         return;
     }
+
     var num = Number(val);
     tpOrder.soLuongThucNhan = isNaN(num) ? '' : num;
+
+    if (!isNaN(num) && tpOrder.soLuongPhanBo !== null && num > tpOrder.soLuongPhanBo) {
+        if (inputEl) inputEl.classList.add('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+        if (rowChenhLech) rowChenhLech.classList.add('hidden');
+        tpOrder.phanBoKe = [];
+        showToast('Số lượng thực nhận không được vượt quá số lượng phân bổ (' + Number(tpOrder.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + tpOrder.donViTinh + ')!', 'error');
+        renderCurrentView();
+        setTimeout(function() {
+            var el = document.getElementById('inputSoLuongThucNhan');
+            if (el) {
+                el.classList.add('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+                el.focus();
+                el.select();
+            }
+        }, 10);
+        return;
+    }
+
+    if (inputEl) inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
     if (rowChenhLech) {
         if (!isNaN(num) && num > 0 && tpOrder.soLuongPhanBo !== null && num < tpOrder.soLuongPhanBo) {
             rowChenhLech.classList.remove('hidden');
@@ -731,6 +855,12 @@ function handleQuantityChange(val) {
 function toggleShelfAllocation(maViTri) {
     var tpOrder = wmsData.finishedInboundOrders[selectedIndex];
     if (!tpOrder || isOrderCompleted(tpOrder)) return;
+
+    if (!hasValidActualQty(tpOrder)) {
+        showToast('Vui lòng nhập Số lượng thực nhận lớn hơn 0 trước khi chọn vị trí kệ!', 'error');
+        document.getElementById('inputSoLuongThucNhan')?.focus();
+        return;
+    }
 
     var idx = tpOrder.phanBoKe.findIndex(function(a) { return a.maViTri === maViTri; });
     if (idx !== -1) {
@@ -773,13 +903,22 @@ function clearShelfAllocations() {
     renderCurrentView();
 }
 
-function updateShelfAllocationQty(maViTri, val) {
+function updateShelfAllocationQty(maViTri, val, inputEl) {
     var tpOrder = wmsData.finishedInboundOrders[selectedIndex];
     if (!tpOrder) return;
     var item = tpOrder.phanBoKe.find(function(a) { return a.maViTri === maViTri; });
     if (!item) return;
     var num = Number(val);
-    item.soLuongNhap = isNaN(num) || num < 0 ? 0 : num;
+    if (isNaN(num) || num < 0) num = 0;
+
+    var shelf = defaultShelves.find(function(s) { return s.maViTri === maViTri; });
+    if (shelf && shelf.sucChuaToiDa > 0 && num > shelf.sucChuaConTrong) {
+        num = shelf.sucChuaConTrong;
+        if (inputEl) inputEl.value = num;
+        showToast('Kệ ' + maViTri + ' chỉ còn trống tối đa ' + Number(shelf.sucChuaConTrong).toLocaleString('vi-VN') + ' ' + (tpOrder.donViTinh || '') + '!', 'error');
+    }
+
+    item.soLuongNhap = num;
     updateAllocationSummaryDOM();
 }
 
@@ -791,17 +930,16 @@ function autoAllocateShelves() {
     var tpOrder = wmsData.finishedInboundOrders[selectedIndex];
     if (!tpOrder || isOrderCompleted(tpOrder)) return;
 
-    // Nếu chưa gõ Số lượng thực nhận -> mặc định lấy bằng Số lượng phân bổ
+    if (!hasValidActualQty(tpOrder)) {
+        showToast('Vui lòng nhập Số lượng thực nhận lớn hơn 0 trước khi tự động chia kệ!', 'error');
+        document.getElementById('inputSoLuongThucNhan')?.focus();
+        return;
+    }
     var slThuc = Number(tpOrder.soLuongThucNhan);
-    if (!slThuc || slThuc <= 0) {
-        if (tpOrder.soLuongPhanBo && tpOrder.soLuongPhanBo > 0) {
-            slThuc = Number(tpOrder.soLuongPhanBo);
-            tpOrder.soLuongThucNhan = slThuc;
-        } else {
-            showToast('Vui lòng nhập Số lượng thực nhận lớn hơn 0 trước khi tự động chia kệ!', 'error');
-            document.getElementById('inputSoLuongThucNhan')?.focus();
-            return;
-        }
+    if (tpOrder.soLuongPhanBo !== null && slThuc > tpOrder.soLuongPhanBo) {
+        showToast('Số lượng thực nhận (' + slThuc.toLocaleString('vi-VN') + ') vượt quá số lượng phân bổ (' + Number(tpOrder.soLuongPhanBo).toLocaleString('vi-VN') + ')! Không thể chia kệ.', 'error');
+        document.getElementById('inputSoLuongThucNhan')?.focus();
+        return;
     }
 
     var usableShelves = getTargetShelvesForOrder(tpOrder).filter(isShelfUsable);

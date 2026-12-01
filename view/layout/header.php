@@ -135,6 +135,20 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
         .erp-table tbody tr:hover td {
             background-color: #fafaf9;
         }
+        /* Hiệu ứng chuyển cảnh mượt chuẩn ERP (180ms) dùng chung toàn hệ thống */
+        @keyframes viewFadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .view-transition-in {
+            animation: viewFadeSlideIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
     </style>
     <script src="assets/js/main.js"></script>
 </head>
@@ -202,4 +216,4 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
 
         <!-- ==================== MAIN CONTENT + FOOTER ==================== -->
         <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-stone-100">
-            <main id="mainWorkspace" class="flex-1 overflow-y-auto p-5 md:p-6 pb-2">
+            <main id="mainWorkspace" class="flex-1 overflow-y-auto px-5 pt-5 pb-3 md:px-6 md:pt-6 md:pb-3">
