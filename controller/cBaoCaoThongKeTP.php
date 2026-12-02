@@ -28,7 +28,8 @@ class cBaoCaoThongKeTP
             $filters['maKho'],
             $filters['tuNgay'],
             $filters['denNgay'],
-            $filters['mucHSD']
+            $filters['mucHSD'],
+            $filters['comparePrev']
         );
         $currentUser = $_SESSION['user'] ?? null;
 
@@ -60,7 +61,8 @@ class cBaoCaoThongKeTP
                 $filters['maKho'],
                 $filters['tuNgay'],
                 $filters['denNgay'],
-                $filters['mucHSD']
+                $filters['mucHSD'],
+                $filters['comparePrev']
             );
 
             echo json_encode([
@@ -93,57 +95,62 @@ class cBaoCaoThongKeTP
             $filters['maKho'],
             $filters['tuNgay'],
             $filters['denNgay'],
-            $filters['mucHSD']
+            $filters['mucHSD'],
+            $filters['comparePrev']
         );
 
-        $ton = $data['tonKhoKPI'];
-        $nx  = $data['nhapXuatKPI'];
-        $ch  = $data['canHanKPI'];
-        $cd  = $data['choDuyetKPI'];
+        $kpis = $data['kpis'];
+        $dio  = $kpis['dio'];
+        $hsd  = $kpis['shelfLifeHealth'];
+        $qc   = $kpis['qcPassRate'];
+        $shr  = $kpis['shrinkageRate'];
 
         $sheet1Rows = [
             ['BÁO CÁO THỐNG KÊ TỔNG HỢP TOÀN NHÀ MÁY - BISCUITWMS'],
-            ['Phạm vi kho', $filters['maKho'] === 'ALL' ? 'Tất cả các kho' : $filters['maKho']],
-            ['Kỳ báo cáo', $filters['tuNgay'] . ' đến ' . $filters['denNgay']],
+            ['Phạm vi kho', $data['filters']['tenKhoDangChon'] . ' (' . $filters['maKho'] . ')'],
+            ['Kỳ báo cáo', $filters['tuNgay'] . ' đến ' . $filters['denNgay'] . ' (' . $data['filters']['soNgayKy'] . ' ngày)'],
             ['Thời điểm xuất', date('d/m/Y H:i:s')],
             [],
             ['Nhóm chỉ tiêu', 'Chỉ số chi tiết', 'Giá trị'],
-            ['Tồn kho hiện tại', 'Tổng tồn kho toàn hệ thống', (float)$ton['tongTonKho']],
-            ['Tồn kho hiện tại', 'Tồn kho Nguyên liệu (' . $ton['soLoNL'] . ' lô)', (float)$ton['tonNguyenLieu']],
-            ['Tồn kho hiện tại', 'Tồn kho Thành phẩm (' . $ton['soLoTP'] . ' lô)', (float)$ton['tonThanhPham']],
-            ['Tồn kho hiện tại', 'Đang tạm giữ / Chờ xuất / Chờ hủy', (float)$ton['tongTamGiu']],
-            ['Tồn kho hiện tại', 'Tỷ lệ lấp đầy sức chứa (%)', (float)$ton['tyLeLapDay']],
-            ['Nhập - Xuất trong kỳ', 'Tổng thực nhập kho (' . $nx['soPhieuNhap'] . ' phiếu)', (float)$nx['tongNhap']],
-            ['Nhập - Xuất trong kỳ', 'Tổng chênh lệch khi nhập', (float)$nx['tongChenhLechNhap']],
-            ['Nhập - Xuất trong kỳ', 'Tổng thực xuất kho (' . $nx['soPhieuXuat'] . ' phiếu)', (float)$nx['tongXuat']],
-            ['Cảnh báo FEFO', 'Tổng lô cận hạn / quá hạn (<= 30 ngày)', (int)$ch['tongLoCanHan']],
-            ['Cảnh báo FEFO', 'Lô Nguyên liệu cận hạn', (int)$ch['soLoNL']],
-            ['Cảnh báo FEFO', 'Lô Thành phẩm cận hạn', (int)$ch['soLoTP']],
-            ['Cảnh báo FEFO', 'Lô Khẩn cấp (< 15 ngày)', (int)$ch['soLoKhanCap']],
-            ['Hồ sơ chờ Giám đốc duyệt', 'Tổng hồ sơ chờ duyệt (vw_HoSoChoPheDuyet)', (int)$cd['tongChoDuyet']],
-            ['Hồ sơ chờ Giám đốc duyệt', 'Xử lý chênh lệch', (int)($cd['chiTiet']['Xử lý chênh lệch'] ?? 0)],
-            ['Hồ sơ chờ Giám đốc duyệt', 'Đề nghị tiêu hủy', (int)($cd['chiTiet']['Đề nghị tiêu hủy'] ?? 0)],
-            ['Hồ sơ chờ Giám đốc duyệt', 'Xử lý hàng hỏng', (int)($cd['chiTiet']['Xử lý hàng hỏng'] ?? 0)],
-            ['Hồ sơ chờ Giám đốc duyệt', 'Xuất bổ sung', (int)($cd['chiTiet']['Xuất bổ sung'] ?? 0)],
+            ['Vòng quay & Lưu lượng (DIO)', 'Vòng quay tồn kho DIO (ngày)', $dio['value'] !== null ? (float)$dio['value'] : 'Chưa xác định (Xuất = 0)'],
+            ['Vòng quay & Lưu lượng (DIO)', 'Tổng tồn kho hiện tại', (float)$dio['tongTonHienTai']],
+            ['Vòng quay & Lưu lượng (DIO)', 'Tổng thực nhập trong kỳ', (float)$dio['tongNhapKy']],
+            ['Vòng quay & Lưu lượng (DIO)', 'Tổng thực xuất trong kỳ', (float)$dio['tongXuatKy']],
+            ['Vòng quay & Lưu lượng (DIO)', 'Tốc độ xuất trung bình/ngày', (float)$dio['xuatTBNgay']],
+            ['Sức khỏe HSD (FEFO)', 'Tỷ lệ tồn kho an toàn (> 30 ngày) (%)', (float)$hsd['safePercent']],
+            ['Sức khỏe HSD (FEFO)', 'Tồn kho an toàn (> 30 ngày)', (float)$hsd['slAnToan']],
+            ['Sức khỏe HSD (FEFO)', 'Tồn kho rủi ro (<= 30 ngày)', (float)$hsd['slRuiRo']],
+            ['Sức khỏe HSD (FEFO)', 'Số lô cận hạn / quá hạn (<= 30 ngày)', (int)$hsd['soLoCanHan']],
+            ['Sức khỏe HSD (FEFO)', 'Số lô khẩn cấp (< 15 ngày)', (int)$hsd['soLoKhanCap']],
+            ['Sức khỏe HSD (FEFO)', 'Số lô quá hạn (<= 0 ngày)', (int)$hsd['soLoQuaHan']],
+            ['Chất lượng QC', 'Tỷ lệ QC đạt chuẩn (%)', $qc['passRate'] !== null ? (float)$qc['passRate'] : 'Chưa có biên bản'],
+            ['Chất lượng QC', 'Số lô đạt / Tổng lô kiểm định', $qc['passedLots'] . ' / ' . $qc['totalLots']],
+            ['Chất lượng QC', 'Tỷ lệ đạt Nguyên liệu (%)', $qc['nccPassRate'] !== null ? (float)$qc['nccPassRate'] : 'Chưa có'],
+            ['Chất lượng QC', 'Tỷ lệ đạt Thành phẩm (%)', $qc['sxPassRate'] !== null ? (float)$qc['sxPassRate'] : 'Chưa có'],
+            ['Hao hụt & Tổn thất', 'Tỷ lệ hao hụt & tổn thất (%)', (float)$shr['rate']],
+            ['Hao hụt & Tổn thất', 'Hàng hỏng (BB xử lý hàng hỏng)', (float)$shr['slHong']],
+            ['Hao hụt & Tổn thất', 'Đề nghị tiêu hủy', (float)$shr['slTieuHuy']],
+            ['Hao hụt & Tổn thất', 'Chênh lệch âm kiểm kê', (float)$shr['slLechAmKiemKe']],
+            ['Hao hụt & Tổn thất', 'Tổng tổn thất / Tổng lưu lượng', $shr['tongTonThat'] . ' / ' . $shr['tongLuuLuong']],
         ];
 
         $sheet2Rows = [
-            ['Mã kho', 'Tên kho', 'Loại kho', 'Bảo quản', 'Trạng thái', 'Sức chứa hiện tại', 'Sức chứa tối đa', 'Tỷ lệ lấp đầy (%)', 'Tồn thực tế (tonkho)'],
+            ['Mã kho', 'Tên kho', 'Loại kho', 'Trạng thái', 'Sức chứa hiện tại', 'Sức chứa tối đa', 'Tỷ lệ lấp đầy (%)', 'Nhập TB/ngày', 'Xuất TB/ngày', 'Tăng ròng/ngày', 'Dự báo chạm 90% (ngày)', 'Trạng thái dự báo'],
         ];
-        foreach ($data['dsKho'] as $k) {
-            $max = (float)$k['sucChuaToiDa'];
-            $cur = (float)$k['sucChuaHienTai'];
-            $pct = $max > 0 ? round(($cur / $max) * 100, 1) : 0.0;
+        foreach ($data['warehousePressure'] as $wp) {
             $sheet2Rows[] = [
-                $k['maKho'],
-                $k['tenKho'],
-                $k['loaiKho'],
-                $k['dieuKienBaoQuan'],
-                $k['trangThai'],
-                $cur,
-                $max,
-                $pct,
-                (float)$k['tongSlTonThucTe'],
+                $wp['maKho'],
+                $wp['tenKho'],
+                $wp['loaiKho'],
+                $wp['trangThai'],
+                (float)$wp['sucChuaHienTai'],
+                (float)$wp['sucChuaToiDa'],
+                (float)$wp['tyLeLapDay'],
+                (float)$wp['nhapTBNgay'],
+                (float)$wp['xuatTBNgay'],
+                (float)$wp['tocDoTangRongNgay'],
+                $wp['duBaoSoNgayCham90'] !== null ? (int)$wp['duBaoSoNgayCham90'] : '--',
+                $wp['trangThaiDuBao'],
             ];
         }
 
@@ -151,6 +158,9 @@ class cBaoCaoThongKeTP
             ['Loại hàng', 'Mã lô', 'Mã mặt hàng', 'Tên mặt hàng', 'ĐVT', 'Kho', 'Vị trí kệ', 'SL tồn', 'Ngày SX', 'Hạn sử dụng', 'Số ngày còn lại', 'Mức cảnh báo'],
         ];
         foreach ($data['dsLoCanHan'] as $lo) {
+            if ($filters['mucHSD'] === 'ALL' && (int)$lo['soNgayConLai'] > 30) {
+                continue;
+            }
             $sheet3Rows[] = [
                 $lo['loaiHang'],
                 $lo['maLo'],
@@ -168,16 +178,18 @@ class cBaoCaoThongKeTP
         }
 
         $sheet4Rows = [
-            ['Nhóm sự cố', 'Mã chứng từ', 'Ngày ghi nhận', 'Kho', 'Vị trí / Tham chiếu', 'SL ảnh hưởng', 'Nội dung / Lý do', 'Người lập', 'Trạng thái'],
+            ['Nhóm sự cố', 'Nhóm Pareto', 'Mã chứng từ', 'Ngày ghi nhận', 'Kho', 'Vị trí / Tham chiếu', 'SL ảnh hưởng', 'ĐVT', 'Nội dung / Lý do', 'Người lập', 'Trạng thái'],
         ];
         foreach ($data['dsRuiRoChenhLech'] as $rr) {
             $sheet4Rows[] = [
                 $rr['nhomSuCo'],
+                $rr['riskGroup'],
                 $rr['maChungTu'],
                 $rr['ngayGhiNhan'],
                 $rr['tenKho'],
                 $rr['viTri'],
                 (float)$rr['soLuongAnhHuong'],
+                $rr['donViTinh'],
                 $rr['noiDung'],
                 $rr['nguoiLap'],
                 $rr['trangThai'],
@@ -204,10 +216,12 @@ class cBaoCaoThongKeTP
      */
     private function resolveFilterParams(array $input): array
     {
-        $maKho   = trim((string)($input['maKho'] ?? 'ALL'));
-        $tuNgay  = trim((string)($input['tuNgay'] ?? ''));
-        $denNgay = trim((string)($input['denNgay'] ?? ''));
-        $mucHSD  = trim((string)($input['mucHSD'] ?? 'ALL'));
+        $maKho       = trim((string)($input['maKho'] ?? 'ALL'));
+        $tuNgay      = trim((string)($input['tuNgay'] ?? ''));
+        $denNgay     = trim((string)($input['denNgay'] ?? ''));
+        $mucHSD      = trim((string)($input['mucHSD'] ?? 'ALL'));
+        $compareRaw  = $input['comparePrev'] ?? '1';
+        $comparePrev = !in_array((string)$compareRaw, ['0', 'false', 'off'], true);
 
         if ($maKho === '') {
             $maKho = 'ALL';
@@ -223,10 +237,11 @@ class cBaoCaoThongKeTP
         }
 
         return [
-            'maKho'   => $maKho,
-            'tuNgay'  => $tuNgay,
-            'denNgay' => $denNgay,
-            'mucHSD'  => $mucHSD,
+            'maKho'       => $maKho,
+            'tuNgay'      => $tuNgay,
+            'denNgay'     => $denNgay,
+            'mucHSD'      => $mucHSD,
+            'comparePrev' => $comparePrev,
         ];
     }
 
