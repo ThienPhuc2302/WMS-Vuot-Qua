@@ -303,6 +303,30 @@ $jsonReportData = json_encode(
         </article>
     </section>
 
+    <!-- ==================== TẦNG 4: ĐỘNG LỰC NHẬP – XUẤT & DỰ BÁO 7 NGÀY (FULL-WIDTH) ==================== -->
+    <section class="w-full">
+        <article class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between bc-card">
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">Động lực Nhập &ndash; Xuất &amp; Dự báo 7 ngày tới</h2>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Nhịp lưu chuyển thực tế kết hợp đường dự báo xu hướng</p>
+                    </div>
+                    <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 no-print" role="group" aria-label="Chế độ hiển thị dòng chảy">
+                        <button type="button" data-mode="all"
+                            class="bc-trend-mode px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-colors cursor-pointer">Tất cả</button>
+                        <button type="button" data-mode="nl"
+                            class="bc-trend-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Nguyên liệu</button>
+                        <button type="button" data-mode="tp"
+                            class="bc-trend-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Thành phẩm</button>
+                    </div>
+                </div>
+                <div id="bcChartTrend" class="w-full h-[360px] mt-2"></div>
+            </div>
+            <div id="bcTrendFooter" class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"></div>
+        </article>
+    </section>
+
     <!-- ==================== TẦNG 2: 2 BIỂU ĐỒ CHỦ LỰC ==================== -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <!-- Trái (7 cột): Cảnh báo Tồn kho so với Định mức Tối thiểu -->
@@ -374,30 +398,6 @@ $jsonReportData = json_encode(
                 <p class="text-[11px] text-slate-500 mt-0.5">Click thanh để xem hồ sơ</p>
             </div>
             <div id="bcChartRisk" class="w-full h-[300px] mt-2"></div>
-        </article>
-    </section>
-
-    <!-- ==================== TẦNG 4: ĐỘNG LỰC NHẬP – XUẤT & DỰ BÁO 7 NGÀY (FULL-WIDTH) ==================== -->
-    <section class="w-full">
-        <article class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between bc-card">
-            <div>
-                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">Động lực Nhập &ndash; Xuất &amp; Dự báo 7 ngày tới</h2>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Nhịp lưu chuyển thực tế kết hợp đường dự báo xu hướng</p>
-                    </div>
-                    <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 no-print" role="group" aria-label="Chế độ hiển thị dòng chảy">
-                        <button type="button" data-mode="all"
-                            class="bc-trend-mode px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-colors cursor-pointer">Tất cả</button>
-                        <button type="button" data-mode="nl"
-                            class="bc-trend-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Nguyên liệu</button>
-                        <button type="button" data-mode="tp"
-                            class="bc-trend-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Thành phẩm</button>
-                    </div>
-                </div>
-                <div id="bcChartTrend" class="w-full h-[360px] mt-2"></div>
-            </div>
-            <div id="bcTrendFooter" class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"></div>
         </article>
     </section>
 
