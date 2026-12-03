@@ -1,15 +1,12 @@
 <?php
 /**
  * =========================================================================
- * GIAO DIỆN (VIEW): vDeNghiTieuHuy.php
- * =========================================================================
- * 📌 LƯU Ý QUAN TRỌNG DÀNH CHO BẠN:
- * 1. File này CHỈ dùng để viết mã HTML/CSS hiển thị giao diện cho người dùng.
- * 2. Header (đầu trang) và Footer (chân trang) đã được Controller tự động nạp sẵn, 
- *    bạn không cần nạp lại.
- * 3. TUYỆT ĐỐI KHÔNG gõ require, KHÔNG tạo Controller (new c...) hay Model tại đây.
- * 4. Toàn bộ dữ liệu từ CSDL sẽ do Controller nạp sang, bạn chỉ việc dùng biến PHP 
- *    để hiển thị (ví dụ dùng <?php foreach ($danhSach as $row): ?> để vẽ bảng).
+ * VIEW: vDeNghiTieuHuy.php
+ * Chức năng: Xử lý hàng hư hỏng/tiêu hủy
+ * Use Case: UC 4.4 - Xử lý hàng hư hỏng/tiêu hủy
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
 ?>

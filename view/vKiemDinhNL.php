@@ -1,5 +1,14 @@
 <?php
-
+/**
+ * =========================================================================
+ * VIEW: vKiemDinhNL.php
+ * Chức năng: Lập biên bản kiểm định nguyên liệu
+ * Use Case: UC 6.1 - Lập biên bản kiểm định nguyên liệu
+ * Phụ trách: Bộ phận QC (Role: VT06 / QC)
+ * Tài liệu: Module 6 (thi gk/Module6_ThemUC.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * =========================================================================
+ */
 $e = static function ($value) {
     return htmlspecialchars(
         (string) $value,

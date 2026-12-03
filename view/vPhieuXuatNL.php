@@ -1,8 +1,13 @@
 <?php
 /**
+ * =========================================================================
  * VIEW: vPhieuXuatNL.php
- * Use Case: Lập phiếu xuất nguyên liệu
- * Phụ trách: Trần Văn Sang (Giao diện đồng bộ Master chuẩn ERP)
+ * Chức năng: Lập phiếu xuất nguyên liệu
+ * Use Case: UC 2.3 - Lập phiếu xuất nguyên liệu
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 2 (thi gk/module2_sualai_second.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * =========================================================================
  */
 $isDaHoanTat = (isset($chiTiet['trangThai']) && ($chiTiet['trangThai'] === 'Đã xuất kho' || $chiTiet['trangThai'] === 'Đã hoàn tất'));
 ?>

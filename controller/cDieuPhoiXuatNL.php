@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cDieuPhoiXuatNL
+ * Chức năng: Điều phối xuất nguyên liệu theo FEFO
+ * Use Case: UC 2.4 - Điều phối xuất nguyên liệu theo FEFO
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 2 (thi gk/module2_sualai_second.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class cDieuPhoiXuatNL {
     private $model;
 

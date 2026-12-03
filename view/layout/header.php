@@ -18,10 +18,37 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BiscuitWMS - Hệ Thống Quản Lý Kho</title>
     <!-- CSRF Token & Kho dữ liệu WMS toàn cục cho toàn bộ hệ thống BiscuitWMS -->
-    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+    <meta name="csrf-token" content="<?= htmlspecialchars(CsrfHelper::getToken(), ENT_QUOTES, 'UTF-8') ?>">
     <script>
-        window.csrfToken = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
+        window.csrfToken = <?= json_encode(CsrfHelper::getToken()) ?>;
         window.wmsData = window.wmsData || {};
+
+        // 1. Tự động chèn csrf_token vào TẤT CẢ thẻ <form method="POST"> khi bấm Submit
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (form && String(form.method).toUpperCase() === 'POST') {
+                if (!form.querySelector('input[name="csrf_token"]')) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'csrf_token';
+                    input.value = window.csrfToken;
+                    form.appendChild(input);
+                }
+            }
+        });
+
+        // 2. Tự động chèn header X-CSRF-TOKEN vào TẤT CẢ lệnh fetch() POST
+        const _origFetch = window.fetch;
+        window.fetch = function (url, options = {}) {
+            const method = (options.method || 'GET').toUpperCase();
+            if (method === 'POST') {
+                options.headers = new Headers(options.headers || {});
+                if (!options.headers.has('X-CSRF-TOKEN')) {
+                    options.headers.set('X-CSRF-TOKEN', window.csrfToken);
+                }
+            }
+            return _origFetch.call(this, url, options);
+        };
     </script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -108,6 +135,20 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
         .erp-table tbody tr:hover td {
             background-color: #fafaf9;
         }
+        /* Hiệu ứng chuyển cảnh mượt chuẩn ERP (180ms) dùng chung toàn hệ thống */
+        @keyframes viewFadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .view-transition-in {
+            animation: viewFadeSlideIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
     </style>
     <script src="assets/js/main.js"></script>
 </head>
@@ -175,4 +216,4 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
 
         <!-- ==================== MAIN CONTENT + FOOTER ==================== -->
         <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-stone-100">
-            <main id="mainWorkspace" class="flex-1 overflow-y-auto p-5 md:p-6 pb-2">
+            <main id="mainWorkspace" class="flex-1 overflow-y-auto px-5 pt-5 pb-3 md:px-6 md:pt-6 md:pb-3">

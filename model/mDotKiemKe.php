@@ -1,4 +1,15 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mDotKiemKe
+ * Chức năng: Ban hành kế hoạch đợt kiểm kê
+ * Use Case: UC 4.5 - Ban hành kế hoạch đợt kiểm kê
+ * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Tài liệu: Module 4 (thi gk/Module4_DacTa_Lop_BSUCBanHanhKeHoachKK.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
+
 class mDotKiemKe {
     private $conn;
 

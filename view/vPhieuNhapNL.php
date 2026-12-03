@@ -1,8 +1,13 @@
 <?php
 /**
+ * =========================================================================
  * VIEW: vPhieuNhapNL.php
- * Use Case: UC 3.2 - Lập phiếu nhập nguyên liệu
- * Phụ trách: Trần Văn Sang
+ * Chức năng: Lập phiếu nhập nguyên liệu
+ * Use Case: UC 1.4 - Lập phiếu nhập nguyên liệu
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 1 (thi gk/Module_1_SuaUC1.1.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * =========================================================================
  */
 $isDaHoanTat = (isset($chiTiet['trangThai']) && $chiTiet['trangThai'] === 'Hoàn tất nhập kho');
 ?>

@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cBienBanKiemKe
+ * Chức năng: Lập biên bản kiểm kê
+ * Use Case: UC 5.2 - Lập biên bản kiểm kê
+ * Phụ trách: Nhóm kiểm kê (Role: VT05 / KiemKe)
+ * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class cBienBanKiemKe {
     private $model;
 

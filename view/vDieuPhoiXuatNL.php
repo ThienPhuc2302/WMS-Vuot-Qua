@@ -1,5 +1,14 @@
 <?php
-/** @var array<int, array<string, mixed>> $danhSachYeuCau */
+/**
+ * =========================================================================
+ * VIEW: vDieuPhoiXuatNL.php
+ * Chức năng: Điều phối xuất nguyên liệu theo FEFO
+ * Use Case: UC 2.4 - Điều phối xuất nguyên liệu theo FEFO
+ * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
+ * Tài liệu: Module 2 (thi gk/module2_sualai_second.docx)
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * =========================================================================
+ */
 /** @var string $maPhieuYeuCau */
 /** @var array<string, mixed>|null $yeuCauDangChon */
 /** @var array<int, array<string, mixed>> $deXuatFefo */

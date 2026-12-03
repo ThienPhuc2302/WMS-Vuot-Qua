@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * MODEL: mKiemDinhNL
+ * Chức năng: Lập biên bản kiểm định nguyên liệu
+ * Use Case: UC 6.1 - Lập biên bản kiểm định nguyên liệu
+ * Phụ trách: Bộ phận QC (Role: VT06 / QC)
+ * Tài liệu: Module 6 (thi gk/Module6_ThemUC.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class mKiemDinhNL {
     private $conn;
 
@@ -18,7 +28,8 @@ class mKiemDinhNL {
                 l.maNL,
                 n.tenNL,
                 n.donViTinh,
-                l.nhaCungCap,
+                ncc.tenNCC AS nhaCungCap,
+                l.maNCC,
                 l.ngaySanXuat,
                 l.hanSuDung,
                 l.soLuongLo,
@@ -26,8 +37,8 @@ class mKiemDinhNL {
                 l.trangThai
             FROM longuyenlieu l
             INNER JOIN nguyenlieu n ON n.maNL = l.maNL
+            LEFT JOIN nhacungcap ncc ON l.maNCC = ncc.maNCC
             WHERE l.trangThaiKiemDinh = 'Chờ kiểm định'
-              AND l.trangThai = 'Chờ kiểm định'
         ";
 
         $params = [];
@@ -61,7 +72,8 @@ class mKiemDinhNL {
                 l.maNL,
                 n.tenNL,
                 n.donViTinh,
-                l.nhaCungCap,
+                ncc.tenNCC AS nhaCungCap,
+                l.maNCC,
                 l.ngaySanXuat,
                 l.hanSuDung,
                 l.soLuongLo,
@@ -69,9 +81,9 @@ class mKiemDinhNL {
                 l.trangThai
             FROM longuyenlieu l
             INNER JOIN nguyenlieu n ON n.maNL = l.maNL
+            LEFT JOIN nhacungcap ncc ON l.maNCC = ncc.maNCC
             WHERE l.maLoNL = :maLoNL
               AND l.trangThaiKiemDinh = 'Chờ kiểm định'
-              AND l.trangThai = 'Chờ kiểm định'
             LIMIT 1
         ";
 
@@ -87,9 +99,9 @@ class mKiemDinhNL {
     public function getTieuChiNguyenLieu()
     {
         $sql = "
-            SELECT maTieuChi, tenTieuChi, quyChuan
+            SELECT maTieuChi, tenTieuChi, quyChuan, maNL
             FROM tieuchikiemdinh
-            WHERE loaiHang = 'Nguyên liệu'
+            WHERE maNL IS NOT NULL AND trangThai = 1
             ORDER BY maTieuChi
         ";
 
@@ -187,7 +199,6 @@ class mKiemDinhNL {
             if (
                 !$lo
                 || $lo['trangThaiKiemDinh'] !== 'Chờ kiểm định'
-                || $lo['trangThai'] !== 'Chờ kiểm định'
             ) {
                 throw new DomainException(
                     'Lô không còn ở trạng thái chờ kiểm định. '
@@ -278,12 +289,12 @@ class mKiemDinhNL {
                 );
             }
 
-            // Kiểm tra cả trạng thái cũ trong dữ liệu mẫu.
+            // Kiểm tra biên bản đã lập cho lô này chưa
             $stmtDaLap = $this->conn->prepare("
                 SELECT maBienBan
                 FROM bienbankiemdinh
-                WHERE loaiKiemDinh = 1
-                  AND maLo = :maLo
+                WHERE loaiKiemDinh = 'Nguyên liệu'
+                  AND maLoNL = :maLo
                   AND trangThaiBienBan IN (
                       'Đã xác nhận',
                       'Đã hoàn tất'
@@ -299,19 +310,7 @@ class mKiemDinhNL {
                 );
             }
 
-            // Lưu chi tiết trong cột TEXT sẵn có.
-            $tieuChiDanhGia = json_encode(
-                $chiTiet,
-                JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
-            );
-
-            if (strlen($tieuChiDanhGia) > 65535) {
-                throw new InvalidArgumentException(
-                    'Nội dung đánh giá vượt dung lượng cho phép.'
-                );
-            }
-
-            // Mã dài 18 ký tự, phù hợp VARCHAR(20).
+            // Mã biên bản chuẩn
             $maBienBan = 'KD'
                 . date('Ymd')
                 . strtoupper(bin2hex(random_bytes(4)));
@@ -320,10 +319,10 @@ class mKiemDinhNL {
                 INSERT INTO bienbankiemdinh (
                     maBienBan,
                     loaiKiemDinh,
-                    maLo,
+                    maLoNL,
+                    maLoTP,
                     ngayKiemDinh,
                     nguoiKiemDinh,
-                    tieuChiDanhGia,
                     ketQuaTongThe,
                     lyDoKhongDat,
                     ghiChu,
@@ -331,11 +330,11 @@ class mKiemDinhNL {
                 )
                 VALUES (
                     :maBienBan,
-                    1,
-                    :maLo,
+                    'Nguyên liệu',
+                    :maLoNL,
+                    NULL,
                     NOW(),
                     :nguoiKiemDinh,
-                    :tieuChiDanhGia,
                     :ketQuaTongThe,
                     :lyDoKhongDat,
                     :ghiChu,
@@ -345,9 +344,8 @@ class mKiemDinhNL {
 
             $stmtBB->execute([
                 ':maBienBan' => $maBienBan,
-                ':maLo' => $maLoNL,
+                ':maLoNL' => $maLoNL,
                 ':nguoiKiemDinh' => $maNV,
-                ':tieuChiDanhGia' => $tieuChiDanhGia,
                 ':ketQuaTongThe' => $ketQuaTongThe,
                 ':lyDoKhongDat' => $ketQuaTongThe === 'Không đạt'
                     ? $lyDoKhongDat
@@ -355,9 +353,30 @@ class mKiemDinhNL {
                 ':ghiChu' => $ghiChu !== '' ? $ghiChu : null
             ]);
 
+            // Lưu chi tiết từng tiêu chí vào bảng chitietkiemdinh
+            $stmtCT = $this->conn->prepare("
+                INSERT INTO chitietkiemdinh (
+                    maChiTiet, maBienBan, maTieuChi, giaTriDoThucTe, danhGia, ghiChu
+                ) VALUES (
+                    :maChiTiet, :maBienBan, :maTieuChi, :giaTriDoThucTe, :danhGia, :ghiChu
+                )
+            ");
+            $ctIndex = 1;
+            foreach ($chiTiet as $item) {
+                $maCT = 'CTKD' . date('Ymd') . str_pad($ctIndex++, 4, '0', STR_PAD_LEFT);
+                $stmtCT->execute([
+                    ':maChiTiet' => $maCT,
+                    ':maBienBan' => $maBienBan,
+                    ':maTieuChi' => $item['maTieuChi'],
+                    ':giaTriDoThucTe' => $item['giaTriDoThucTe'],
+                    ':danhGia' => $item['danhGia'],
+                    ':ghiChu' => !empty($item['ghiChu']) ? $item['ghiChu'] : null
+                ]);
+            }
+
             $trangThaiLo = $ketQuaTongThe === 'Đạt'
                 ? 'Chờ điều phối'
-                : 'Trả NCC';
+                : 'Khóa';
 
             // Chỉ thay đổi kết quả QC và trạng thái xử lý.
             // Không cập nhật bất kỳ số lượng tồn nào.

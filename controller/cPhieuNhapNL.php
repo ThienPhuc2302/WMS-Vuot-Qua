@@ -1,4 +1,14 @@
 <?php
+/**
+ * =========================================================================
+ * CONTROLLER: cPhieuNhapNL
+ * Chức năng: Lập phiếu nhập nguyên liệu
+ * Use Case: UC 1.4 - Lập phiếu nhập nguyên liệu
+ * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
+ * Tài liệu: Module 1 (thi gk/Module_1_SuaUC1.1.docx)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * =========================================================================
+ */
 class cPhieuNhapNL {
     private $model;
 
