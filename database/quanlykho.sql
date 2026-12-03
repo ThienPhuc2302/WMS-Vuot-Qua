@@ -683,24 +683,26 @@ CREATE TABLE phieuyeucaunhap (
   maNCC VARCHAR(20) DEFAULT NULL,
   maKeHoach VARCHAR(20) DEFAULT NULL,
   maChungTuGoc VARCHAR(50) DEFAULT NULL COMMENT 'Số PO, mã xưởng hoặc mã file Excel Import (UC 1.1)',
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ kiểm định',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ xác nhận',
   PRIMARY KEY (maPhieuYeuCau),
   KEY fk_pycn_ncc (maNCC),
   KEY fk_pycn_khsx (maKeHoach),
   CONSTRAINT fk_pycn_ncc FOREIGN KEY (maNCC) REFERENCES nhacungcap (maNCC),
   CONSTRAINT fk_pycn_khsx FOREIGN KEY (maKeHoach) REFERENCES kehoachsanxuat (maKeHoach),
   CONSTRAINT chk_pycn_loai CHECK (loaiYeuCau IN ('Nhập mới từ NCC', 'Nhập bổ sung', 'Nhập điều chỉnh', 'Nhập thành phẩm từ sản xuất')),
-  CONSTRAINT chk_pycn_tt CHECK (trangThai IN ('Chờ kiểm định', 'Đã kiểm định - Đạt', 'Đã kiểm định - Không đạt', 'Đang điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'))
+  CONSTRAINT chk_pycn_tt CHECK (trangThai IN ('Chờ xác nhận', 'Chờ kiểm định', 'Đã kiểm định - Đạt', 'Đã kiểm định - Không đạt', 'Đang điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 COMMENT='Phiếu yêu cầu nhập tiếp nhận qua Import Excel UC 1.1 (NCC hoặc Phân xưởng)';
 
 INSERT INTO phieuyeucaunhap (maPhieuYeuCau, ngayYeuCau, ngayGiaoDuKien, nguoiYeuCau, loaiYeuCau, maNCC, maKeHoach, maChungTuGoc, trangThai) VALUES
 ('PYCN_20261021_001', '2026-10-21', '2026-10-23', 'Trần Thanh Toàn', 'Nhập mới từ NCC', 'NCC01', NULL, 'EXCEL-NCC-20261021-01', 'Đã điều phối'),
 ('PYCN_20261022_001', '2026-10-22', '2026-10-25', 'Trần Bích Thuận', 'Nhập mới từ NCC', 'NCC02', NULL, 'EXCEL-NCC-20261022-01', 'Đã điều phối'),
-('PYCN_20261027_001', '2026-10-27', '2026-10-28', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC01', NULL, 'PO-NCC01-20261027-01', 'Chờ kiểm định'),
-('PYCN_20261027_002', '2026-10-27', '2026-10-29', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC04', NULL, 'PO-NCC04-20261027-02', 'Chờ kiểm định'),
+('PYCN_20261027_001', '2026-10-27', '2026-10-28', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC01', NULL, 'PO-NCC01-20261027-01', 'Chờ xác nhận'),
+('PYCN_20261027_002', '2026-10-27', '2026-10-29', 'Trần Thanh Toàn', 'Nhập bổ sung', 'NCC04', NULL, 'PO-NCC04-20261027-02', 'Chờ xác nhận'),
 ('PYCN_20261025_001', '2026-10-25', '2026-10-26', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026100101', 'EXCEL-PX1-20261025', 'Đã kiểm định - Đạt'),
-('PYCN_20261026_001', '2026-10-26', '2026-10-27', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101002', 'EXCEL-PX2-20261026', 'Đã điều phối');
+('PYCN_20261026_001', '2026-10-26', '2026-10-27', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101002', 'EXCEL-PX2-20261026', 'Đã điều phối'),
+('PYCN_20261203_001', '2026-12-03', '2026-12-04', 'Trần Bích Thuận', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026100101', 'EXCEL-PX1-20261203', 'Chờ xác nhận'),
+('PYCN_20261203_002', '2026-12-03', '2026-12-04', 'Trần Thanh Toàn', 'Nhập thành phẩm từ sản xuất', NULL, 'KHSX2026101002', 'EXCEL-PX2-20261203', 'Chờ xác nhận');
 
 -- BẢNG 20: chitietyeucaunhap
 CREATE TABLE chitietyeucaunhap (
@@ -736,7 +738,9 @@ INSERT INTO chitietyeucaunhap (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuC
 ('CTYCN000008', 'PYCN_20261025_001', NULL, 'TP001', 900.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261025_001', 'Chờ xử lý'),
 ('CTYCN000009', 'PYCN_20261025_001', NULL, 'TP003', 250.00, 'Hộp', '6 hộp/thùng (Lô lỗi QC)', 'LOTP_20261025_002', 'Chờ xử lý'),
 ('CTYCN000010', 'PYCN_20261026_001', NULL, 'TP001', 1200.00, 'Hộp', '24 hộp/thùng', 'LOTP_20261026_001', 'Đã điều phối'),
-('CTYCN000011', 'PYCN_20261026_001', NULL, 'TP004', 1500.00, 'Gói', '20 gói/thùng', 'LOTP_20261026_002', 'Đã điều phối');
+('CTYCN000011', 'PYCN_20261026_001', NULL, 'TP004', 1500.00, 'Gói', '20 gói/thùng', 'LOTP_20261026_002', 'Đã điều phối'),
+('CTYCN000021', 'PYCN_20261203_001', NULL, 'TP001', 500.00, 'Hộp', '24 hộp/thùng', NULL, 'Chờ xử lý'),
+('CTYCN000022', 'PYCN_20261203_002', NULL, 'TP004', 600.00, 'Gói', '20 gói/thùng', NULL, 'Chờ xử lý');
 
 -- BẢNG 21: lenhdieuphoinhap
 CREATE TABLE lenhdieuphoinhap (
@@ -822,23 +826,23 @@ CREATE TABLE phieuyeucauxuat (
   nguoiYeuCau VARCHAR(100) NOT NULL,
   lyDoXuat VARCHAR(255) DEFAULT NULL,
   tongSoLuong DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-  trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ điều phối',
+  trangThai VARCHAR(50) NOT NULL DEFAULT 'Chờ xác nhận',
   PRIMARY KEY (maPhieuYeuCau),
   KEY fk_pycx_khsx (maKeHoach),
   CONSTRAINT fk_pycx_khsx FOREIGN KEY (maKeHoach) REFERENCES kehoachsanxuat (maKeHoach),
   CONSTRAINT chk_pycx_loai CHECK (loaiYeuCau IN ('Xuất nguyên liệu', 'Xuất thành phẩm')),
   CONSTRAINT chk_pycx_sl CHECK (tongSoLuong >= 0),
-  CONSTRAINT chk_pycx_tt CHECK (trangThai IN ('Chờ điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'))
+  CONSTRAINT chk_pycx_tt CHECK (trangThai IN ('Chờ xác nhận', 'Chờ điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 COMMENT='Phiếu yêu cầu xuất nhập vào hệ thống qua Import Excel UC 1.1';
 
 INSERT INTO phieuyeucauxuat (maPhieuYeuCau, loaiYeuCau, maKeHoach, xuongYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, tongSoLuong, trangThai) VALUES
-('PYCX_20261027_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-10-27', 'Quản đốc Nguyễn Văn Hùng', 'Cấp bột mì số 8 và bơ lạt cho mẻ nướng Danisa ca sáng', 1500.00, 'Chờ điều phối'),
-('PYCX_20261027_002', 'Xuất nguyên liệu', 'KHSX2026101002', 'Phân xưởng đóng gói số 2', '2026-10-27', 'Tổ trưởng Trần Thị Mai', 'Xuất bột mì số 8 và đường tinh luyện cho bánh Cosy Marie', 2000.00, 'Chờ điều phối'),
+('PYCX_20261027_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-10-27', 'Quản đốc Nguyễn Văn Hùng', 'Cấp bột mì số 8 và bơ lạt cho mẻ nướng Danisa ca sáng', 1500.00, 'Chờ xác nhận'),
+('PYCX_20261027_002', 'Xuất nguyên liệu', 'KHSX2026101002', 'Phân xưởng đóng gói số 2', '2026-10-27', 'Tổ trưởng Trần Thị Mai', 'Xuất bột mì số 8 và đường tinh luyện cho bánh Cosy Marie', 2000.00, 'Chờ xác nhận'),
 ('PYCX_20261027_003', 'Xuất nguyên liệu', 'KHSX2026102004', 'Phân xưởng nướng đặc sản 4', '2026-10-27', 'Trưởng ca Đặng Thanh Tâm', 'Cấp đường tinh luyện làm bánh quy dừa Bến Tre', 300.00, 'Đã điều phối'),
 ('PYCX_20261026_001', 'Xuất nguyên liệu', 'KHSX2026100101', 'Phân xưởng nướng bánh số 1', '2026-10-26', 'Quản đốc Nguyễn Văn Hùng', 'Cấp nguyên liệu định kỳ mẻ nướng đầu tuần', 1000.00, 'Hoàn tất'),
-('PYCX_20261027_004', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Co.opmart Miền Nam', '2026-10-27', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng hợp đồng tuần 44 - Danisa & Cosy', 1300.00, 'Chờ điều phối'),
-('PYCX_20261027_005', 'Xuất thành phẩm', NULL, 'Chuỗi Cửa hàng Bách Hóa Xanh TP.HCM', '2026-10-27', 'Chuyên viên Đỗ Quốc Nam', 'Xuất bánh quy Oreo kem vani và cracker AFC', 1800.00, 'Chờ điều phối'),
+('PYCX_20261027_004', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Co.opmart Miền Nam', '2026-10-27', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng hợp đồng tuần 44 - Danisa & Cosy', 1300.00, 'Chờ xác nhận'),
+('PYCX_20261027_005', 'Xuất thành phẩm', NULL, 'Chuỗi Cửa hàng Bách Hóa Xanh TP.HCM', '2026-10-27', 'Chuyên viên Đỗ Quốc Nam', 'Xuất bánh quy Oreo kem vani và cracker AFC', 1800.00, 'Chờ xác nhận'),
 ('PYCX_20261027_006', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị WinMart Toàn Quốc', '2026-10-27', 'Giám đốc thu mua Vũ Hồng Quân', 'Xuất đơn Danisa hộp thiếc 454g', 700.00, 'Đã điều phối'),
 ('PYCX_20261026_002', 'Xuất thành phẩm', NULL, 'Hệ thống Siêu thị Co.opmart TP.HCM', '2026-10-26', 'Trưởng phòng KD Phạm Thu Hà', 'Đơn giao gấp tuần 43', 600.00, 'Hoàn tất');
 
