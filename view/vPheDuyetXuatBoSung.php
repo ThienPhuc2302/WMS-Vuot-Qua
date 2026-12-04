@@ -180,31 +180,27 @@
         $isDaDuyet = $chiTietYeuCau['isDaPheDuyet'];
     ?>
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <!-- Header khu vực chi tiết -->
+            <!-- Header khu vực chi tiết (không lặp mã phiếu ở tiêu đề) -->
             <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
                 <div class="flex flex-wrap items-center gap-3">
                     <i class="fa-solid fa-clipboard-check text-amber-600 text-lg"></i>
                     <h3 class="text-base font-bold text-slate-900">
-                        Chi tiết yêu cầu xuất bổ sung: <span class="font-mono text-amber-800"><?= htmlspecialchars($chiTietYeuCau['maBienBan']) ?></span>
+                        Chi tiết yêu cầu xuất bổ sung
                     </h3>
                     <?php if ($isChoDuyet): ?>
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                            <span>Chờ phê duyệt</span>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                            Chờ phê duyệt
+                        </span>
+                    <?php elseif (!empty($chiTietYeuCau['isTuChoi'])): ?>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">
+                            Đã từ chối
                         </span>
                     <?php else: ?>
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            <span>Đã phê duyệt</span>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Đã phê duyệt
                         </span>
                     <?php endif; ?>
                 </div>
-
-                <?php if ($isDaDuyet && !empty($chiTietYeuCau['maPhieuYeuCauBoSung'])): ?>
-                    <span class="px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-mono font-bold text-emerald-800">
-                        Phiếu xuất bổ sung: <?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSung']) ?> (<?= htmlspecialchars($chiTietYeuCau['trangThaiPhieuBoSung'] ?? 'Chờ xử lý') ?>)
-                    </span>
-                <?php endif; ?>
             </div>
 
             <!-- Hộp thông báo lỗi / cảnh báo nghiệp vụ -->
@@ -223,17 +219,31 @@
             <div class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Cột Trái (7 cột): Thông tin Biên bản thiếu hàng & Đề nghị xuất bổ sung -->
                 <div class="lg:col-span-7 rounded-xl border border-slate-200 p-5 bg-white space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div class="border-b border-slate-100 pb-3">
                         <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
                             <span>Thông tin biên bản thiếu hàng & đề nghị bổ sung</span>
                         </h4>
-                        <span class="text-xs font-mono text-slate-500">
-                            Mã PYC bổ sung dự kiến: <strong class="text-amber-800"><?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSung'] ?: $chiTietYeuCau['maPhieuYeuCauBoSungDuKien']) ?></strong>
-                        </span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <span class="text-slate-500 block text-xs">Mã yêu cầu xuất bổ sung</span>
+                            <strong class="text-slate-900 font-mono mt-1 block">
+                                <?= htmlspecialchars($chiTietYeuCau['maBienBan']) ?>
+                            </strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block text-xs">
+                                <?= $isDaDuyet && !empty($chiTietYeuCau['maPhieuYeuCauBoSung']) ? 'Mã Phiếu xuất bổ sung' : 'Mã PYC bổ sung dự kiến' ?>
+                            </span>
+                            <strong class="text-slate-900 font-mono mt-1 block">
+                                <?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSung'] ?: $chiTietYeuCau['maPhieuYeuCauBoSungDuKien']) ?>
+                                <?php if ($isDaDuyet && !empty($chiTietYeuCau['trangThaiPhieuBoSung'])): ?>
+                                    <span class="font-sans text-xs font-normal text-slate-600">(<?= htmlspecialchars($chiTietYeuCau['trangThaiPhieuBoSung']) ?>)</span>
+                                <?php endif; ?>
+                            </strong>
+                        </div>
                         <div>
                             <span class="text-slate-500 block text-xs">Thành phẩm bị thiếu</span>
                             <strong class="text-slate-900 mt-1 block">
@@ -275,36 +285,36 @@
                     </div>
 
                     <div class="space-y-3 text-sm">
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500 text-xs">Mã Phiếu xuất kho gốc:</span>
-                            <strong class="font-mono text-slate-900"><?= htmlspecialchars($chiTietYeuCau['maPXK']) ?></strong>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-black font-bold text-xs">Mã Phiếu xuất kho gốc:</span>
+                            <span class="font-mono font-normal text-black text-right"><?= htmlspecialchars($chiTietYeuCau['maPXK']) ?></span>
                         </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500 text-xs">Mã Lệnh điều phối gốc:</span>
-                            <strong class="font-mono text-slate-800"><?= htmlspecialchars($chiTietYeuCau['maLenhDieuPhoi'] ?? 'N/A') ?></strong>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-black font-bold text-xs">Mã Lệnh điều phối gốc:</span>
+                            <span class="font-mono font-normal text-black text-right"><?= htmlspecialchars($chiTietYeuCau['maLenhDieuPhoi'] ?? 'N/A') ?></span>
                         </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500 text-xs">Kho xuất hàng:</span>
-                            <strong class="text-slate-900"><?= htmlspecialchars($chiTietYeuCau['tenKho'] ?? ($chiTietYeuCau['maKho'] ?? 'N/A')) ?></strong>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-black font-bold text-xs">Kho xuất hàng:</span>
+                            <span class="font-normal text-black text-right"><?= htmlspecialchars($chiTietYeuCau['tenKho'] ?? ($chiTietYeuCau['maKho'] ?? 'N/A')) ?></span>
                         </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500 text-xs">Đơn vị nhận hàng:</span>
-                            <strong class="text-slate-900 text-right"><?= htmlspecialchars($chiTietYeuCau['donViYeuCau'] ?? 'N/A') ?></strong>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-black font-bold text-xs">Đơn vị nhận hàng:</span>
+                            <span class="font-normal text-black text-right"><?= htmlspecialchars($chiTietYeuCau['donViYeuCau'] ?? 'N/A') ?></span>
                         </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500 text-xs">Nhân viên xuất kho:</span>
-                            <strong class="text-slate-800"><?= htmlspecialchars($chiTietYeuCau['nguoiLapPXK'] ?? 'N/A') ?></strong>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-black font-bold text-xs">Nhân viên xuất kho:</span>
+                            <span class="font-normal text-black text-right"><?= htmlspecialchars($chiTietYeuCau['nguoiLapPXK'] ?? 'N/A') ?></span>
                         </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500 text-xs">Ngày xuất thực tế:</span>
-                            <strong class="text-slate-800">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-black font-bold text-xs">Ngày xuất thực tế:</span>
+                            <span class="font-normal text-black text-right">
                                 <?= !empty($chiTietYeuCau['ngayXuatThucTe']) ? date('d/m/Y H:i', strtotime($chiTietYeuCau['ngayXuatThucTe'])) : 'N/A' ?>
-                            </strong>
+                            </span>
                         </div>
                         <?php if (!empty($chiTietYeuCau['ghiChuPXK'])): ?>
                             <div class="pt-2 border-t border-slate-200">
-                                <span class="text-slate-500 block text-xs">Ghi chú Phiếu xuất kho gốc:</span>
-                                <span class="text-slate-700 text-xs mt-1 block"><?= htmlspecialchars($chiTietYeuCau['ghiChuPXK']) ?></span>
+                                <span class="text-black font-bold block text-xs">Ghi chú Phiếu xuất kho gốc:</span>
+                                <span class="text-black font-normal text-xs mt-1 block"><?= htmlspecialchars($chiTietYeuCau['ghiChuPXK']) ?></span>
                             </div>
                         <?php endif; ?>
                     </div>
@@ -342,7 +352,7 @@
             <?php endif; ?>
 
             <!-- KHU VỰC THAO TÁC: NÚT "TỪ CHỐI" VÀ "PHÊ DUYỆT" (MỤC 8, 9, 12) -->
-            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div id="actionFooterBar" class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="text-xs text-slate-500">
                     <?php if ($isChoDuyet): ?>
                         <span>Khi phê duyệt, hệ thống tự động tạo Phiếu yêu cầu xuất bổ sung mã <strong class="font-mono text-slate-700"><?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSungDuKien']) ?></strong> ở trạng thái <strong>"Chờ xử lý"</strong>.</span>
@@ -530,11 +540,15 @@ function confirmApproveSubmit() {
     });
 }
 
-// Form nhập lý do Từ chối (Mục 9)
+// Form nhập lý do Từ chối (Mục 9) - Ẩn khu vực 2 nút Từ chối / Phê duyệt khi mở form nhập lý do
 function openRejectForm() {
     hideActionError();
     const container = document.getElementById('rejectFormContainer');
+    const footerBar = document.getElementById('actionFooterBar');
     const input = document.getElementById('inputLyDoTuChoi');
+    if (footerBar) {
+        footerBar.classList.add('hidden');
+    }
     if (container) {
         container.classList.remove('hidden');
         if (input) {
@@ -544,9 +558,14 @@ function openRejectForm() {
 }
 
 function closeRejectForm() {
+    hideActionError();
     const container = document.getElementById('rejectFormContainer');
+    const footerBar = document.getElementById('actionFooterBar');
     const input = document.getElementById('inputLyDoTuChoi');
     if (container) container.classList.add('hidden');
+    if (footerBar) {
+        footerBar.classList.remove('hidden');
+    }
     if (input) {
         input.value = '';
         updateRejectCharCount(input);

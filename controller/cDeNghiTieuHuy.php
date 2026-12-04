@@ -47,34 +47,115 @@ class cDeNghiTieuHuy {
         $activeTab = ($rawTab === 'NL') ? 'NL' : 'TP';
         $keyword = trim($_GET['keyword'] ?? '');
         $maKhoFilter = trim($_GET['maKho'] ?? '');
-        $selectedMaTonKho = trim($_GET['tk'] ?? '');
+
+        $allowedLimits = [10, 20, 50];
+
+        // Phân trang Bảng 1: Danh sách lô tồn kho
+        $limitStock = (int)($_GET['limitStock'] ?? 10);
+        if (!in_array($limitStock, $allowedLimits, true)) {
+            $limitStock = 10;
+        }
+        $pgStock = max(1, (int)($_GET['pgStock'] ?? 1));
+
+        // Bộ lọc & Phân trang Bảng 2: Lịch sử đề nghị tiêu hủy
+        $danhSachTrangThai = ['Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã tiêu hủy', 'Nháp'];
+        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
+        if ($trangThaiHist !== '' && !in_array($trangThaiHist, $danhSachTrangThai, true)) {
+            $trangThaiHist = '';
+        }
+        $kwHist = trim($_GET['kwHist'] ?? '');
+        $limitHist = (int)($_GET['limitHist'] ?? 10);
+        if (!in_array($limitHist, $allowedLimits, true)) {
+            $limitHist = 10;
+        }
+        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
 
         // Lấy danh sách kho tương ứng với tab để lọc
         $danhSachKho = $this->model->getDanhSachKhoTheoLoai($activeTab);
 
-        // Lấy danh sách lô – vị trí đang tồn kho theo tab
-        $danhSachTonKho = $this->model->getDanhSachTonKhoTheoTab($activeTab, $keyword, $maKhoFilter);
-
-        // Lấy thông tin lô – vị trí đang chọn nếu người dùng bấm chọn
-        $selectedItem = null;
-        if (!empty($selectedMaTonKho)) {
-            foreach ($danhSachTonKho as $item) {
-                if ($item['maTonKho'] === $selectedMaTonKho) {
-                    $selectedItem = $item;
-                    break;
-                }
-            }
-            if (!$selectedItem) {
-                $selectedItem = $this->model->getChiTietTonKhoById($selectedMaTonKho);
-            }
+        // Đếm và lấy danh sách lô – vị trí đang tồn kho theo tab (LIMIT/OFFSET)
+        $totalStock = $this->model->countDanhSachTonKhoTheoTab($activeTab, $keyword, $maKhoFilter);
+        $totalPagesStock = max(1, (int)ceil($totalStock / $limitStock));
+        if ($pgStock > $totalPagesStock) {
+            $pgStock = $totalPagesStock;
         }
+        $offsetStock = ($pgStock - 1) * $limitStock;
+        $danhSachTonKho = $this->model->getDanhSachTonKhoTheoTab($activeTab, $keyword, $maKhoFilter, $limitStock, $offsetStock);
+        $fromStock = $totalStock > 0 ? ($offsetStock + 1) : 0;
+        $toStock = $totalStock > 0 ? min($offsetStock + count($danhSachTonKho), $totalStock) : 0;
 
-        // Lấy danh sách các đề nghị tiêu hủy / biên bản xử lý hàng hỏng đã lập
-        $danhSachDeNghi = $this->model->getDanhSachDeNghiDaLap($activeTab);
+        // Đếm và lấy lịch sử đề nghị tiêu hủy / biên bản xử lý hàng hỏng (LIMIT/OFFSET)
+        $totalHist = $this->model->countDanhSachDeNghiDaLap($activeTab, $trangThaiHist, $kwHist);
+        $totalPagesHist = max(1, (int)ceil($totalHist / $limitHist));
+        if ($pgHist > $totalPagesHist) {
+            $pgHist = $totalPagesHist;
+        }
+        $offsetHist = ($pgHist - 1) * $limitHist;
+        $danhSachDeNghi = $this->model->getDanhSachDeNghiDaLap($activeTab, $trangThaiHist, $kwHist, $limitHist, $offsetHist);
+        $fromHist = $totalHist > 0 ? ($offsetHist + 1) : 0;
+        $toHist = $totalHist > 0 ? min($offsetHist + count($danhSachDeNghi), $totalHist) : 0;
 
         // Nhúng layout chuẩn của nhóm và View
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vDeNghiTieuHuy.php';
+        include __DIR__ . '/../view/layout/footer.php';
+    }
+
+    /**
+     * Hiển thị trang riêng: Lập đề xuất xử lý hàng hư hỏng / tiêu hủy (UC 4.4)
+     */
+    public function create() {
+        if (!$this->checkPermission()) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
+        $maTonKho = trim($_GET['tk'] ?? '');
+        $rawTab = strtoupper(trim($_GET['tab'] ?? 'TP'));
+        $activeTab = ($rawTab === 'NL') ? 'NL' : 'TP';
+        $keyword = trim($_GET['keyword'] ?? '');
+        $maKhoFilter = trim($_GET['maKho'] ?? '');
+        $allowedLimits = [10, 20, 50];
+        $pgStock = max(1, (int)($_GET['pgStock'] ?? 1));
+        $rawLimitStock = (int)($_GET['limitStock'] ?? 10);
+        $limitStock = in_array($rawLimitStock, $allowedLimits, true) ? $rawLimitStock : 10;
+        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
+        $kwHist = trim($_GET['kwHist'] ?? '');
+        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
+        $rawLimitHist = (int)($_GET['limitHist'] ?? 10);
+        $limitHist = in_array($rawLimitHist, $allowedLimits, true) ? $rawLimitHist : 10;
+
+        $backParams = ['page' => 'vDeNghiTieuHuy', 'tab' => $activeTab];
+        if ($keyword !== '') $backParams['keyword'] = $keyword;
+        if ($maKhoFilter !== '') $backParams['maKho'] = $maKhoFilter;
+        if ($pgStock > 1) $backParams['pgStock'] = $pgStock;
+        if ($limitStock !== 10) $backParams['limitStock'] = $limitStock;
+        if ($trangThaiHist !== '') $backParams['trangThaiHist'] = $trangThaiHist;
+        if ($kwHist !== '') $backParams['kwHist'] = $kwHist;
+        if ($pgHist > 1) $backParams['pgHist'] = $pgHist;
+        if ($limitHist !== 10) $backParams['limitHist'] = $limitHist;
+        $backUrl = 'index.php?' . http_build_query($backParams);
+
+        $selectedItem = null;
+        $errorCreate = null;
+
+        if ($maTonKho === '') {
+            $errorCreate = 'Không xác định được lô hàng và vị trí cần lập đề xuất.';
+        } else {
+            try {
+                $selectedItem = $this->model->getChiTietTonKhoById($maTonKho);
+                if (!$selectedItem) {
+                    $errorCreate = 'Không tìm thấy dữ liệu tồn kho tại lô – vị trí đã chọn.';
+                } elseif ((float)$selectedItem['slKhaDung'] <= 0) {
+                    $errorCreate = 'Lô hàng tại vị trí này hiện không còn số lượng khả dụng để lập đề xuất.';
+                }
+            } catch (Exception $e) {
+                $errorCreate = $e->getMessage();
+            }
+        }
+
+        include __DIR__ . '/../view/layout/header.php';
+        include __DIR__ . '/../view/vDeNghiTieuHuyLapDeXuat.php';
         include __DIR__ . '/../view/layout/footer.php';
     }
 
@@ -171,5 +252,33 @@ class cDeNghiTieuHuy {
      */
     public function save() {
         $this->handleSubmitProposal();
+    }
+
+    /**
+     * Truy xuất file minh chứng an toàn (ngăn truy cập file tùy ý ngoài thư mục minh chứng)
+     */
+    public function viewMinhChung() {
+        if (!$this->checkPermission()) {
+            http_response_code(403);
+            exit('Không có quyền truy cập file minh chứng.');
+        }
+
+        $fileName = trim((string)($_GET['file'] ?? ''));
+        $filePath = $this->model->resolveMinhChungPath($fileName);
+        if ($filePath === null) {
+            http_response_code(404);
+            exit('Không tìm thấy file minh chứng.');
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($filePath) ?: 'application/octet-stream';
+        $safeBase = basename($filePath);
+
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . filesize($filePath));
+        header('Content-Disposition: inline; filename="' . $safeBase . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($filePath);
+        exit();
     }
 }

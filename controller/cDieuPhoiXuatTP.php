@@ -33,32 +33,74 @@ class cDieuPhoiXuatTP {
     }
 
     /**
-     * Hiển thị giao diện chính Điều phối xuất thành phẩm
+     * Hiển thị giao diện danh sách Phiếu yêu cầu xuất thành phẩm (Có phân trang server-side)
      */
     public function index() {
-        $user = $_SESSION['user'] ?? null;
         $keyword = trim($_GET['keyword'] ?? '');
         $trangThaiFilter = trim($_GET['trangThai'] ?? '');
 
-        // Lấy danh sách phiếu yêu cầu xuất TP
-        $danhSachPhieu = $this->model->getDanhSachPhieuYeuCau($keyword, $trangThaiFilter);
-
-        // Xác định phiếu được chọn mặc định
-        $selectedPYCId = trim($_GET['pyc'] ?? '');
-        if (empty($selectedPYCId) && !empty($danhSachPhieu)) {
-            // Ưu tiên chọn phiếu "Chờ điều phối" đầu tiên
-            foreach ($danhSachPhieu as $p) {
-                if (in_array($p['trangThai'], ['Chờ điều phối', 'Chờ xử lý'])) {
-                    $selectedPYCId = $p['maPhieuYeuCau'];
-                    break;
-                }
-            }
-            if (empty($selectedPYCId)) {
-                $selectedPYCId = $danhSachPhieu[0]['maPhieuYeuCau'];
-            }
+        $allowedLimits = [10, 20, 50];
+        $limit = (int)($_GET['limit'] ?? 10);
+        if (!in_array($limit, $allowedLimits, true)) {
+            $limit = 10;
         }
 
-        // Tính toán phân bổ FEFO cho phiếu đang được chọn
+        $currentPage = max(1, (int)($_GET['pg'] ?? 1));
+
+        // Đếm tổng số phiếu theo bộ lọc hiện tại
+        $totalRecords = $this->model->countDanhSachPhieuYeuCau($keyword, $trangThaiFilter);
+        $totalPages = max(1, (int)ceil($totalRecords / $limit));
+
+        // Bảo đảm không rơi vào trang rỗng nếu dữ liệu thay đổi
+        if ($currentPage > $totalPages) {
+            $currentPage = $totalPages;
+        }
+
+        $offset = ($currentPage - 1) * $limit;
+
+        // Lấy danh sách phiếu yêu cầu xuất TP theo LIMIT / OFFSET
+        $danhSachPhieu = $this->model->getDanhSachPhieuYeuCau($keyword, $trangThaiFilter, $limit, $offset);
+
+        $fromRecord = $totalRecords > 0 ? ($offset + 1) : 0;
+        $toRecord = $totalRecords > 0 ? min($offset + count($danhSachPhieu), $totalRecords) : 0;
+
+        // Nhúng layout chuẩn ERP và View danh sách
+        include __DIR__ . '/../view/layout/header.php';
+        include __DIR__ . '/../view/vDieuPhoiXuatTP.php';
+        include __DIR__ . '/../view/layout/footer.php';
+    }
+
+    /**
+     * Hiển thị trang riêng: Chi tiết phân bổ lô thành phẩm xuất kho (FEFO)
+     */
+    public function detail() {
+        $selectedPYCId = trim($_GET['pyc'] ?? '');
+        $keyword = trim($_GET['keyword'] ?? '');
+        $trangThaiFilter = trim($_GET['trangThai'] ?? '');
+
+        $allowedLimits = [10, 20, 50];
+        $limit = (int)($_GET['limit'] ?? 10);
+        if (!in_array($limit, $allowedLimits, true)) {
+            $limit = 10;
+        }
+        $currentPage = max(1, (int)($_GET['pg'] ?? 1));
+
+        // Tạo URL quay lại danh sách giữ nguyên trang, tìm kiếm và bộ lọc
+        $backParams = ['page' => 'vDieuPhoiXuatTP'];
+        if ($keyword !== '') {
+            $backParams['keyword'] = $keyword;
+        }
+        if ($trangThaiFilter !== '') {
+            $backParams['trangThai'] = $trangThaiFilter;
+        }
+        if ($currentPage > 1) {
+            $backParams['pg'] = $currentPage;
+        }
+        if ($limit !== 10) {
+            $backParams['limit'] = $limit;
+        }
+        $backUrl = 'index.php?' . http_build_query($backParams);
+
         $fefoData = null;
         $errorFefo = null;
         if (!empty($selectedPYCId)) {
@@ -67,11 +109,12 @@ class cDieuPhoiXuatTP {
             } catch (Exception $e) {
                 $errorFefo = $e->getMessage();
             }
+        } else {
+            $errorFefo = 'Không xác định được mã phiếu yêu cầu cần điều phối.';
         }
 
-        // Nhúng layout chuẩn ERP và View
         include __DIR__ . '/../view/layout/header.php';
-        include __DIR__ . '/../view/vDieuPhoiXuatTP.php';
+        include __DIR__ . '/../view/vDieuPhoiXuatTPChiTiet.php';
         include __DIR__ . '/../view/layout/footer.php';
     }
 

@@ -18,7 +18,98 @@ class mDeNghiTieuHuy {
     }
 
     /**
-     * Lấy danh sách lô hàng đang tồn kho theo loại hàng ('TP' hoặc 'NL')
+     * Xây dựng điều kiện WHERE và câu truy vấn cơ sở dùng chung cho đếm và lấy danh sách tồn kho theo Tab
+     */
+    private function buildQueryTonKhoTheoTab($loaiHangTab = 'TP', $keyword = '', $maKhoFilter = '') {
+        $tab = ($loaiHangTab === 'NL') ? 'NL' : 'TP';
+        $params = [];
+        $where = ["tk.slTon > 0"];
+
+        if (!empty($maKhoFilter)) {
+            $where[] = "vk.maKho = :maKho";
+            $params[':maKho'] = trim($maKhoFilter);
+        }
+
+        if ($tab === 'TP') {
+            $where[] = "tk.maLoTP IS NOT NULL";
+            if (!empty($keyword)) {
+                $where[] = "(
+                    tk.maLoTP LIKE :kw1
+                    OR tp.tenTP LIKE :kw2
+                    OR tp.maTP LIKE :kw3
+                    OR tk.maViTri LIKE :kw4
+                    OR k.tenKho LIKE :kw5
+                )";
+                $kwVal = '%' . trim($keyword) . '%';
+                $params[':kw1'] = $kwVal;
+                $params[':kw2'] = $kwVal;
+                $params[':kw3'] = $kwVal;
+                $params[':kw4'] = $kwVal;
+                $params[':kw5'] = $kwVal;
+            }
+            $whereSql = implode(' AND ', $where);
+            $fromJoin = "
+                FROM tonkho tk
+                INNER JOIN lothanhpham lotp ON tk.maLoTP = lotp.maLoTP
+                INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
+                INNER JOIN kho k ON vk.maKho = k.maKho
+                WHERE {$whereSql}
+            ";
+        } else {
+            $where[] = "tk.maLoNL IS NOT NULL";
+            if (!empty($keyword)) {
+                $where[] = "(
+                    tk.maLoNL LIKE :kw1
+                    OR nl.tenNL LIKE :kw2
+                    OR nl.maNL LIKE :kw3
+                    OR tk.maViTri LIKE :kw4
+                    OR k.tenKho LIKE :kw5
+                )";
+                $kwVal = '%' . trim($keyword) . '%';
+                $params[':kw1'] = $kwVal;
+                $params[':kw2'] = $kwVal;
+                $params[':kw3'] = $kwVal;
+                $params[':kw4'] = $kwVal;
+                $params[':kw5'] = $kwVal;
+            }
+            $whereSql = implode(' AND ', $where);
+            $fromJoin = "
+                FROM tonkho tk
+                INNER JOIN longuyenlieu lonl ON tk.maLoNL = lonl.maLoNL
+                INNER JOIN nguyenlieu nl ON lonl.maNL = nl.maNL
+                LEFT JOIN nhacungcap ncc ON lonl.maNCC = ncc.maNCC
+                INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
+                INNER JOIN kho k ON vk.maKho = k.maKho
+                WHERE {$whereSql}
+            ";
+        }
+
+        return [
+            'tab'      => $tab,
+            'fromJoin' => $fromJoin,
+            'params'   => $params
+        ];
+    }
+
+    /**
+     * Đếm tổng số dòng tồn kho (Lô – Vị trí) theo Tab phục vụ phân trang server-side
+     */
+    public function countDanhSachTonKhoTheoTab($loaiHangTab = 'TP', $keyword = '', $maKhoFilter = '') {
+        try {
+            $q = $this->buildQueryTonKhoTheoTab($loaiHangTab, $keyword, $maKhoFilter);
+            $sql = "SELECT COUNT(*) {$q['fromJoin']}";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($q['params']);
+            return (int)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Lỗi mDeNghiTieuHuy::countDanhSachTonKhoTheoTab: " . $e->getMessage());
+            throw new Exception("Lỗi khi đếm danh sách tồn kho.");
+        }
+    }
+
+    /**
+     * Lấy danh sách lô hàng đang tồn kho theo loại hàng ('TP' hoặc 'NL'), hỗ trợ LIMIT/OFFSET
      * Chỉ lấy các dòng tồn kho thực tế > 0 (tk.slTon > 0)
      * Tính toán rõ:
      * - slTonThucTe = tk.slTon
@@ -26,36 +117,19 @@ class mDeNghiTieuHuy {
      * - slDaKhoaChatLuong = max(0, tk.soLuongTamGiu - slDaGiuXuat)
      * - slKhaDung = max(0, tk.slTon - tk.soLuongTamGiu)
      */
-    public function getDanhSachTonKhoTheoTab($loaiHangTab = 'TP', $keyword = '', $maKhoFilter = '') {
+    public function getDanhSachTonKhoTheoTab($loaiHangTab = 'TP', $keyword = '', $maKhoFilter = '', $limit = null, $offset = 0) {
         try {
-            $tab = ($loaiHangTab === 'NL') ? 'NL' : 'TP';
-            $params = [];
-            $where = ["tk.slTon > 0"];
+            $q = $this->buildQueryTonKhoTheoTab($loaiHangTab, $keyword, $maKhoFilter);
+            $tab = $q['tab'];
+            $fromJoin = $q['fromJoin'];
+            $params = $q['params'];
 
-            if (!empty($maKhoFilter)) {
-                $where[] = "vk.maKho = :maKho";
-                $params[':maKho'] = trim($maKhoFilter);
+            $limitSql = '';
+            if ($limit !== null && (int)$limit > 0) {
+                $limitSql = " LIMIT :limit OFFSET :offset";
             }
 
             if ($tab === 'TP') {
-                $where[] = "tk.maLoTP IS NOT NULL";
-                if (!empty($keyword)) {
-                    $where[] = "(
-                        tk.maLoTP LIKE :kw1
-                        OR tp.tenTP LIKE :kw2
-                        OR tp.maTP LIKE :kw3
-                        OR tk.maViTri LIKE :kw4
-                        OR k.tenKho LIKE :kw5
-                    )";
-                    $kwVal = '%' . trim($keyword) . '%';
-                    $params[':kw1'] = $kwVal;
-                    $params[':kw2'] = $kwVal;
-                    $params[':kw3'] = $kwVal;
-                    $params[':kw4'] = $kwVal;
-                    $params[':kw5'] = $kwVal;
-                }
-
-                $whereSql = implode(' AND ', $where);
                 $sql = "
                     SELECT 
                         tk.maTonKho,
@@ -90,33 +164,10 @@ class mDeNghiTieuHuy {
                               AND ct.maViTri = tk.maViTri
                               AND l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')
                         ), 0) AS slDaGiuXuatRaw
-                    FROM tonkho tk
-                    INNER JOIN lothanhpham lotp ON tk.maLoTP = lotp.maLoTP
-                    INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                    INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
-                    INNER JOIN kho k ON vk.maKho = k.maKho
-                    WHERE {$whereSql}
-                    ORDER BY lotp.hanSuDung ASC, tk.maLoTP ASC, tk.maViTri ASC
+                    {$fromJoin}
+                    ORDER BY lotp.hanSuDung ASC, tk.maLoTP ASC, tk.maViTri ASC{$limitSql}
                 ";
             } else {
-                $where[] = "tk.maLoNL IS NOT NULL";
-                if (!empty($keyword)) {
-                    $where[] = "(
-                        tk.maLoNL LIKE :kw1
-                        OR nl.tenNL LIKE :kw2
-                        OR nl.maNL LIKE :kw3
-                        OR tk.maViTri LIKE :kw4
-                        OR k.tenKho LIKE :kw5
-                    )";
-                    $kwVal = '%' . trim($keyword) . '%';
-                    $params[':kw1'] = $kwVal;
-                    $params[':kw2'] = $kwVal;
-                    $params[':kw3'] = $kwVal;
-                    $params[':kw4'] = $kwVal;
-                    $params[':kw5'] = $kwVal;
-                }
-
-                $whereSql = implode(' AND ', $where);
                 $sql = "
                     SELECT 
                         tk.maTonKho,
@@ -151,19 +202,20 @@ class mDeNghiTieuHuy {
                               AND ct.maViTri = tk.maViTri
                               AND l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')
                         ), 0) AS slDaGiuXuatRaw
-                    FROM tonkho tk
-                    INNER JOIN longuyenlieu lonl ON tk.maLoNL = lonl.maLoNL
-                    INNER JOIN nguyenlieu nl ON lonl.maNL = nl.maNL
-                    LEFT JOIN nhacungcap ncc ON lonl.maNCC = ncc.maNCC
-                    INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
-                    INNER JOIN kho k ON vk.maKho = k.maKho
-                    WHERE {$whereSql}
-                    ORDER BY lonl.hanSuDung ASC, tk.maLoNL ASC, tk.maViTri ASC
+                    {$fromJoin}
+                    ORDER BY lonl.hanSuDung ASC, tk.maLoNL ASC, tk.maViTri ASC{$limitSql}
                 ";
             }
 
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute($params);
+            foreach ($params as $key => $val) {
+                $stmt->bindValue($key, $val, PDO::PARAM_STR);
+            }
+            if ($limitSql !== '') {
+                $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', max(0, (int)$offset), PDO::PARAM_INT);
+            }
+            $stmt->execute();
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             $result = [];
@@ -238,18 +290,86 @@ class mDeNghiTieuHuy {
     }
 
     /**
-     * Lấy lịch sử các Đề nghị tiêu hủy / Biên bản xử lý hàng hỏng đã lập
+     * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy lịch sử Đề nghị tiêu hủy
      */
-    public function getDanhSachDeNghiDaLap($loaiHangTab = '') {
-        try {
-            $where = [];
-            if ($loaiHangTab === 'TP') {
-                $where[] = "tk.maLoTP IS NOT NULL";
-            } elseif ($loaiHangTab === 'NL') {
-                $where[] = "tk.maLoNL IS NOT NULL";
-            }
+    private function buildWhereDeNghiDaLap($loaiHangTab = '', $trangThaiFilter = '', $keywordHist = '') {
+        $where = [];
+        $params = [];
 
-            $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+        if ($loaiHangTab === 'TP') {
+            $where[] = "tk.maLoTP IS NOT NULL";
+        } elseif ($loaiHangTab === 'NL') {
+            $where[] = "tk.maLoNL IS NOT NULL";
+        }
+
+        $trangThaiClean = trim((string)$trangThaiFilter);
+        if ($trangThaiClean !== '') {
+            $where[] = "d.trangThai = :trangThaiHist";
+            $params[':trangThaiHist'] = $trangThaiClean;
+        }
+
+        $kwClean = trim((string)$keywordHist);
+        if ($kwClean !== '') {
+            $kwVal = '%' . $kwClean . '%';
+            $where[] = "(
+                d.maDeNghi LIKE :hkw1
+                OR COALESCE(tk.maLoTP, tk.maLoNL) LIKE :hkw2
+                OR d.lyDo LIKE :hkw3
+                OR COALESCE(nv.hoTen, d.nguoiDeNghi) LIKE :hkw4
+                OR COALESCE(b.maBienBan, d.maBienBanXuLy, '') LIKE :hkw5
+            )";
+            $params[':hkw1'] = $kwVal;
+            $params[':hkw2'] = $kwVal;
+            $params[':hkw3'] = $kwVal;
+            $params[':hkw4'] = $kwVal;
+            $params[':hkw5'] = $kwVal;
+        }
+
+        return [
+            'whereSql' => !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '',
+            'params'   => $params
+        ];
+    }
+
+    /**
+     * Đếm tổng số Đề nghị tiêu hủy theo bộ lọc phục vụ phân trang server-side
+     */
+    public function countDanhSachDeNghiDaLap($loaiHangTab = '', $trangThaiFilter = '', $keywordHist = '') {
+        try {
+            $filter = $this->buildWhereDeNghiDaLap($loaiHangTab, $trangThaiFilter, $keywordHist);
+            $sql = "
+                SELECT COUNT(*)
+                FROM denghitieuhuy d
+                INNER JOIN tonkho tk ON d.maTonKho = tk.maTonKho
+                LEFT JOIN bienbanxulyhanghong b ON (
+                    (d.maDeNghi LIKE 'DNTH\_%' AND b.maBienBan = REPLACE(d.maDeNghi, 'DNTH_', 'BBHH_'))
+                    OR b.maBienBan = d.maBienBanXuLy
+                )
+                LEFT JOIN nhanvien nv ON d.nguoiDeNghi = nv.maNV
+                {$filter['whereSql']}
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($filter['params']);
+            return (int)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Lỗi mDeNghiTieuHuy::countDanhSachDeNghiDaLap: " . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * Lấy lịch sử các Đề nghị tiêu hủy / Biên bản xử lý hàng hỏng đã lập (có lọc trạng thái, tìm kiếm và LIMIT/OFFSET)
+     */
+    public function getDanhSachDeNghiDaLap($loaiHangTab = '', $trangThaiFilter = '', $keywordHist = '', $limit = null, $offset = 0) {
+        try {
+            $filter = $this->buildWhereDeNghiDaLap($loaiHangTab, $trangThaiFilter, $keywordHist);
+            $whereSql = $filter['whereSql'];
+            $params = $filter['params'];
+
+            $limitSql = '';
+            if ($limit !== null && (int)$limit > 0) {
+                $limitSql = " LIMIT :limit OFFSET :offset";
+            }
 
             $sql = "
                 SELECT 
@@ -258,22 +378,48 @@ class mDeNghiTieuHuy {
                     CASE WHEN tk.maLoTP IS NOT NULL THEN 'Thành phẩm' ELSE 'Nguyên liệu' END AS loaiHang,
                     d.soLuong,
                     d.lyDo,
+                    d.minhChung,
                     COALESCE(nv.hoTen, d.nguoiDeNghi) AS nguoiDeNghi,
                     d.ngayDeNghi,
                     d.trangThai,
-                    b.maBienBan,
+                    COALESCE(
+                        b.maBienBan,
+                        NULLIF(d.maBienBanXuLy, ''),
+                        (
+                            SELECT b2.maBienBan
+                            FROM bienbanxulyhanghong b2
+                            INNER JOIN chitietxulyhanghong ct ON b2.maBienBan = ct.maBienBan
+                            WHERE ct.maViTri = tk.maViTri
+                              AND (
+                                  (tk.maLoNL IS NOT NULL AND ct.maLoNL = tk.maLoNL)
+                                  OR (tk.maLoTP IS NOT NULL AND ct.maLoTP = tk.maLoTP)
+                              )
+                            ORDER BY ABS(TIMESTAMPDIFF(SECOND, b2.ngayLap, d.ngayDeNghi)) ASC
+                            LIMIT 1
+                        )
+                    ) AS maBienBan,
                     b.lyDo AS nguyenNhan,
                     b.phuongAnXuLy AS bienPhapXuLy,
                     b.ngayLap
                 FROM denghitieuhuy d
                 INNER JOIN tonkho tk ON d.maTonKho = tk.maTonKho
-                LEFT JOIN bienbanxulyhanghong b ON d.maBienBanXuLy = b.maBienBan
+                LEFT JOIN bienbanxulyhanghong b ON (
+                    (d.maDeNghi LIKE 'DNTH\_%' AND b.maBienBan = REPLACE(d.maDeNghi, 'DNTH_', 'BBHH_'))
+                    OR b.maBienBan = d.maBienBanXuLy
+                )
                 LEFT JOIN nhanvien nv ON d.nguoiDeNghi = nv.maNV
                 {$whereSql}
-                ORDER BY d.ngayDeNghi DESC, d.maDeNghi DESC
+                ORDER BY d.ngayDeNghi DESC, d.maDeNghi DESC{$limitSql}
             ";
 
             $stmt = $this->conn->prepare($sql);
+            foreach ($params as $key => $val) {
+                $stmt->bindValue($key, $val, PDO::PARAM_STR);
+            }
+            if ($limitSql !== '') {
+                $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', max(0, (int)$offset), PDO::PARAM_INT);
+            }
             $stmt->execute();
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
@@ -379,7 +525,7 @@ class mDeNghiTieuHuy {
      * 4. Sinh cặp mã đồng bộ 1-1 có khóa FOR UPDATE:
      *    - maBienBan: BBHH_YYYYMMDD_XX
      *    - maDeNghi:  DNTH_YYYYMMDD_XX
-     * 5. Nếu có file minh chứng: tạo tên file chuẩn an toàn MC_YYYYMMDD_XX_rand.ext và lưu vào assets/uploads/minhchung/.
+     * 5. Nếu có file minh chứng: tạo tên file chuẩn an toàn MC_YYYYMMDD_XX_rand.ext và lưu vào uploads/minhchung/.
      *    Nếu lưu file thất bại -> Rollback ngay lập tức.
      * 6. Khóa số lượng hàng hỏng tại đúng lô – vị trí:
      *    - UPDATE tonkho SET soLuongTamGiu = soLuongTamGiu + :soLuongHong, ngayCapNhat = NOW() WHERE maTonKho = :maTonKho
@@ -603,14 +749,17 @@ class mDeNghiTieuHuy {
             $maBienBan = $prefixBB . $seqStr;
             $maDeNghi = $prefixDN . $seqStr;
 
-            // 3. Xử lý lưu file minh chứng (nếu có) với tên file chuẩn hóa an toàn
+            // 3. Xử lý lưu file minh chứng (nếu có) với tên file chuẩn hóa an toàn vào uploads/minhchung/
             $savedFileName = null;
             if ($fileCheck['hasFile']) {
-                $uploadDir = __DIR__ . '/../assets/uploads/minhchung';
+                $uploadDir = __DIR__ . '/../uploads/minhchung';
                 if (!is_dir($uploadDir)) {
                     if (!mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
                         throw new Exception('Không thể khởi tạo thư mục lưu trữ file minh chứng!');
                     }
+                }
+                if (!is_writable($uploadDir)) {
+                    throw new Exception('Thư mục lưu trữ file minh chứng không có quyền ghi!');
                 }
 
                 $randHex = bin2hex(random_bytes(2));
@@ -755,5 +904,27 @@ class mDeNghiTieuHuy {
                 'message'   => 'Không thể lưu đề xuất xử lý hàng hỏng do sự cố hệ thống. Dữ liệu tồn kho chưa bị thay đổi!'
             ];
         }
+    }
+
+    /**
+     * Truy xuất đường dẫn thực tế an toàn của file minh chứng (không cho phép path traversal)
+     * Hỗ trợ thư mục chuẩn uploads/minhchung/ và tương thích ngược assets/uploads/minhchung/
+     */
+    public function resolveMinhChungPath($fileName) {
+        $base = basename(trim((string)$fileName));
+        if ($base === '' || !preg_match('/^[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp|pdf)$/i', $base)) {
+            return null;
+        }
+
+        $candidates = [
+            __DIR__ . '/../uploads/minhchung/' . $base,
+            __DIR__ . '/../assets/uploads/minhchung/' . $base
+        ];
+        foreach ($candidates as $path) {
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+        return null;
     }
 }

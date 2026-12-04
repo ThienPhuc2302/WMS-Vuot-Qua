@@ -18,40 +18,77 @@ class mDieuPhoiXuatTP {
     }
 
     /**
-     * Lấy danh sách Phiếu yêu cầu xuất thành phẩm
-     * Lọc loại yêu cầu là 'TP', hỗ trợ tìm kiếm theo từ khóa và lọc trạng thái
+     * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy danh sách Phiếu yêu cầu xuất TP
      */
-    public function getDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
+    private function buildWhereDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
+        $params = [];
+        $where = ["p.loaiYeuCau = 'Xuất thành phẩm'"];
+
+        if (!empty($keyword)) {
+            $kwVal = '%' . trim($keyword) . '%';
+            $where[] = "(
+                p.maPhieuYeuCau LIKE :kw1 
+                OR p.xuongYeuCau LIKE :kw2 
+                OR p.lyDoXuat LIKE :kw3
+                OR EXISTS (
+                    SELECT 1 FROM chitietyeucauxuat ct 
+                    LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
+                    WHERE ct.maPhieuYeuCau = p.maPhieuYeuCau 
+                      AND (tp.tenTP LIKE :kw4 OR ct.maTP LIKE :kw5)
+                )
+            )";
+            $params[':kw1'] = $kwVal;
+            $params[':kw2'] = $kwVal;
+            $params[':kw3'] = $kwVal;
+            $params[':kw4'] = $kwVal;
+            $params[':kw5'] = $kwVal;
+        }
+
+        if (!empty($trangThai)) {
+            $where[] = "p.trangThai = :trangThai";
+            $params[':trangThai'] = trim($trangThai);
+        }
+
+        return [
+            'whereSql' => implode(' AND ', $where),
+            'params'   => $params
+        ];
+    }
+
+    /**
+     * Đếm tổng số Phiếu yêu cầu xuất thành phẩm phục vụ phân trang server-side
+     */
+    public function countDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
         try {
-            $params = [];
-            $where = ["p.loaiYeuCau = 'Xuất thành phẩm'"];
+            $filter = $this->buildWhereDanhSachPhieuYeuCau($keyword, $trangThai);
+            $sql = "
+                SELECT COUNT(*) 
+                FROM phieuyeucauxuat p
+                WHERE {$filter['whereSql']}
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($filter['params']);
+            return (int)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Lỗi mDieuPhoiXuatTP::countDanhSachPhieuYeuCau: " . $e->getMessage());
+            throw new Exception("Lỗi khi đếm danh sách phiếu yêu cầu: " . $e->getMessage());
+        }
+    }
 
-            if (!empty($keyword)) {
-                $kwVal = '%' . trim($keyword) . '%';
-                $where[] = "(
-                    p.maPhieuYeuCau LIKE :kw1 
-                    OR p.xuongYeuCau LIKE :kw2 
-                    OR p.lyDoXuat LIKE :kw3
-                    OR EXISTS (
-                        SELECT 1 FROM chitietyeucauxuat ct 
-                        LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
-                        WHERE ct.maPhieuYeuCau = p.maPhieuYeuCau 
-                          AND (tp.tenTP LIKE :kw4 OR ct.maTP LIKE :kw5)
-                    )
-                )";
-                $params[':kw1'] = $kwVal;
-                $params[':kw2'] = $kwVal;
-                $params[':kw3'] = $kwVal;
-                $params[':kw4'] = $kwVal;
-                $params[':kw5'] = $kwVal;
+    /**
+     * Lấy danh sách Phiếu yêu cầu xuất thành phẩm
+     * Lọc loại yêu cầu là 'TP', hỗ trợ tìm kiếm theo từ khóa, lọc trạng thái và phân trang LIMIT/OFFSET
+     */
+    public function getDanhSachPhieuYeuCau($keyword = '', $trangThai = '', $limit = null, $offset = 0) {
+        try {
+            $filter = $this->buildWhereDanhSachPhieuYeuCau($keyword, $trangThai);
+            $whereSql = $filter['whereSql'];
+            $params = $filter['params'];
+
+            $limitSql = '';
+            if ($limit !== null && (int)$limit > 0) {
+                $limitSql = " LIMIT :limit OFFSET :offset";
             }
-
-            if (!empty($trangThai)) {
-                $where[] = "p.trangThai = :trangThai";
-                $params[':trangThai'] = trim($trangThai);
-            }
-
-            $whereSql = implode(' AND ', $where);
 
             $sql = "
                 SELECT 
@@ -65,14 +102,7 @@ class mDieuPhoiXuatTP {
                     p.tongSoLuong,
                     p.trangThai,
                     COUNT(ct.maChiTiet) AS soMatHang,
-                    GROUP_CONCAT(CONCAT(COALESCE(tp.tenTP, ct.maTP), ' (', FORMAT(ct.soLuongYeuCau, 0), ' ', ct.donViTinh, ')') SEPARATOR '; ') AS danhSachMatHang,
-                    (
-                        SELECT l.maLenh 
-                        FROM lenhdieuphoixuat l 
-                        WHERE l.maPhieuYeuCau = p.maPhieuYeuCau 
-                        ORDER BY l.ngayDieuPhoi DESC 
-                        LIMIT 1
-                    ) AS maLenhDieuPhoi
+                    GROUP_CONCAT(CONCAT(COALESCE(tp.tenTP, ct.maTP), ' (', FORMAT(ct.soLuongYeuCau, 0), ' ', ct.donViTinh, ')') SEPARATOR '; ') AS danhSachMatHang
                 FROM phieuyeucauxuat p
                 LEFT JOIN chitietyeucauxuat ct ON p.maPhieuYeuCau = ct.maPhieuYeuCau
                 LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
@@ -85,11 +115,18 @@ class mDieuPhoiXuatTP {
                         ELSE 2 
                     END ASC,
                     p.ngayYeuCau DESC,
-                    p.maPhieuYeuCau DESC
+                    p.maPhieuYeuCau DESC{$limitSql}
             ";
 
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute($params);
+            foreach ($params as $key => $val) {
+                $stmt->bindValue($key, $val, PDO::PARAM_STR);
+            }
+            if ($limitSql !== '') {
+                $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', max(0, (int)$offset), PDO::PARAM_INT);
+            }
+            $stmt->execute();
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Lỗi mDieuPhoiXuatTP::getDanhSachPhieuYeuCau: " . $e->getMessage());

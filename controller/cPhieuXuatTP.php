@@ -37,7 +37,7 @@ class cPhieuXuatTP {
     }
 
     /**
-     * Hiển thị giao diện chính Lập phiếu xuất thành phẩm
+     * Hiển thị giao diện danh sách Lệnh điều phối xuất kho thành phẩm
      */
     public function index() {
         if (!$this->checkPermission()) {
@@ -50,24 +50,118 @@ class cPhieuXuatTP {
         $keyword = trim($_GET['keyword'] ?? '');
         $trangThaiFilter = trim($_GET['trangThai'] ?? 'CHO_XUAT');
         $maKhoFilter = trim($_GET['maKho'] ?? '');
-        $openFormMode = (isset($_GET['mode']) && $_GET['mode'] === 'form');
+
+        $allowedLimits = [10, 20, 50];
+        $rawLimit = (int)($_GET['limit'] ?? 10);
+        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 10;
+        $currentPage = max(1, (int)($_GET['pg'] ?? 1));
 
         // Lấy danh sách Kho thành phẩm được phân công cho Nhân viên kho
         $danhSachKhoPhanCong = $this->model->getDanhSachKhoDuocPhanCong($maNV);
 
-        // Lấy danh sách Lệnh điều phối xuất kho thuộc kho được phân công
-        $danhSachLenh = $this->model->getDanhSachLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV);
+        // Đếm tổng số lệnh và phân trang server-side
+        $totalRecords = $this->model->countDanhSachLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV);
+        $totalPages = max(1, (int)ceil($totalRecords / $limit));
+        if ($currentPage > $totalPages) {
+            $currentPage = $totalPages;
+        }
+        $offset = ($currentPage - 1) * $limit;
 
-        // Đếm số lượng lệnh đang ở trạng thái "Chờ xuất" để hiển thị thống kê nhanh
-        $allChoXuat = $this->model->getDanhSachLenhDieuPhoi('', 'CHO_XUAT', '', $maNV);
-        $soLenhChoXuat = count($allChoXuat);
+        // Lấy danh sách Lệnh điều phối xuất kho thuộc kho được phân công theo LIMIT/OFFSET
+        $danhSachLenh = $this->model->getDanhSachLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV, $limit, $offset);
 
-        // Xác định lệnh được chọn
+        $fromRecord = $totalRecords > 0 ? ($offset + 1) : 0;
+        $toRecord = $totalRecords > 0 ? min($offset + count($danhSachLenh), $totalRecords) : 0;
+
+        // Lọc & Phân trang Bảng 2: Lịch sử phiếu xuất kho thành phẩm đã lập
+        $danhSachTrangThaiPXK = ['Hoàn tất', 'Đã hủy'];
+        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
+        if ($trangThaiHist !== '' && !in_array($trangThaiHist, $danhSachTrangThaiPXK, true)) {
+            $trangThaiHist = '';
+        }
+        $kwHist = trim($_GET['kwHist'] ?? '');
+        $rawLimitHist = (int)($_GET['limitHist'] ?? 10);
+        $limitHist = in_array($rawLimitHist, $allowedLimits, true) ? $rawLimitHist : 10;
+        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
+
+        $totalHist = $this->model->countLichSuPhieuXuat($kwHist, $trangThaiHist, $maKhoFilter, $maNV);
+        $totalPagesHist = max(1, (int)ceil($totalHist / $limitHist));
+        if ($pgHist > $totalPagesHist) {
+            $pgHist = $totalPagesHist;
+        }
+        $offsetHist = ($pgHist - 1) * $limitHist;
+        $danhSachLichSuPXK = $this->model->getLichSuPhieuXuat($kwHist, $trangThaiHist, $maKhoFilter, $maNV, $limitHist, $offsetHist);
+        $fromHist = $totalHist > 0 ? ($offsetHist + 1) : 0;
+        $toHist = $totalHist > 0 ? min($offsetHist + count($danhSachLichSuPXK), $totalHist) : 0;
+
+        // Nhúng layout chuẩn ERP và View danh sách
+        include __DIR__ . '/../view/layout/header.php';
+        include __DIR__ . '/../view/vPhieuXuatTP.php';
+        include __DIR__ . '/../view/layout/footer.php';
+    }
+
+    /**
+     * Hiển thị trang riêng: Chi tiết lệnh điều phối & Lập phiếu xuất kho thành phẩm
+     */
+    public function detail() {
+        if (!$this->checkPermission()) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        $maNV = $user['maNV'] ?? '';
         $selectedMaLenh = trim($_GET['lenh'] ?? '');
+        $keyword = trim($_GET['keyword'] ?? '');
+        $trangThaiFilter = trim($_GET['trangThai'] ?? 'CHO_XUAT');
+        $maKhoFilter = trim($_GET['maKho'] ?? '');
+        $openFormMode = (isset($_GET['mode']) && $_GET['mode'] === 'form');
+        $allowedLimits = [10, 20, 50];
+        $rawLimit = (int)($_GET['limit'] ?? 10);
+        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 10;
+        $currentPage = max(1, (int)($_GET['pg'] ?? 1));
+        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
+        $kwHist = trim($_GET['kwHist'] ?? '');
+        $rawLimitHist = (int)($_GET['limitHist'] ?? 10);
+        $limitHist = in_array($rawLimitHist, $allowedLimits, true) ? $rawLimitHist : 10;
+        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
+
+        $backParams = ['page' => 'vPhieuXuatTP'];
+        if ($trangThaiFilter !== '' && $trangThaiFilter !== 'CHO_XUAT') {
+            $backParams['trangThai'] = $trangThaiFilter;
+        }
+        if ($maKhoFilter !== '') {
+            $backParams['maKho'] = $maKhoFilter;
+        }
+        if ($keyword !== '') {
+            $backParams['keyword'] = $keyword;
+        }
+        if ($currentPage > 1) {
+            $backParams['pg'] = $currentPage;
+        }
+        if ($limit !== 10) {
+            $backParams['limit'] = $limit;
+        }
+        if ($trangThaiHist !== '') {
+            $backParams['trangThaiHist'] = $trangThaiHist;
+        }
+        if ($kwHist !== '') {
+            $backParams['kwHist'] = $kwHist;
+        }
+        if ($pgHist > 1) {
+            $backParams['pgHist'] = $pgHist;
+        }
+        if ($limitHist !== 10) {
+            $backParams['limitHist'] = $limitHist;
+        }
+        $backUrl = 'index.php?' . http_build_query($backParams);
+
         $chiTietLenh = null;
         $errorMessage = null;
 
-        if (!empty($selectedMaLenh)) {
+        if (empty($selectedMaLenh)) {
+            $errorMessage = 'Không xác định được mã lệnh điều phối xuất kho.';
+        } else {
             $chiTietLenh = $this->model->getChiTietLenhDieuPhoi($selectedMaLenh, $maNV);
             if (!$chiTietLenh) {
                 $errorMessage = "Không tìm thấy lệnh điều phối xuất kho '{$selectedMaLenh}' trong hệ thống!";
@@ -76,23 +170,10 @@ class cPhieuXuatTP {
                 $errorMessage = "Cảnh báo phân quyền kho: Lệnh '{$selectedMaLenh}' thuộc '{$chiTietLenh['tenKho']}', không thuộc Kho thành phẩm được phân công cho bạn!";
                 $chiTietLenh = null;
             }
-        } elseif (!empty($danhSachLenh)) {
-            // Mặc định chọn lệnh "Chờ xuất" đầu tiên trong danh sách
-            foreach ($danhSachLenh as $item) {
-                if (in_array($item['trangThai'], ['Chờ xuất', 'Chờ xuất kho'])) {
-                    $selectedMaLenh = $item['maLenh'];
-                    break;
-                }
-            }
-            if (empty($selectedMaLenh)) {
-                $selectedMaLenh = $danhSachLenh[0]['maLenh'];
-            }
-            $chiTietLenh = $this->model->getChiTietLenhDieuPhoi($selectedMaLenh, $maNV);
         }
 
-        // Nhúng layout chuẩn ERP và View
         include __DIR__ . '/../view/layout/header.php';
-        include __DIR__ . '/../view/vPhieuXuatTP.php';
+        include __DIR__ . '/../view/vPhieuXuatTPChiTiet.php';
         include __DIR__ . '/../view/layout/footer.php';
     }
 

@@ -64,67 +64,112 @@ class mPhieuXuatTP {
     }
 
     /**
-     * Lấy danh sách Lệnh điều phối xuất kho thuộc Kho thành phẩm được phân công
+     * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy danh sách Lệnh điều phối xuất kho
+     */
+    private function buildWhereLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '', $maNV = '') {
+        $params = [];
+        $where = [
+            "k.loaiKho = 'Kho Thành phẩm'",
+            "p.loaiYeuCau = 'Xuất thành phẩm'"
+        ];
+
+        if (!empty($maNV)) {
+            $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+            if ($assignedKho === null) {
+                return ['empty' => true, 'whereSql' => '1 = 0', 'params' => []];
+            }
+            $where[] = "l.maKho = :assignedKho";
+            $params[':assignedKho'] = $assignedKho;
+        }
+
+        if ($trangThaiFilter === 'CHO_XUAT') {
+            $where[] = "l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')";
+        } elseif ($trangThaiFilter === 'DA_HOAN_TAT') {
+            $where[] = "l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho')";
+        } elseif (!empty($trangThaiFilter) && $trangThaiFilter !== 'ALL') {
+            $where[] = "l.trangThai = :trangThai";
+            $params[':trangThai'] = trim($trangThaiFilter);
+        }
+
+        if (!empty($maKhoFilter)) {
+            $where[] = "l.maKho = :maKho";
+            $params[':maKho'] = trim($maKhoFilter);
+        }
+
+        if (!empty($keyword)) {
+            $where[] = "(
+                l.maLenh LIKE :kw1
+                OR l.maPhieuYeuCau LIKE :kw2
+                OR p.xuongYeuCau LIKE :kw3
+                OR k.tenKho LIKE :kw4
+                OR EXISTS (
+                    SELECT 1 FROM chitietdieuphoixuat ct
+                    INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
+                    INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                    WHERE ct.maLenh = l.maLenh
+                      AND (ct.maLoTP LIKE :kw5 OR ct.maViTri LIKE :kw6 OR tp.tenTP LIKE :kw7 OR tp.maTP LIKE :kw8)
+                )
+            )";
+            $kwVal = '%' . trim($keyword) . '%';
+            $params[':kw1'] = $kwVal;
+            $params[':kw2'] = $kwVal;
+            $params[':kw3'] = $kwVal;
+            $params[':kw4'] = $kwVal;
+            $params[':kw5'] = $kwVal;
+            $params[':kw6'] = $kwVal;
+            $params[':kw7'] = $kwVal;
+            $params[':kw8'] = $kwVal;
+        }
+
+        return [
+            'empty'    => false,
+            'whereSql' => implode(' AND ', $where),
+            'params'   => $params
+        ];
+    }
+
+    /**
+     * Đếm tổng số Lệnh điều phối xuất kho phục vụ phân trang server-side
+     */
+    public function countDanhSachLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '', $maNV = '') {
+        try {
+            $filter = $this->buildWhereLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV);
+            if ($filter['empty']) {
+                return 0;
+            }
+            $sql = "
+                SELECT COUNT(*)
+                FROM lenhdieuphoixuat l
+                INNER JOIN kho k ON l.maKho = k.maKho
+                INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
+                WHERE {$filter['whereSql']}
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($filter['params']);
+            return (int)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Lỗi mPhieuXuatTP::countDanhSachLenhDieuPhoi: " . $e->getMessage());
+            throw new Exception("Lỗi khi đếm danh sách lệnh điều phối xuất kho.");
+        }
+    }
+
+    /**
+     * Lấy danh sách Lệnh điều phối xuất kho thuộc Kho thành phẩm được phân công (hỗ trợ LIMIT/OFFSET)
      * Mặc định lọc trạng thái 'Chờ xuất' ('Chờ xuất', 'Chờ xuất kho') theo mục 3.1 UC 4.2
      */
-    public function getDanhSachLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '', $maNV = '') {
+    public function getDanhSachLenhDieuPhoi($keyword = '', $trangThaiFilter = 'CHO_XUAT', $maKhoFilter = '', $maNV = '', $limit = null, $offset = 0) {
         try {
-            $params = [];
-            // Chỉ lấy lệnh thuộc kho được phân công (loaiKho = 'Kho Thành phẩm') và phiếu yêu cầu loại 'Xuất thành phẩm'
-            $where = [
-                "k.loaiKho = 'Kho Thành phẩm'",
-                "p.loaiYeuCau = 'Xuất thành phẩm'"
-            ];
-
-            if (!empty($maNV)) {
-                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
-                if ($assignedKho === null) {
-                    return [];
-                }
-                $where[] = "l.maKho = :assignedKho";
-                $params[':assignedKho'] = $assignedKho;
+            $filter = $this->buildWhereLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV);
+            if ($filter['empty']) {
+                return [];
             }
+            $whereSql = $filter['whereSql'];
+            $params = $filter['params'];
 
-            if ($trangThaiFilter === 'CHO_XUAT') {
-                $where[] = "l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')";
-            } elseif ($trangThaiFilter === 'DA_HOAN_TAT') {
-                $where[] = "l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho')";
-            } elseif (!empty($trangThaiFilter) && $trangThaiFilter !== 'ALL') {
-                $where[] = "l.trangThai = :trangThai";
-                $params[':trangThai'] = trim($trangThaiFilter);
+            $limitSql = '';
+            if ($limit !== null && (int)$limit > 0) {
+                $limitSql = " LIMIT :limit OFFSET :offset";
             }
-
-            if (!empty($maKhoFilter)) {
-                $where[] = "l.maKho = :maKho";
-                $params[':maKho'] = trim($maKhoFilter);
-            }
-
-            if (!empty($keyword)) {
-                $where[] = "(
-                    l.maLenh LIKE :kw1
-                    OR l.maPhieuYeuCau LIKE :kw2
-                    OR p.xuongYeuCau LIKE :kw3
-                    OR k.tenKho LIKE :kw4
-                    OR EXISTS (
-                        SELECT 1 FROM chitietdieuphoixuat ct
-                        INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
-                        INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                        WHERE ct.maLenh = l.maLenh
-                          AND (ct.maLoTP LIKE :kw5 OR ct.maViTri LIKE :kw6 OR tp.tenTP LIKE :kw7 OR tp.maTP LIKE :kw8)
-                    )
-                )";
-                $kwVal = '%' . trim($keyword) . '%';
-                $params[':kw1'] = $kwVal;
-                $params[':kw2'] = $kwVal;
-                $params[':kw3'] = $kwVal;
-                $params[':kw4'] = $kwVal;
-                $params[':kw5'] = $kwVal;
-                $params[':kw6'] = $kwVal;
-                $params[':kw7'] = $kwVal;
-                $params[':kw8'] = $kwVal;
-            }
-
-            $whereSql = implode(' AND ', $where);
 
             $sql = "
                 SELECT 
@@ -167,15 +212,158 @@ class mPhieuXuatTP {
                         ELSE 1 
                     END ASC,
                     l.ngayDieuPhoi DESC,
-                    l.maLenh DESC
+                    l.maLenh DESC{$limitSql}
             ";
 
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute($params);
+            foreach ($params as $key => $val) {
+                $stmt->bindValue($key, $val, PDO::PARAM_STR);
+            }
+            if ($limitSql !== '') {
+                $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', max(0, (int)$offset), PDO::PARAM_INT);
+            }
+            $stmt->execute();
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Lỗi mPhieuXuatTP::getDanhSachLenhDieuPhoi: " . $e->getMessage());
             throw new Exception("Lỗi khi tải danh sách lệnh điều phối xuất kho: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy Lịch sử phiếu xuất kho thành phẩm đã lập
+     */
+    private function buildWhereLichSuPhieuXuat($keywordHist = '', $trangThaiHist = '', $maKhoFilter = '', $maNV = '') {
+        $params = [];
+        $where = [
+            "k.loaiKho = 'Kho Thành phẩm'",
+            "p.loaiYeuCau = 'Xuất thành phẩm'"
+        ];
+
+        if (!empty($maNV)) {
+            $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+            if ($assignedKho === null) {
+                return ['empty' => true, 'whereSql' => '1 = 0', 'params' => []];
+            }
+            $where[] = "pxk.maKho = :assignedKho";
+            $params[':assignedKho'] = $assignedKho;
+        }
+
+        if (!empty($maKhoFilter)) {
+            $where[] = "pxk.maKho = :maKho";
+            $params[':maKho'] = trim($maKhoFilter);
+        }
+
+        $trangThaiClean = trim((string)$trangThaiHist);
+        if ($trangThaiClean !== '') {
+            $where[] = "pxk.trangThai = :trangThaiHist";
+            $params[':trangThaiHist'] = $trangThaiClean;
+        }
+
+        $kwClean = trim((string)$keywordHist);
+        if ($kwClean !== '') {
+            $kwVal = '%' . $kwClean . '%';
+            $where[] = "(
+                pxk.maPXK LIKE :hkw1
+                OR pxk.maLenh LIKE :hkw2
+                OR pxk.donViNhan LIKE :hkw3
+                OR COALESCE(nv.hoTen, pxk.nguoiLap) LIKE :hkw4
+                OR COALESCE(pxk.lyDoChenhLech, '') LIKE :hkw5
+            )";
+            $params[':hkw1'] = $kwVal;
+            $params[':hkw2'] = $kwVal;
+            $params[':hkw3'] = $kwVal;
+            $params[':hkw4'] = $kwVal;
+            $params[':hkw5'] = $kwVal;
+        }
+
+        return [
+            'empty'    => false,
+            'whereSql' => implode(' AND ', $where),
+            'params'   => $params
+        ];
+    }
+
+    /**
+     * Đếm tổng số Phiếu xuất kho thành phẩm đã lập phục vụ phân trang server-side
+     */
+    public function countLichSuPhieuXuat($keywordHist = '', $trangThaiHist = '', $maKhoFilter = '', $maNV = '') {
+        try {
+            $filter = $this->buildWhereLichSuPhieuXuat($keywordHist, $trangThaiHist, $maKhoFilter, $maNV);
+            if ($filter['empty']) {
+                return 0;
+            }
+            $sql = "
+                SELECT COUNT(*)
+                FROM phieuxuatkho pxk
+                INNER JOIN lenhdieuphoixuat l ON pxk.maLenh = l.maLenh
+                INNER JOIN kho k ON pxk.maKho = k.maKho
+                INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
+                LEFT JOIN nhanvien nv ON pxk.nguoiLap = nv.maNV
+                WHERE {$filter['whereSql']}
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($filter['params']);
+            return (int)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Lỗi mPhieuXuatTP::countLichSuPhieuXuat: " . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * Lấy lịch sử danh sách Phiếu xuất kho thành phẩm đã lập (hỗ trợ lọc trạng thái, tìm kiếm và LIMIT/OFFSET)
+     */
+    public function getLichSuPhieuXuat($keywordHist = '', $trangThaiHist = '', $maKhoFilter = '', $maNV = '', $limit = null, $offset = 0) {
+        try {
+            $filter = $this->buildWhereLichSuPhieuXuat($keywordHist, $trangThaiHist, $maKhoFilter, $maNV);
+            if ($filter['empty']) {
+                return [];
+            }
+            $whereSql = $filter['whereSql'];
+            $params = $filter['params'];
+
+            $limitSql = '';
+            if ($limit !== null && (int)$limit > 0) {
+                $limitSql = " LIMIT :limit OFFSET :offset";
+            }
+
+            $sql = "
+                SELECT 
+                    pxk.maPXK,
+                    pxk.maLenh,
+                    pxk.maKho,
+                    k.tenKho,
+                    pxk.donViNhan,
+                    pxk.ngayXuat,
+                    pxk.nguoiLap,
+                    COALESCE(nv.hoTen, pxk.nguoiLap) AS tenNguoiLap,
+                    pxk.tongSoLuong,
+                    pxk.lyDoChenhLech AS ghiChu,
+                    pxk.trangThai
+                FROM phieuxuatkho pxk
+                INNER JOIN lenhdieuphoixuat l ON pxk.maLenh = l.maLenh
+                INNER JOIN kho k ON pxk.maKho = k.maKho
+                INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
+                LEFT JOIN nhanvien nv ON pxk.nguoiLap = nv.maNV
+                WHERE {$whereSql}
+                ORDER BY pxk.ngayXuat DESC, pxk.maPXK DESC{$limitSql}
+            ";
+
+            $stmt = $this->conn->prepare($sql);
+            foreach ($params as $key => $val) {
+                $stmt->bindValue($key, $val, PDO::PARAM_STR);
+            }
+            if ($limitSql !== '') {
+                $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', max(0, (int)$offset), PDO::PARAM_INT);
+            }
+            $stmt->execute();
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Lỗi mPhieuXuatTP::getLichSuPhieuXuat: " . $e->getMessage());
+            return [];
         }
     }
 
@@ -306,7 +494,7 @@ class mPhieuXuatTP {
                     if (empty($r['maTonKho'])) {
                         $isDuTonDong = false;
                         $lyDoThieu = "Không tìm thấy bản ghi tồn kho tại vị trí {$r['maViTri']}";
-                    } elseif ($r['trangThaiTonKho'] !== 'Khả dụng') {
+                    } elseif (!in_array($r['trangThaiTonKho'], ['Khả dụng', 'Đang giữ'], true)) {
                         $isDuTonDong = false;
                         $lyDoThieu = "Tồn kho tại vị trí {$r['maViTri']} đang bị khóa ({$r['trangThaiTonKho']})";
                     } elseif ($slTon < $slPhanBo || $slKhaDungChoLenh < $slPhanBo) {
@@ -597,13 +785,15 @@ class mPhieuXuatTP {
                 $slTamGiuLenhKhac = max(0.0, $slTamGiu - $slPhanBo);
                 $slKhaDungChoLenh = max(0.0, $slTon - $slTamGiuLenhKhac);
 
-                if ($tk['trangThai'] !== 'Khả dụng') {
+                if (!in_array($tk['trangThai'], ['Khả dụng', 'Đang giữ'], true)) {
                     $thieuTonDetails[] = "Lô {$ct['maLo']} ({$ct['tenTP']}) tại vị trí {$ct['maViTri']}: Tồn kho đang ở trạng thái '{$tk['trangThai']}' (không khả dụng để xuất).";
                 } elseif ($slTon < $slPhanBo || $slKhaDungChoLenh < $slPhanBo) {
                     $khaDungHienCo = min($slTon, $slKhaDungChoLenh);
                     $thieu = $slPhanBo - $khaDungHienCo;
                     $thieuTonDetails[] = "Lô {$ct['maLo']} ({$ct['tenTP']}) tại vị trí {$ct['maViTri']}: Cần xuất " . number_format($slPhanBo, 0) . " {$ct['donViTinh']}, tồn khả dụng hiện có " . number_format($khaDungHienCo, 0) . " {$ct['donViTinh']} (Thiếu " . number_format($thieu, 0) . " {$ct['donViTinh']}).";
                 } else {
+                    $slTamGiuMoi = max(0.0, $slTamGiu - $slPhanBo);
+                    $trangThaiMoi = ($slTamGiuMoi <= 0 && $tk['trangThai'] === 'Đang giữ') ? 'Khả dụng' : $tk['trangThai'];
                     $tonKhoUpdates[] = [
                         'maTonKho'       => $tk['maTonKho'],
                         'maLo'           => $ct['maLo'],
@@ -611,7 +801,8 @@ class mPhieuXuatTP {
                         'maViTri'        => $ct['maViTri'],
                         'slXuat'         => $slPhanBo,
                         'slTonMoi'       => $slTon - $slPhanBo,
-                        'slTamGiuMoi'    => max(0.0, $slTamGiu - $slPhanBo),
+                        'slTamGiuMoi'    => $slTamGiuMoi,
+                        'trangThaiMoi'   => $trangThaiMoi,
                         'tenTP'          => $ct['tenTP'],
                         'donViTinh'      => $ct['donViTinh']
                     ];
@@ -627,7 +818,7 @@ class mPhieuXuatTP {
                     'errorCode'       => 'INSUFFICIENT_STOCK',
                     'notifyManager'   => true,
                     'shortageDetails' => $thieuTonDetails,
-                    'message'         => "TỪ CHỐI XUẤT KHO - SỐ LƯỢNG TỒN KHẢ DỤNG KHÔNG ĐỦ: {$chiTietLoi} Hệ thống đã giữ nguyên trạng thái lệnh 'Chờ xuất', không trừ tồn kho, không giải phóng lượng tạm giữ và đã gửi thông báo cảnh báo đến Quản lý kho để kiểm tra chênh lệch!"
+                    'message'         => "Không đủ tồn kho khả dụng để xuất: {$chiTietLoi}"
                 ];
             }
 
@@ -718,6 +909,7 @@ class mPhieuXuatTP {
                 UPDATE tonkho
                 SET slTon = :slTonMoi,
                     soLuongTamGiu = :slTamGiuMoi,
+                    trangThai = :trangThaiMoi,
                     ngayCapNhat = NOW()
                 WHERE maTonKho = :maTonKho
             ";
@@ -754,9 +946,10 @@ class mPhieuXuatTP {
             foreach ($tonKhoUpdates as $u) {
                 // Trừ tồn và giải phóng tạm giữ tại bảng tonkho
                 $stmtUpdateTonKho->execute([
-                    ':slTonMoi'    => $u['slTonMoi'],
-                    ':slTamGiuMoi' => $u['slTamGiuMoi'],
-                    ':maTonKho'    => $u['maTonKho']
+                    ':slTonMoi'     => $u['slTonMoi'],
+                    ':slTamGiuMoi'  => $u['slTamGiuMoi'],
+                    ':trangThaiMoi' => $u['trangThaiMoi'],
+                    ':maTonKho'     => $u['maTonKho']
                 ]);
 
                 // Cập nhật số lượng tồn tại bảng lothanhpham
