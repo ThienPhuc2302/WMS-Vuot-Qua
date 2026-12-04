@@ -11,8 +11,92 @@
 /** @var array $shelves Danh sách vị trí kệ truyền từ Controller cPhieuNhapTP */
 $ordersFromDB = $orders;
 $shelvesFromDB = $shelves;
+$currentUserName = (string)($_SESSION['user']['hoTen'] ?? '');
 ?>
+<style>
+    #pnkPrintArea {
+        display: none;
+    }
+    @media print {
+        @page {
+            size: A4 portrait;
+            margin: 0;
+        }
+        html, body {
+            height: auto !important;
+            overflow: visible !important;
+            display: block !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-family: "Times New Roman", Times, serif;
+        }
+        body > header,
+        #leftSidebar,
+        #sidebarBackdrop,
+        footer,
+        #printModal,
+        #toastContainer,
+        #viewWorkspaceContainer,
+        .no-print {
+            display: none !important;
+        }
+        div:has(> #mainWorkspace),
+        div:has(> div > #mainWorkspace),
+        #mainWorkspace {
+            display: block !important;
+            height: auto !important;
+            overflow: visible !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: #ffffff !important;
+        }
+        #pnkPrintArea {
+            display: block !important;
+            position: static !important;
+            width: 100% !important;
+            padding: 12mm 14mm !important;
+            box-sizing: border-box !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+        .pnk-print-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        .pnk-print-table thead {
+            display: table-header-group;
+        }
+        .pnk-print-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .pnk-print-table th,
+        .pnk-print-table td {
+            border: 1px solid #333333;
+            padding: 6px 7px;
+            font-size: 11.5px;
+            color: #000000;
+            vertical-align: middle;
+        }
+        .pnk-print-table th {
+            background-color: #f1f5f9 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            font-weight: 700;
+            text-align: center;
+        }
+        .pnk-sign-block {
+            break-inside: avoid;
+            page-break-inside: avoid;
+            margin-top: 22px;
+        }
+    }
+</style>
 <div id="viewWorkspaceContainer"></div>
+<div id="pnkPrintArea"></div>
 
 <script>
 window.wmsData = window.wmsData || {};
@@ -100,6 +184,7 @@ function isOrderCompleted(order) {
         || order.trangThai === 'Đã nhập kho';
 }
 
+var currentSessionUserName = <?= json_encode($currentUserName, JSON_UNESCAPED_UNICODE) ?>;
 var initialDBOrders = <?= json_encode($ordersFromDB, JSON_UNESCAPED_UNICODE) ?>;
 var initialDBShelves = <?= json_encode($shelvesFromDB, JSON_UNESCAPED_UNICODE) ?>;
 
@@ -156,6 +241,8 @@ wmsData.finishedInboundOrders = (Array.isArray(initialDBOrders) ? initialDBOrder
         trangThai: item.trangThai || '',
         ghiChu: item.ghiChuNhapKho || item.lyDoGiaiTrinh || '',
         lyDoChenhLech: item.lyDoChenhLech || '',
+        ngayNhapThucTe: item.ngayNhapThucTe || '',
+        tenNguoiLap: item.tenNguoiLap || '',
         phanBoKe: done ? savedAllocations : []
     };
 });
@@ -698,7 +785,7 @@ function renderCurrentView() {
 
             <!-- Nút thao tác -->
             <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3 mt-auto">
-                <button type="button" onclick="window.print()" ${isDone ? '' : 'disabled'}
+                <button type="button" onclick="printFinishedInbound()" ${isDone ? '' : 'disabled'}
                     title="${isDone ? 'In phiếu nhập kho' : 'Lưu phiếu nhập kho xong mới có thể in phiếu'}"
                     class="px-4 py-2.5 rounded-lg border text-sm font-medium flex items-center gap-2 whitespace-nowrap transition ${isDone ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer' : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70'}">
                     <i class="fa-solid fa-print"></i><span>In phiếu</span>
@@ -1094,6 +1181,189 @@ async function saveFinishedInbound() {
         if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
         showToast(err.message || 'Lỗi kết nối máy chủ cơ sở dữ liệu!', 'error');
     }
+}
+
+function formatPrintDate(val) {
+    if (!val) return '--';
+    var s = String(val).trim();
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+    var datePart = s.slice(0, 10);
+    var p = datePart.split('-');
+    if (p.length === 3) {
+        var timePart = s.length >= 16 ? ' ' + s.slice(11, 16) : '';
+        return p[2] + '/' + p[1] + '/' + p[0] + timePart;
+    }
+    return s;
+}
+
+async function printFinishedInbound() {
+    var tpOrder = wmsData.finishedInboundOrders[selectedIndex];
+    if (!tpOrder || !isOrderCompleted(tpOrder)) {
+        showToast('Chỉ có thể in phiếu nhập kho sau khi đã lưu hoàn tất!', 'error');
+        return;
+    }
+
+    var pData = {
+        maPNK: tpOrder.maPhieuNhap || '',
+        ngayNhapThucTe: tpOrder.ngayNhapThucTe || '',
+        maLenhDieuPhoi: tpOrder.maLenhDP || '',
+        tenKho: tpOrder.khoTiepNhan || tpOrder.maKhoTiepNhan || '',
+        tenNguoiLap: tpOrder.tenNguoiLap || currentSessionUserName || '',
+        maLoTP: tpOrder.maLo || '',
+        tenTP: tpOrder.tenTP || '',
+        donViTinh: tpOrder.donViTinh || 'ĐV',
+        nsx: tpOrder.nsx || '',
+        hsd: tpOrder.hsd || '',
+        soLuongPhanBo: Number(tpOrder.soLuongPhanBo || 0),
+        slThucNhap: Number(tpOrder.soLuongThucNhan || 0),
+        lyDoChenhLech: tpOrder.lyDoChenhLech || '',
+        chiTietKe: Array.isArray(tpOrder.phanBoKe) ? tpOrder.phanBoKe : []
+    };
+
+    if (pData.maPNK) {
+        try {
+            var res = await fetch('index.php?page=vPhieuNhapTP&action=getPrintData&maPNK=' + encodeURIComponent(pData.maPNK));
+            var json = await res.json();
+            if (json && json.success && json.data) {
+                var d = json.data;
+                pData.maPNK = d.maPNK || pData.maPNK;
+                pData.ngayNhapThucTe = d.ngayNhapThucTe || pData.ngayNhapThucTe;
+                pData.maLenhDieuPhoi = d.maLenhDieuPhoi || pData.maLenhDieuPhoi;
+                pData.tenKho = d.tenKho || pData.tenKho;
+                pData.tenNguoiLap = d.tenNguoiLap || pData.tenNguoiLap;
+                pData.maLoTP = d.maLoTP || pData.maLoTP;
+                pData.tenTP = d.tenTP || pData.tenTP;
+                pData.donViTinh = d.donViTinh || pData.donViTinh;
+                pData.nsx = d.ngaySanXuat ? formatPrintDate(d.ngaySanXuat) : pData.nsx;
+                pData.hsd = d.hanSuDung ? formatPrintDate(d.hanSuDung) : pData.hsd;
+                pData.soLuongPhanBo = Number(d.soLuongPhanBo !== undefined ? d.soLuongPhanBo : pData.soLuongPhanBo);
+                pData.slThucNhap = Number(d.slThucNhap !== undefined ? d.slThucNhap : pData.slThucNhap);
+                pData.lyDoChenhLech = d.lyDoChenhLech || pData.lyDoChenhLech;
+                if (Array.isArray(d.chiTietKe) && d.chiTietKe.length > 0) {
+                    pData.chiTietKe = d.chiTietKe;
+                }
+            }
+        } catch (e) {
+            // Tiếp tục in từ dữ liệu hiện có trên màn hình nếu không tải thêm được chi tiết
+        }
+    }
+
+    var chenhLech = pData.slThucNhap - pData.soLuongPhanBo;
+    var keListHtml = (pData.chiTietKe && pData.chiTietKe.length > 0)
+        ? pData.chiTietKe.map(function(k) {
+            return escapeHtml(k.maViTri) + ': <strong>' + Number(k.soLuongNhap || 0).toLocaleString('vi-VN') + '</strong>';
+        }).join('<br>')
+        : '--';
+    var nsxHsdText = (pData.nsx || pData.hsd)
+        ? (escapeHtml(pData.nsx || '--') + ' / ' + escapeHtml(pData.hsd || '--'))
+        : '--';
+    var ngayNhapText = pData.ngayNhapThucTe ? formatPrintDate(pData.ngayNhapThucTe) : new Date().toLocaleString('vi-VN');
+    var nguoiLapText = pData.tenNguoiLap || currentSessionUserName || '';
+
+    var printEl = document.getElementById('pnkPrintArea');
+    if (!printEl) return;
+
+    printEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1e293b;padding-bottom:8px;">
+            <div>
+                <div style="font-weight:700;font-size:13px;text-transform:uppercase;">CÔNG TY CỔ PHẦN BÁNH QUY VƯỢT QUA</div>
+                <div style="font-size:11.5px;">Nhà máy sản xuất bánh quy — Bộ phận Quản lý Kho vận</div>
+                <div style="font-size:10.5px;color:#334155;">Địa chỉ: KCN Tân Bình, TP. Hồ Chí Minh</div>
+            </div>
+            <div style="text-align:right;font-size:11px;">
+                <div style="font-weight:700;font-size:12px;">Mẫu số 01-VT</div>
+                <div style="font-style:italic;">(Ban hành theo Thông tư số 200/2014/TT-BTC)</div>
+            </div>
+        </div>
+
+        <div style="text-align:center;margin:14px 0 10px 0;">
+            <div style="font-size:17px;font-weight:700;letter-spacing:0.3px;">PHIẾU NHẬP KHO THÀNH PHẨM</div>
+            <div style="font-size:11.5px;margin-top:2px;">Số phiếu: <strong>${escapeHtml(pData.maPNK || '--')}</strong> &nbsp;|&nbsp; Ngày nhập: <strong>${escapeHtml(ngayNhapText)}</strong></div>
+        </div>
+
+        <table style="width:100%;font-size:11.5px;margin-bottom:8px;border-collapse:collapse;">
+            <tr>
+                <td style="padding:2px 0;width:55%;">Mã lệnh điều phối: <strong>${escapeHtml(pData.maLenhDieuPhoi)}</strong></td>
+                <td style="padding:2px 0;width:45%;">Kho tiếp nhận: <strong>${escapeHtml(pData.tenKho)}</strong></td>
+            </tr>
+            <tr>
+                <td style="padding:2px 0;">Người lập phiếu: <strong>${escapeHtml(nguoiLapText || '--')}</strong></td>
+                <td style="padding:2px 0;">Đơn vị giao: <strong>Phân xưởng sản xuất</strong></td>
+            </tr>
+        </table>
+
+        <table class="pnk-print-table">
+            <thead>
+                <tr>
+                    <th style="width:32px;">STT</th>
+                    <th style="width:105px;">Mã lô TP</th>
+                    <th>Tên thành phẩm</th>
+                    <th style="width:45px;">ĐVT</th>
+                    <th style="width:95px;">NSX / HSD</th>
+                    <th style="width:115px;">Vị trí kệ xếp hàng</th>
+                    <th style="width:68px;">SL điều phối</th>
+                    <th style="width:68px;">SL thực nhập</th>
+                    <th style="width:62px;">Chênh lệch</th>
+                    <th style="width:95px;">Lý do chênh lệch</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td style="text-align:center;">1</td>
+                    <td>${escapeHtml(pData.maLoTP)}</td>
+                    <td><strong>${escapeHtml(pData.tenTP)}</strong></td>
+                    <td style="text-align:center;">${escapeHtml(pData.donViTinh)}</td>
+                    <td style="text-align:center;">${nsxHsdText}</td>
+                    <td>${keListHtml}</td>
+                    <td style="text-align:right;">${pData.soLuongPhanBo.toLocaleString('vi-VN')}</td>
+                    <td style="text-align:right;"><strong>${pData.slThucNhap.toLocaleString('vi-VN')}</strong></td>
+                    <td style="text-align:right;">${chenhLech.toLocaleString('vi-VN')}</td>
+                    <td>${escapeHtml(pData.lyDoChenhLech || '--')}</td>
+                </tr>
+                <tr style="font-weight:700;background-color:#f8fafc;">
+                    <td colspan="6" style="text-align:right;">TỔNG CỘNG</td>
+                    <td style="text-align:right;">${pData.soLuongPhanBo.toLocaleString('vi-VN')}</td>
+                    <td style="text-align:right;">${pData.slThucNhap.toLocaleString('vi-VN')}</td>
+                    <td style="text-align:right;">${chenhLech.toLocaleString('vi-VN')}</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="pnk-sign-block">
+            <div style="text-align:right;font-style:italic;font-size:11px;margin-bottom:10px;">
+                Ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}
+            </div>
+            <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11.5px;">
+                <tr>
+                    <td style="width:25%;vertical-align:top;padding:0 4px;">
+                        <div style="font-weight:700;">Người lập phiếu</div>
+                        <div style="font-style:italic;font-size:10.5px;">(Ký, họ tên)</div>
+                        <div style="height:68px;"></div>
+                        <div style="font-weight:700;">${escapeHtml(nguoiLapText)}</div>
+                    </td>
+                    <td style="width:25%;vertical-align:top;padding:0 4px;">
+                        <div style="font-weight:700;">Người giao hàng</div>
+                        <div style="font-size:10.5px;">(Phân xưởng)</div>
+                        <div style="font-style:italic;font-size:10.5px;">(Ký, họ tên)</div>
+                        <div style="height:54px;"></div>
+                    </td>
+                    <td style="width:25%;vertical-align:top;padding:0 4px;">
+                        <div style="font-weight:700;">Thủ kho</div>
+                        <div style="font-style:italic;font-size:10.5px;">(Ký, họ tên)</div>
+                        <div style="height:68px;"></div>
+                    </td>
+                    <td style="width:25%;vertical-align:top;padding:0 4px;">
+                        <div style="font-weight:700;">Quản lý kho</div>
+                        <div style="font-style:italic;font-size:10.5px;">(Ký, họ tên)</div>
+                        <div style="height:68px;"></div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    `;
+
+    window.print();
 }
 
 document.addEventListener('DOMContentLoaded', renderCurrentView);

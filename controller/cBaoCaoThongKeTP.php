@@ -104,106 +104,215 @@ class cBaoCaoThongKeTP
         $hsd  = $kpis['shelfLifeHealth'];
         $qc   = $kpis['qcPassRate'];
         $shr  = $kpis['shrinkageRate'];
+        $currentUserName = (string)($_SESSION['user']['hoTen'] ?? '');
 
-        $sheet1Rows = [
-            ['BÁO CÁO THỐNG KÊ TỔNG HỢP TOÀN NHÀ MÁY - BISCUITWMS'],
-            ['Phạm vi kho', $data['filters']['tenKhoDangChon'] . ' (' . $filters['maKho'] . ')'],
-            ['Kỳ báo cáo', $filters['tuNgay'] . ' đến ' . $filters['denNgay'] . ' (' . $data['filters']['soNgayKy'] . ' ngày)'],
-            ['Thời điểm xuất', date('d/m/Y H:i:s')],
-            [],
-            ['Nhóm chỉ tiêu', 'Chỉ số chi tiết', 'Giá trị'],
-            ['Vòng quay & Lưu lượng (DIO)', 'Vòng quay tồn kho DIO (ngày)', $dio['value'] !== null ? (float)$dio['value'] : 'Chưa xác định (Xuất = 0)'],
-            ['Vòng quay & Lưu lượng (DIO)', 'Tổng tồn kho hiện tại', (float)$dio['tongTonHienTai']],
-            ['Vòng quay & Lưu lượng (DIO)', 'Tổng thực nhập trong kỳ', (float)$dio['tongNhapKy']],
-            ['Vòng quay & Lưu lượng (DIO)', 'Tổng thực xuất trong kỳ', (float)$dio['tongXuatKy']],
-            ['Vòng quay & Lưu lượng (DIO)', 'Tốc độ xuất trung bình/ngày', (float)$dio['xuatTBNgay']],
-            ['Sức khỏe HSD (FEFO)', 'Tỷ lệ tồn kho an toàn (> 30 ngày) (%)', (float)$hsd['safePercent']],
-            ['Sức khỏe HSD (FEFO)', 'Tồn kho an toàn (> 30 ngày)', (float)$hsd['slAnToan']],
-            ['Sức khỏe HSD (FEFO)', 'Tồn kho rủi ro (<= 30 ngày)', (float)$hsd['slRuiRo']],
-            ['Sức khỏe HSD (FEFO)', 'Số lô cận hạn / quá hạn (<= 30 ngày)', (int)$hsd['soLoCanHan']],
-            ['Sức khỏe HSD (FEFO)', 'Số lô khẩn cấp (< 15 ngày)', (int)$hsd['soLoKhanCap']],
-            ['Sức khỏe HSD (FEFO)', 'Số lô quá hạn (<= 0 ngày)', (int)$hsd['soLoQuaHan']],
-            ['Chất lượng QC', 'Tỷ lệ QC đạt chuẩn (%)', $qc['passRate'] !== null ? (float)$qc['passRate'] : 'Chưa có biên bản'],
-            ['Chất lượng QC', 'Số lô đạt / Tổng lô kiểm định', $qc['passedLots'] . ' / ' . $qc['totalLots']],
-            ['Chất lượng QC', 'Tỷ lệ đạt Nguyên liệu (%)', $qc['nccPassRate'] !== null ? (float)$qc['nccPassRate'] : 'Chưa có'],
-            ['Chất lượng QC', 'Tỷ lệ đạt Thành phẩm (%)', $qc['sxPassRate'] !== null ? (float)$qc['sxPassRate'] : 'Chưa có'],
-            ['Hao hụt & Tổn thất', 'Tỷ lệ hao hụt & tổn thất (%)', (float)$shr['rate']],
-            ['Hao hụt & Tổn thất', 'Hàng hỏng (BB xử lý hàng hỏng)', (float)$shr['slHong']],
-            ['Hao hụt & Tổn thất', 'Đề nghị tiêu hủy', (float)$shr['slTieuHuy']],
-            ['Hao hụt & Tổn thất', 'Chênh lệch âm kiểm kê', (float)$shr['slLechAmKiemKe']],
-            ['Hao hụt & Tổn thất', 'Tổng tổn thất / Tổng lưu lượng', $shr['tongTonThat'] . ' / ' . $shr['tongLuuLuong']],
-        ];
+        $rows = [];
+        $c = static fn($val, int $s = 0): array => ['v' => $val, 's' => $s];
 
-        $sheet2Rows = [
-            ['Mã kho', 'Tên kho', 'Loại kho', 'Trạng thái', 'Sức chứa hiện tại', 'Sức chứa tối đa', 'Tỷ lệ lấp đầy (%)', 'Nhập TB/ngày', 'Xuất TB/ngày', 'Tăng ròng/ngày', 'Dự báo chạm 90% (ngày)', 'Trạng thái dự báo'],
+        // Khối Header công ty & thông tin báo cáo
+        $rows[] = [$c('CÔNG TY CỔ PHẦN BÁNH QUY VƯỢT QUA', 2)];
+        $rows[] = [$c('Nhà máy sản xuất bánh quy — Bộ phận Quản lý Kho vận', 0)];
+        $rows[] = [$c('Địa chỉ: KCN Tân Bình, TP. Hồ Chí Minh', 0)];
+        $rows[] = [];
+        $rows[] = [$c('BÁO CÁO THỐNG KÊ TỔNG HỢP KHO VẬN', 1)];
+        $rows[] = [$c('Phạm vi kho:', 2), $c($data['filters']['tenKhoDangChon'] . ' (' . $filters['maKho'] . ')', 0)];
+        $rows[] = [$c('Kỳ báo cáo:', 2), $c(date('d/m/Y', strtotime($filters['tuNgay'])) . ' đến ' . date('d/m/Y', strtotime($filters['denNgay'])) . ' (' . $data['filters']['soNgayKy'] . ' ngày)', 0)];
+        $rows[] = [$c('Ngày giờ xuất:', 2), $c(date('d/m/Y H:i'), 0)];
+        $rows[] = [];
+
+        // PHẦN I: CHỈ SỐ KPI TỔNG QUAN
+        $rows[] = [$c('PHẦN I. CHỈ SỐ KPI TỔNG QUAN', 2)];
+        $rows[] = [$c('STT', 3), $c('Nhóm chỉ tiêu', 3), $c('Chỉ số chi tiết', 3), $c('Giá trị', 3), $c('ĐVT / Ghi chú', 3)];
+        $kpiItems = [
+            [1, 'Tổng Nhập – Xuất trong kỳ', 'Tổng thực nhập trong kỳ', (float)$dio['tongNhapKy'], 'Đơn vị'],
+            [2, 'Tổng Nhập – Xuất trong kỳ', 'Tổng thực xuất trong kỳ', (float)$dio['tongXuatKy'], 'Đơn vị'],
+            [3, 'Tổng Nhập – Xuất trong kỳ', 'Tổng tồn kho hiện tại', (float)$dio['tongTonHienTai'], 'Đơn vị'],
+            [4, 'Tổng Nhập – Xuất trong kỳ', 'Tốc độ xuất trung bình/ngày', (float)$dio['xuatTBNgay'], 'Đơn vị/ngày'],
+            [5, 'Tỷ lệ tồn an toàn HSD', 'Tỷ lệ tồn kho an toàn (> 30 ngày)', (float)$hsd['safePercent'], '%'],
+            [6, 'Tỷ lệ tồn an toàn HSD', 'Tồn kho an toàn (> 30 ngày)', (float)$hsd['slAnToan'], 'Đơn vị'],
+            [7, 'Tỷ lệ tồn an toàn HSD', 'Tồn kho rủi ro (<= 30 ngày)', (float)$hsd['slRuiRo'], 'Đơn vị'],
+            [8, 'Tỷ lệ tồn an toàn HSD', 'Số lô cận hạn / quá hạn (<= 30 ngày)', (int)$hsd['soLoCanHan'], 'Lô (gồm ' . (int)$hsd['soLoKhanCap'] . ' lô khẩn cấp < 15n)'],
+            [9, 'Tỷ lệ đạt QC', 'Tỷ lệ QC đạt chuẩn', $qc['passRate'] !== null ? (float)$qc['passRate'] : 'Chưa có', '% (' . $qc['passedLots'] . '/' . $qc['totalLots'] . ' lô đạt)'],
+            [10, 'Tỷ lệ đạt QC', 'Tỷ lệ đạt Nguyên liệu (NCC)', $qc['nccPassRate'] !== null ? (float)$qc['nccPassRate'] : 'Chưa có', '%'],
+            [11, 'Tỷ lệ đạt QC', 'Tỷ lệ đạt Thành phẩm (SX)', $qc['sxPassRate'] !== null ? (float)$qc['sxPassRate'] : 'Chưa có', '%'],
+            [12, 'Tỷ lệ hao hụt', 'Tỷ lệ hao hụt & tổn thất', (float)$shr['rate'], '% (Ngưỡng <= ' . $shr['threshold'] . '%)'],
+            [13, 'Tỷ lệ hao hụt', 'Hàng hỏng / Đề nghị tiêu hủy / Lệch âm', (float)$shr['tongTonThat'], 'Hỏng: ' . $shr['slHong'] . ' | Hủy: ' . $shr['slTieuHuy'] . ' | Lệch âm: ' . $shr['slLechAmKiemKe']],
         ];
-        foreach ($data['warehousePressure'] as $wp) {
-            $sheet2Rows[] = [
-                $wp['maKho'],
-                $wp['tenKho'],
-                $wp['loaiKho'],
-                $wp['trangThai'],
-                (float)$wp['sucChuaHienTai'],
-                (float)$wp['sucChuaToiDa'],
-                (float)$wp['tyLeLapDay'],
-                (float)$wp['nhapTBNgay'],
-                (float)$wp['xuatTBNgay'],
-                (float)$wp['tocDoTangRongNgay'],
-                $wp['duBaoSoNgayCham90'] !== null ? (int)$wp['duBaoSoNgayCham90'] : '--',
-                $wp['trangThaiDuBao'],
+        foreach ($kpiItems as $item) {
+            $valCell = is_float($item[3]) ? $c($item[3], 7) : (is_int($item[3]) ? $c($item[3], 6) : $c($item[3], 4));
+            $rows[] = [$c($item[0], 5), $c($item[1], 4), $c($item[2], 4), $valCell, $c($item[4], 4)];
+        }
+        $rows[] = [];
+
+        // PHẦN II: THỐNG KÊ NHẬP – XUẤT THEO THỜI GIAN
+        $rows[] = [$c('PHẦN II. THỐNG KÊ NHẬP – XUẤT THEO THỜI GIAN', 2)];
+        $rows[] = [$c('STT', 3), $c('Ngày', 3), $c('Nhập NL', 3), $c('Nhập TP', 3), $c('Tổng nhập', 3), $c('Xuất NL', 3), $c('Xuất TP', 3), $c('Tổng xuất', 3), $c('Phiếu nhập', 3), $c('Phiếu xuất', 3)];
+        $trendSeries = $data['trendForecast']['series'] ?? [];
+        $p2Start = count($rows) + 1;
+        foreach ($trendSeries as $idx => $pt) {
+            $rows[] = [
+                $c($idx + 1, 5),
+                $c(date('d/m/Y', strtotime($pt['ngay'])), 5),
+                $c((float)$pt['nhapNL'], 6),
+                $c((float)$pt['nhapTP'], 6),
+                $c((float)$pt['tongNhap'], 6),
+                $c((float)$pt['xuatNL'], 6),
+                $c((float)$pt['xuatTP'], 6),
+                $c((float)$pt['tongXuat'], 6),
+                $c((int)$pt['soPhieuNhap'], 6),
+                $c((int)$pt['soPhieuXuat'], 6),
             ];
         }
+        $p2End = count($rows);
+        if ($p2End >= $p2Start) {
+            $rows[] = [
+                $c('', 8),
+                $c('TỔNG CỘNG', 8),
+                $c("=SUM(C{$p2Start}:C{$p2End})", 9),
+                $c("=SUM(D{$p2Start}:D{$p2End})", 9),
+                $c("=SUM(E{$p2Start}:E{$p2End})", 9),
+                $c("=SUM(F{$p2Start}:F{$p2End})", 9),
+                $c("=SUM(G{$p2Start}:G{$p2End})", 9),
+                $c("=SUM(H{$p2Start}:H{$p2End})", 9),
+                $c("=SUM(I{$p2Start}:I{$p2End})", 9),
+                $c("=SUM(J{$p2Start}:J{$p2End})", 9),
+            ];
+        }
+        $rows[] = [];
 
-        $sheet3Rows = [
-            ['Loại hàng', 'Mã lô', 'Mã mặt hàng', 'Tên mặt hàng', 'ĐVT', 'Kho', 'Vị trí kệ', 'SL tồn', 'Ngày SX', 'Hạn sử dụng', 'Số ngày còn lại', 'Mức cảnh báo'],
-        ];
+        // PHẦN III: TÌNH TRẠNG SỬ DỤNG SỨC CHỨA CÁC KHO
+        $rows[] = [$c('PHẦN III. TÌNH TRẠNG SỬ DỤNG SỨC CHỨA CÁC KHO', 2)];
+        $rows[] = [$c('STT', 3), $c('Mã kho', 3), $c('Tên kho', 3), $c('Loại kho', 3), $c('Trạng thái', 3), $c('Sức chứa hiện tại', 3), $c('Sức chứa tối đa', 3), $c('Tỷ lệ lấp đầy (%)', 3)];
+        $p3Start = count($rows) + 1;
+        foreach ($data['warehousePressure'] as $idx => $wp) {
+            $rows[] = [
+                $c($idx + 1, 5),
+                $c($wp['maKho'], 4),
+                $c($wp['tenKho'], 4),
+                $c($wp['loaiKho'], 4),
+                $c($wp['trangThai'], 5),
+                $c((float)$wp['sucChuaHienTai'], 6),
+                $c((float)$wp['sucChuaToiDa'], 6),
+                $c((float)$wp['tyLeLapDay'], 7),
+            ];
+        }
+        $p3End = count($rows);
+        if ($p3End >= $p3Start) {
+            $rows[] = [
+                $c('', 8),
+                $c('', 8),
+                $c('TỔNG CỘNG', 8),
+                $c('', 8),
+                $c('', 8),
+                $c("=SUM(F{$p3Start}:F{$p3End})", 9),
+                $c("=SUM(G{$p3Start}:G{$p3End})", 9),
+                $c('', 8),
+            ];
+        }
+        $rows[] = [];
+
+        // PHẦN IV: TOP MẶT HÀNG XUẤT KHO NHIỀU NHẤT TRONG KỲ
+        $rows[] = [$c('PHẦN IV. TOP MẶT HÀNG XUẤT KHO NHIỀU NHẤT TRONG KỲ', 2)];
+        $rows[] = [$c('STT', 3), $c('Mã hàng', 3), $c('Tên mặt hàng', 3), $c('Nhóm hàng', 3), $c('ĐVT', 3), $c('SL đã xuất', 3), $c('Số phiếu xuất', 3), $c('Tồn hiện tại', 3)];
+        $topItems = $data['topExportItems'] ?? [];
+        if (empty($topItems)) {
+            $rows[] = [$c(1, 5), $c('--', 4), $c('Chưa có phát sinh xuất kho hoàn tất trong kỳ', 4), $c('--', 4), $c('--', 5), $c(0, 6), $c(0, 6), $c(0, 6)];
+        } else {
+            foreach ($topItems as $idx => $it) {
+                $rows[] = [
+                    $c($idx + 1, 5),
+                    $c($it['ma'], 4),
+                    $c($it['ten'], 4),
+                    $c($it['loai'], 4),
+                    $c($it['donViTinh'], 5),
+                    $c((float)$it['tongXuat'], 6),
+                    $c((int)$it['soPhieu'], 6),
+                    $c((float)$it['tonHienTai'], 6),
+                ];
+            }
+        }
+        $rows[] = [];
+
+        // PHẦN V: DANH SÁCH LÔ HÀNG CẬN HẠN / QUÁ HẠN
+        $rows[] = [$c('PHẦN V. DANH SÁCH LÔ HÀNG CẬN HẠN / QUÁ HẠN (<= 30 NGÀY)', 2)];
+        $rows[] = [$c('STT', 3), $c('Loại hàng', 3), $c('Mã lô', 3), $c('Mã mặt hàng', 3), $c('Tên mặt hàng', 3), $c('ĐVT', 3), $c('Kho', 3), $c('Vị trí kệ', 3), $c('SL tồn', 3), $c('Ngày SX', 3), $c('Hạn sử dụng', 3), $c('Còn lại (ngày)', 3), $c('Mức cảnh báo', 3)];
+        $p5Start = count($rows) + 1;
+        $sttLo = 1;
         foreach ($data['dsLoCanHan'] as $lo) {
             if ($filters['mucHSD'] === 'ALL' && (int)$lo['soNgayConLai'] > 30) {
                 continue;
             }
-            $sheet3Rows[] = [
-                $lo['loaiHang'],
-                $lo['maLo'],
-                $lo['maMatHang'],
-                $lo['tenMatHang'],
-                $lo['donViTinh'],
-                $lo['tenKho'],
-                $lo['maViTri'],
-                (float)$lo['slTon'],
-                $lo['ngaySanXuat'],
-                $lo['hanSuDung'],
-                (int)$lo['soNgayConLai'],
-                $lo['mucDoCanhBao'],
+            $rows[] = [
+                $c($sttLo++, 5),
+                $c($lo['loaiHang'], 4),
+                $c($lo['maLo'], 4),
+                $c($lo['maMatHang'], 4),
+                $c($lo['tenMatHang'], 4),
+                $c($lo['donViTinh'], 5),
+                $c($lo['tenKho'], 4),
+                $c($lo['maViTri'], 5),
+                $c((float)$lo['slTon'], 6),
+                $c($lo['ngaySanXuat'] ? date('d/m/Y', strtotime($lo['ngaySanXuat'])) : '--', 5),
+                $c($lo['hanSuDung'] ? date('d/m/Y', strtotime($lo['hanSuDung'])) : '--', 5),
+                $c((int)$lo['soNgayConLai'], 6),
+                $c($lo['mucDoCanhBao'], 4),
             ];
         }
-
-        $sheet4Rows = [
-            ['Nhóm sự cố', 'Nhóm Pareto', 'Mã chứng từ', 'Ngày ghi nhận', 'Kho', 'Vị trí / Tham chiếu', 'SL ảnh hưởng', 'ĐVT', 'Nội dung / Lý do', 'Người lập', 'Trạng thái'],
-        ];
-        foreach ($data['dsRuiRoChenhLech'] as $rr) {
-            $sheet4Rows[] = [
-                $rr['nhomSuCo'],
-                $rr['riskGroup'],
-                $rr['maChungTu'],
-                $rr['ngayGhiNhan'],
-                $rr['tenKho'],
-                $rr['viTri'],
-                (float)$rr['soLuongAnhHuong'],
-                $rr['donViTinh'],
-                $rr['noiDung'],
-                $rr['nguoiLap'],
-                $rr['trangThai'],
+        $p5End = count($rows);
+        if ($p5End >= $p5Start) {
+            $rows[] = [
+                $c('', 8), $c('', 8), $c('', 8), $c('', 8),
+                $c('TỔNG CỘNG', 8),
+                $c('', 8), $c('', 8), $c('', 8),
+                $c("=SUM(I{$p5Start}:I{$p5End})", 9),
+                $c('', 8), $c('', 8), $c('', 8), $c('', 8),
             ];
         }
+        $rows[] = [];
 
+        // PHẦN VI: TỔNG HỢP HỒ SƠ SỰ CỐ & XỬ LÝ
+        $rows[] = [$c('PHẦN VI. TỔNG HỢP HỒ SƠ SỰ CỐ & XỬ LÝ', 2)];
+        $rows[] = [$c('STT', 3), $c('Nhóm sự cố', 3), $c('Mã chứng từ', 3), $c('Ngày ghi nhận', 3), $c('Kho', 3), $c('Vị trí / Tham chiếu', 3), $c('SL ảnh hưởng', 3), $c('ĐVT', 3), $c('Nội dung / Lý do', 3), $c('Người lập', 3), $c('Trạng thái', 3)];
+        $p6Start = count($rows) + 1;
+        foreach ($data['dsRuiRoChenhLech'] as $idx => $rr) {
+            $rows[] = [
+                $c($idx + 1, 5),
+                $c($rr['nhomSuCo'], 4),
+                $c($rr['maChungTu'], 4),
+                $c($rr['ngayGhiNhan'] ? date('d/m/Y H:i', strtotime($rr['ngayGhiNhan'])) : '--', 5),
+                $c($rr['tenKho'], 4),
+                $c($rr['viTri'], 4),
+                $c((float)$rr['soLuongAnhHuong'], 6),
+                $c($rr['donViTinh'], 5),
+                $c($rr['noiDung'], 4),
+                $c($rr['nguoiLap'], 4),
+                $c($rr['trangThai'], 5),
+            ];
+        }
+        $p6End = count($rows);
+        if ($p6End >= $p6Start) {
+            $rows[] = [
+                $c('', 8), $c('', 8), $c('', 8), $c('', 8), $c('', 8),
+                $c('TỔNG CỘNG', 8),
+                $c("=SUM(G{$p6Start}:G{$p6End})", 9),
+                $c('', 8), $c('', 8), $c('', 8), $c('', 8),
+            ];
+        }
+        $rows[] = [];
+        $rows[] = [null, null, null, null, null, null, null, $c('Ngày ' . date('d') . ' tháng ' . date('m') . ' năm ' . date('Y'), 11)];
+        $rows[] = [null, $c('Người lập biểu', 10), null, null, null, null, null, $c('Ban giám đốc', 10)];
+        $rows[] = [null, $c('(Ký, họ tên)', 11), null, null, null, null, null, $c('(Ký, họ tên, đóng dấu)', 11)];
+        $rows[] = [];
+        $rows[] = [];
+        $rows[] = [];
+        $rows[] = [null, $c($currentUserName, 10)];
+
+        $colWidths = [8, 22, 26, 22, 32, 16, 24, 18, 28, 18, 16, 15, 20];
         $xlsxBinary = $this->buildXlsxBinary([
-            ['name' => 'TongQuan_KPI',    'rows' => $sheet1Rows],
-            ['name' => 'SucChua_Kho',     'rows' => $sheet2Rows],
-            ['name' => 'CanHan_FEFO',     'rows' => $sheet3Rows],
-            ['name' => 'RuiRo_ChenhLech', 'rows' => $sheet4Rows],
+            ['name' => 'BaoCaoThongKe', 'rows' => $rows, 'colWidths' => $colWidths],
         ]);
 
-        $fileName = 'BaoCaoThongKe_BiscuitWMS_' . date('Ymd_His') . '.xlsx';
+        $fileName = 'BaoCaoThongKe_' . str_replace('-', '', $filters['tuNgay']) . '_' . str_replace('-', '', $filters['denNgay']) . '.xlsx';
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $fileName . '"');
         header('Content-Length: ' . strlen($xlsxBinary));
@@ -277,7 +386,7 @@ class cBaoCaoThongKeTP
             $contentTypes[] = '<Override PartName="/xl/worksheets/sheet' . $num . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
             $wbSheets[] = '<sheet name="' . $sheetName . '" sheetId="' . $num . '" r:id="rId' . $num . '"/>';
             $wbRels[] = '<Relationship Id="rId' . $num . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $num . '.xml"/>';
-            $files["xl/worksheets/sheet{$num}.xml"] = $this->buildWorksheetXml($sheet['rows']);
+            $files["xl/worksheets/sheet{$num}.xml"] = $this->buildWorksheetXml($sheet['rows'], $sheet['colWidths'] ?? []);
         }
         $stylesRelId = count($sheets) + 1;
         $wbRels[] = '<Relationship Id="rId' . $stylesRelId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
@@ -298,29 +407,80 @@ class cBaoCaoThongKeTP
             . '</Relationships>';
         $files['xl/styles.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-            . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-            . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<numFmts count="2">'
+            . '<numFmt numFmtId="164" formatCode="#,##0"/>'
+            . '<numFmt numFmtId="165" formatCode="#,##0.00"/>'
+            . '</numFmts>'
+            . '<fonts count="4">'
+            . '<font><sz val="10"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="14"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="11"/><name val="Calibri"/></font>'
+            . '<font><i/><sz val="10"/><name val="Calibri"/></font>'
+            . '</fonts>'
+            . '<fills count="4">'
+            . '<fill><patternFill patternType="none"/></fill>'
+            . '<fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>'
+            . '</fills>'
+            . '<borders count="3">'
+            . '<border><left/><right/><top/><bottom/><diagonal/></border>'
+            . '<border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>'
+            . '<border><left style="thin"><color rgb="FF334155"/></left><right style="thin"><color rgb="FF334155"/></right><top style="thin"><color rgb="FF334155"/></top><bottom style="thin"><color rgb="FF334155"/></bottom><diagonal/></border>'
+            . '</borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+            . '<cellXfs count="12">'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="0" fontId="2" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            . '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+            . '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="2" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+            . '<xf numFmtId="164" fontId="2" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            . '</cellXfs>'
             . '</styleSheet>';
 
         return $this->packZipStore($files);
     }
 
-    private function buildWorksheetXml(array $rows): string
+    private function buildWorksheetXml(array $rows, array $colWidths = []): string
     {
+        $colsXml = '';
+        if (!empty($colWidths)) {
+            $colsXml = '<cols>';
+            foreach ($colWidths as $idx => $width) {
+                $colNum = $idx + 1;
+                $colsXml .= '<col min="' . $colNum . '" max="' . $colNum . '" width="' . (float)$width . '" customWidth="1"/>';
+            }
+            $colsXml .= '</cols>';
+        }
+
         $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . $colsXml
             . '<sheetData>';
 
         foreach ($rows as $rIdx => $row) {
             $rowNum = $rIdx + 1;
-            $styleAttr = ($rIdx === 0) ? ' s="1"' : '';
             $xml .= '<row r="' . $rowNum . '">';
-            foreach ($row as $cIdx => $val) {
+            foreach ($row as $cIdx => $cell) {
+                if ($cell === null) {
+                    continue;
+                }
+                $val = is_array($cell) ? ($cell['v'] ?? '') : $cell;
+                $sIdx = is_array($cell) ? (int)($cell['s'] ?? 0) : 0;
                 $colRef = $this->colLetter($cIdx) . $rowNum;
-                if (is_int($val) || is_float($val)) {
+                $styleAttr = $sIdx > 0 ? ' s="' . $sIdx . '"' : '';
+
+                if (is_string($val) && str_starts_with($val, '=')) {
+                    $formula = htmlspecialchars(substr($val, 1), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                    $xml .= '<c r="' . $colRef . '"' . $styleAttr . '><f>' . $formula . '</f></c>';
+                } elseif (is_int($val) || is_float($val)) {
                     $xml .= '<c r="' . $colRef . '"' . $styleAttr . '><v>' . $val . '</v></c>';
                 } else {
                     $escaped = htmlspecialchars((string)$val, ENT_XML1 | ENT_QUOTES, 'UTF-8');

@@ -90,6 +90,7 @@ class mDieuPhoiNhapTP {
                 COALESCE(ltp.trangThaiKiemDinh, 'Chờ kiểm định') AS trangThaiKiemDinh,
                 ldp.maLenhDieuPhoi,
                 ldp.maKhoTiepNhan,
+                ldp.trangThai AS trangThaiLenh,
                 ldp.lyDoGiaiTrinh AS lenhGhiChu
             FROM chitietyeucaunhap ct
             INNER JOIN thanhpham tp ON ct.maTP = tp.maTP
