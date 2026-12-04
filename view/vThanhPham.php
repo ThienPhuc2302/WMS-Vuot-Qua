@@ -47,46 +47,75 @@
 <!-- ==================== NỘI DUNG CHÍNH GIAO DIỆN THÀNH PHẨM ==================== -->
 <div class="max-w-7xl mx-auto space-y-5 pb-6">
 
-                    <!-- Tiêu đề chức năng + Nút Thêm mới -->
-                    <div class="flex flex-wrap items-center justify-between gap-4">
+                    <!-- Tiêu đề chức năng + Nút Thêm mới (Header động theo List / Detail) -->
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
-                            <h1 class="text-xl font-bold text-slate-900">Quản lý thành phẩm</h1>
-                            <p class="text-sm text-slate-500 mt-1">Quản lý danh mục bánh quy thành phẩm, quy cách đóng gói và định mức tồn kho an toàn (Min / Max)</p>
+                            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                                <span>Quản lý Thành phẩm</span>
+                                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                                <span id="tpBreadcrumbListLabel" class="text-slate-800 font-semibold">Danh mục thành phẩm</span>
+                                <span id="tpBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
+                                <span id="tpBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
+                            </nav>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <h1 id="tpMainTitle" class="text-xl font-bold text-slate-900">Quản lý thành phẩm</h1>
+                                <span id="tpDetailStatusBadge" class="hidden"></span>
+                            </div>
+                            <p id="tpPageDesc" class="text-sm text-slate-500 mt-1">Quản lý danh mục bánh quy thành phẩm, quy cách đóng gói và định mức tồn kho an toàn (Min / Max)</p>
                         </div>
 
-                        <button onclick="openCreateModal()"
-                            class="px-4 py-2.5 rounded-lg bg-amberbrand-500 hover:bg-amberbrand-600 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition cursor-pointer">
-                            <i class="fa-solid fa-plus"></i>
-                            <span>Thêm thành phẩm mới</span>
-                        </button>
+                        <div id="tpHeaderActions" class="flex items-center gap-2.5 shrink-0">
+                            <button onclick="openCreateModal()"
+                                class="px-4 py-2.5 rounded-lg bg-amberbrand-500 hover:bg-amberbrand-600 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition cursor-pointer">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Thêm thành phẩm mới</span>
+                            </button>
+                        </div>
                     </div>
 
-                    <!-- Thẻ thống kê nhanh Master Data -->
-                    <div id="kpiSummaryRow" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <!-- Render bằng JS -->
-                    </div>
-
-                    <!-- Bảng danh sách thành phẩm (Full-width) -->
-                    <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <!-- MÀN HÌNH 1: Bảng danh sách thành phẩm (Full-width) -->
+                    <div id="tpListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
+                        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
                             <div class="flex items-center gap-2.5">
                                 <i class="fa-solid fa-list-check text-amberbrand-500 text-base"></i>
                                 <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH THÀNH PHẨM HIỆN CÓ</h2>
                             </div>
 
-                            <!-- Bộ lọc & Tìm kiếm -->
-                            <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-                                <select id="filterGroup" onchange="onFilterChange()"
-                                    class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 text-slate-700 focus:outline-none focus:border-amberbrand-500 focus:bg-white">
-                                    <option value="ALL">Tất cả nhóm sản phẩm</option>
-                                </select>
+                            <!-- Bộ lọc (Popover) & Tìm kiếm -->
+                            <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                                <div class="relative" id="tpFilterWrapper">
+                                    <button type="button" id="btnToggleTpFilter" onclick="toggleTpFilterPopover(event)"
+                                        class="px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+                                        <i class="fa-solid fa-sliders text-[11px]"></i>
+                                        <span id="btnToggleTpFilterLabel">Bộ lọc</span>
+                                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                                    </button>
 
-                                <select id="filterStatus" onchange="onFilterChange()"
-                                    class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 text-slate-700 focus:outline-none focus:border-amberbrand-500 focus:bg-white">
-                                    <option value="ALL">Tất cả trạng thái</option>
-                                    <option value="Hoạt động">Hoạt động</option>
-                                    <option value="Ngừng hoạt động">Ngừng hoạt động</option>
-                                </select>
+                                    <div id="tpFilterPopover" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-xl border border-slate-200 shadow-xl p-4 z-30 space-y-3.5">
+                                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">Bộ lọc thành phẩm</span>
+                                            <button type="button" onclick="resetTpFilters()" class="text-xs font-semibold text-amberbrand-600 hover:text-amberbrand-700 cursor-pointer">Đặt lại</button>
+                                        </div>
+
+                                        <div>
+                                            <label for="filterGroup" class="block text-xs font-medium text-slate-600 mb-1">Nhóm sản phẩm</label>
+                                            <select id="filterGroup" onchange="onFilterChange()"
+                                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
+                                                <option value="ALL">Tất cả nhóm sản phẩm</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label for="filterStatus" class="block text-xs font-medium text-slate-600 mb-1">Trạng thái sử dụng</label>
+                                            <select id="filterStatus" onchange="onFilterChange()"
+                                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
+                                                <option value="ALL">Tất cả trạng thái</option>
+                                                <option value="Hoạt động">Hoạt động</option>
+                                                <option value="Ngừng hoạt động">Ngừng hoạt động</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
 
                                 <div class="relative flex-1 sm:w-64">
                                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
@@ -98,18 +127,17 @@
                         </div>
 
                         <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse erp-table">
+                            <table class="w-full text-left border-collapse erp-table text-[13px]">
                                 <thead>
                                     <tr>
-                                        <th class="py-3.5 px-5">Mã TP</th>
-                                        <th class="py-3.5 px-4">Tên thành phẩm</th>
-                                        <th class="py-3.5 px-4">Nhóm sản phẩm</th>
-                                        <th class="py-3.5 px-4">ĐVT</th>
-                                        <th class="py-3.5 px-4">Quy cách đóng gói</th>
-                                        <th class="py-3.5 px-4 text-right">Định mức (Min – Max)</th>
-                                        <th class="py-3.5 px-4 text-right">Tồn kho</th>
-                                        <th class="py-3.5 px-4">Trạng thái</th>
-                                        <th class="py-3.5 px-5 text-center">Thao tác</th>
+                                        <th class="py-3.5 pl-4 pr-2.5 whitespace-nowrap">Mã TP</th>
+                                        <th class="py-3.5 px-2.5">Tên thành phẩm</th>
+                                        <th class="py-3.5 px-2.5">Nhóm sản phẩm</th>
+                                        <th class="py-3.5 px-2.5 whitespace-nowrap">ĐVT</th>
+                                        <th class="py-3.5 px-2.5 whitespace-nowrap">Quy cách</th>
+                                        <th class="py-3.5 px-2.5 text-right whitespace-nowrap">Định mức (Min–Max)</th>
+                                        <th class="py-3.5 px-2.5 text-right whitespace-nowrap">Tồn kho</th>
+                                        <th class="py-3.5 pl-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
                                     </tr>
                                 </thead>
                                 <tbody id="finishedProductTableBody" class="divide-y divide-slate-100">
@@ -129,9 +157,11 @@
                         </div>
                     </div>
 
-                    <!-- 2 Khối Chi Tiết Thành Phẩm Đang Chọn (Đồng bộ bố cục 2 card phía dưới của ảnh mẫu) -->
-                    <div id="detailCardsContainer" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                        <!-- Render bằng JS -->
+                    <!-- MÀN HÌNH 2: CHI TIẾT THÀNH PHẨM (KHUNG THỐNG NHẤT CHUẨN ODOO/SAP) -->
+                    <div id="tpDetailViewSection" class="hidden">
+                        <div id="detailCardsContainer" class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                            <!-- Render bằng JS -->
+                        </div>
                     </div>
 
                 </div>
@@ -162,17 +192,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <div class="flex items-center justify-between h-5 mb-1.5">
-                            <label class="text-xs font-semibold text-slate-700">
-                                Mã thành phẩm (MATP) <span class="text-red-500">*</span>
-                            </label>
-                        </div>
-                        <input type="text" id="fieldMaTP" placeholder="VD: TP014"
-                            class="w-full h-10 px-3.5 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:border-amberbrand-500 uppercase">
-                    </div>
-
-                    <div>
+                    <div class="sm:col-span-2">
                         <div class="flex items-center justify-between h-5 mb-1.5">
                             <label class="text-xs font-semibold text-slate-700">
                                 Nhóm sản phẩm <span class="text-red-500">*</span>
@@ -320,10 +340,12 @@
         // ==================== 1. DỮ LIỆU THỰC TẾ TỪ CSDL MYSQL (quanlykho_vuotqua) ====================
         const nhomThanhPhamData = <?= json_encode($danhSachNhom ?? [], JSON_UNESCAPED_UNICODE) ?>;
         let thanhPhamList = <?= json_encode($danhSachThanhPham ?? [], JSON_UNESCAPED_UNICODE) ?>;
+        let tonKhoTheoLoMap = <?= json_encode($tonKhoTheoLoMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
 
         // ==================== 2. STATE QUẢN LÝ GIAO DIỆN ====================
+        let tpViewMode = 'list'; // 'list' | 'detail'
         let currentPage = 1;
-        const pageSize = 5;
+        const pageSize = 10;
         let selectedMaTP = (thanhPhamList.length > 0) ? thanhPhamList[0].maTP : 'TP001';
         let editingMaTP = null; // null = Thêm mới, string = Chỉnh sửa
         let pendingDeactivateMaTP = null;
@@ -404,8 +426,38 @@
             });
         }
 
+        function updateTpFilterBadge() {
+            const btn = document.getElementById('btnToggleTpFilter');
+            const label = document.getElementById('btnToggleTpFilterLabel');
+            if (!btn || !label) return;
+            const g = document.getElementById('filterGroup')?.value || 'ALL';
+            const s = document.getElementById('filterStatus')?.value || 'ALL';
+            const count = (g !== 'ALL' ? 1 : 0) + (s !== 'ALL' ? 1 : 0);
+            if (count > 0) {
+                label.textContent = `Bộ lọc (${count})`;
+                btn.className = 'px-3.5 py-2 text-xs font-semibold border border-amber-500 rounded-lg bg-amber-50 text-amber-800 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap';
+            } else {
+                label.textContent = 'Bộ lọc';
+                btn.className = 'px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap';
+            }
+        }
+
+        function toggleTpFilterPopover(e) {
+            if (e) e.stopPropagation();
+            document.getElementById('tpFilterPopover')?.classList.toggle('hidden');
+        }
+
+        function resetTpFilters() {
+            const fg = document.getElementById('filterGroup');
+            const fs = document.getElementById('filterStatus');
+            if (fg) fg.value = 'ALL';
+            if (fs) fs.value = 'ALL';
+            onFilterChange();
+        }
+
         function onFilterChange() {
             currentPage = 1;
+            updateTpFilterBadge();
             renderAll();
         }
 
@@ -418,11 +470,21 @@
 
         function selectProductRow(maTP) {
             selectedMaTP = maTP;
+            tpViewMode = 'detail';
             renderAll();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function backToProductList() {
+            tpViewMode = 'list';
+            renderAll();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         // ==================== 4. RENDER KPI, BẢNG, PHÂN TRANG & CHI TIẾT ====================
         function renderKPICards() {
+            const kpiEl = document.getElementById('kpiSummaryRow');
+            if (!kpiEl) return;
             const totalCount = thanhPhamList.length;
             const activeCount = thanhPhamList.filter(x => x.trangThai === 'Hoạt động').length;
             const inactiveCount = totalCount - activeCount;
@@ -502,7 +564,7 @@
             if (pageItems.length === 0) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="9" class="py-10 text-center text-slate-500 text-sm">
+                        <td colspan="8" class="py-10 text-center text-slate-500 text-sm">
                             <i class="fa-regular fa-folder-open text-2xl text-slate-300 block mb-2"></i>
                             Không tìm thấy thành phẩm nào phù hợp với điều kiện tìm kiếm.
                         </td>
@@ -515,48 +577,29 @@
 
                     return `
                         <tr onclick="selectProductRow('${tp.maTP}')"
-                            class="cursor-pointer transition ${isSelected ? 'bg-amberbrand-50/90 font-medium' : ''} ${isInactive ? 'opacity-70' : ''}">
-                            <td class="py-3.5 px-5 font-semibold text-slate-900">
+                            class="group cursor-pointer transition ${isSelected ? 'bg-amberbrand-50/90 font-medium' : 'hover:bg-slate-50'} ${isInactive ? 'opacity-70' : ''}">
+                            <td class="py-3.5 pl-4 pr-2.5 font-semibold text-slate-900 whitespace-nowrap">
                                 <div class="flex items-center gap-2">
                                     <span class="w-1.5 h-4 rounded-sm ${isSelected ? 'bg-amberbrand-500' : 'bg-transparent'}"></span>
                                     <span>${tp.maTP}</span>
                                 </div>
                             </td>
-                            <td class="py-3.5 px-4 font-medium text-slate-900">${tp.tenTP}</td>
-                            <td class="py-3.5 px-4 text-slate-700 font-medium">${tp.tenNhom || tp.maNhom}</td>
-                            <td class="py-3.5 px-4 text-slate-700">${tp.donViTinh}</td>
-                            <td class="py-3.5 px-4 text-slate-600">${tp.quyCachDongGoi || '—'}</td>
-                            <td class="py-3.5 px-4 text-right text-slate-700">
+                            <td class="py-3.5 px-2.5 font-medium text-slate-900">${tp.tenTP}</td>
+                            <td class="py-3.5 px-2.5 text-slate-700 font-medium">${tp.tenNhom || tp.maNhom}</td>
+                            <td class="py-3.5 px-2.5 text-slate-700 whitespace-nowrap">${tp.donViTinh}</td>
+                            <td class="py-3.5 px-2.5 text-slate-600 whitespace-nowrap">${tp.quyCachDongGoi || '—'}</td>
+                            <td class="py-3.5 px-2.5 text-right text-slate-700 whitespace-nowrap tabular-nums">
                                 <span class="font-medium">${Number(tp.soLuongToiThieu).toLocaleString('vi-VN')}</span>
-                                <span class="text-slate-400 mx-1">–</span>
+                                <span class="text-slate-400 mx-0.5">–</span>
                                 <span class="font-medium">${Number(tp.soLuongToiDa).toLocaleString('vi-VN')}</span>
                             </td>
-                            <td class="py-3.5 px-4 text-right font-bold text-slate-900">
+                            <td class="py-3.5 px-2.5 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                                 ${Number(tp.soLuongTon).toLocaleString('vi-VN')} ${tp.donViTinh}
                             </td>
-                            <td class="py-3.5 px-4">
-                                ${renderStatusDot(tp.trangThai)}
-                            </td>
-                            <td class="py-3.5 px-5 text-center" onclick="event.stopPropagation()">
-                                <div class="inline-flex items-center justify-center gap-1.5">
-                                    <button onclick="openEditModal('${tp.maTP}')" title="Chỉnh sửa thông tin thành phẩm"
-                                        class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 text-slate-700 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
-                                        <i class="fa-regular fa-pen-to-square"></i>
-                                        <span>Sửa</span>
-                                    </button>
-                                    ${tp.trangThai === 'Hoạt động' ? `
-                                        <button onclick="requestDeactivate('${tp.maTP}')" title="Vô hiệu hóa (Ngừng hoạt động)"
-                                            class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
-                                            <i class="fa-solid fa-ban"></i>
-                                            <span>Ngừng HĐ</span>
-                                        </button>
-                                    ` : `
-                                        <button onclick="reactivateProduct('${tp.maTP}')" title="Kích hoạt lại thành phẩm"
-                                            class="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
-                                            <i class="fa-solid fa-rotate-left"></i>
-                                            <span>Mở lại</span>
-                                        </button>
-                                    `}
+                            <td class="py-3.5 pl-2.5 pr-4 whitespace-nowrap">
+                                <div class="flex items-center justify-between gap-2">
+                                    ${renderStatusDot(tp.trangThai)}
+                                    <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amberbrand-600 transition"></i>
                                 </div>
                             </td>
                         </tr>
@@ -601,6 +644,97 @@
             document.getElementById('paginationControls').innerHTML = pageButtonsHTML;
         }
 
+        function formatDateShortVN(dateStr) {
+            if (!dateStr) return '—';
+            const parts = String(dateStr).slice(0, 10).split('-');
+            return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
+        }
+
+        function renderInventoryBreakdownCard(tp) {
+            const items = Array.isArray(tonKhoTheoLoMap[tp.maTP]) ? tonKhoTheoLoMap[tp.maTP] : [];
+            const uniqueWarehouses = new Set(items.map(i => i.maKho)).size;
+            const uniqueLots       = new Set(items.map(i => i.maLoTP)).size;
+            const uniqueShelves    = items.length;
+
+            const summaryText = items.length > 0
+                ? `${uniqueWarehouses} kho • ${uniqueLots} lô • ${uniqueShelves} kệ`
+                : 'Chưa có tồn kho';
+
+            const bodyHtml = items.length === 0 ? `
+                <div class="px-6 pb-6">
+                    <div class="py-6 px-4 text-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70">
+                        <i class="fa-solid fa-box-open text-slate-300 text-xl mb-1.5 block"></i>
+                        <span class="text-xs text-slate-500">Thành phẩm này hiện chưa có lô hàng nào lưu trữ trên kệ.</span>
+                    </div>
+                </div>
+            ` : `
+                <div class="overflow-x-auto max-h-[260px] overflow-y-auto border-t border-slate-100">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 text-slate-500 text-[11px] font-semibold uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200/80">
+                            <tr>
+                                <th class="py-2.5 px-6">Kho &amp; Vị trí kệ</th>
+                                <th class="py-2.5 px-4">Mã lô</th>
+                                <th class="py-2.5 px-4">Hạn dùng</th>
+                                <th class="py-2.5 px-6 text-right">SL tồn</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-xs">
+                            ${items.map(row => {
+                                const isKhoLoi = row.loaiKho === 'Kho Hàng lỗi';
+                                const daysLeft = Number(row.soNgayConLai);
+                                let hsdCls = 'text-slate-700';
+                                let hsdHint = '';
+                                if (daysLeft <= 0) {
+                                    hsdCls = 'text-red-600 font-semibold';
+                                    hsdHint = '<div class="text-[10px] text-red-500">Quá hạn</div>';
+                                } else if (daysLeft <= 30) {
+                                    hsdCls = 'text-amber-700 font-semibold';
+                                    hsdHint = `<div class="text-[10px] text-amber-600">Còn ${daysLeft} ngày</div>`;
+                                }
+
+                                const viTriLabel = (row.day && row.ke && row.tang)
+                                    ? `Dãy ${row.day} • Kệ ${String(row.ke).padStart(2, '0')} • Tầng ${row.tang}`
+                                    : row.maViTri;
+
+                                return `
+                                    <tr class="hover:bg-amberbrand-50/50 transition">
+                                        <td class="py-3 px-6">
+                                            <div class="font-semibold text-slate-900 flex items-center gap-1.5">
+                                                ${isKhoLoi ? '<span class="w-2 h-2 rounded-full bg-red-500 shrink-0" title="Kho hàng lỗi / cách ly"></span>' : ''}
+                                                <span title="${row.tenKho}">${row.tenKho}</span>
+                                            </div>
+                                            <div class="text-[11px] text-slate-500 mt-0.5">${viTriLabel}</div>
+                                        </td>
+                                        <td class="py-3 px-4 font-medium text-slate-800 whitespace-nowrap">${row.maLoTP}</td>
+                                        <td class="py-3 px-4 whitespace-nowrap">
+                                            <div class="${hsdCls}">${formatDateShortVN(row.hanSuDung)}</div>
+                                            ${hsdHint}
+                                        </td>
+                                        <td class="py-3 px-6 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                                            ${Number(row.slTon).toLocaleString('vi-VN')} <span class="font-normal text-slate-500">${tp.donViTinh}</span>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            return `
+                <div class="border-t border-slate-200/80">
+                    <div class="px-6 py-4 flex items-center justify-between bg-white gap-2">
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-boxes-stacked text-amber-600"></i>
+                            Phân bổ tồn kho theo Lô &amp; Kệ
+                        </h3>
+                        <span class="text-xs font-medium text-slate-500 tabular-nums">${summaryText}</span>
+                    </div>
+                    ${bodyHtml}
+                </div>
+            `;
+        }
+
         function renderDetailCards() {
             const tp = thanhPhamList.find(x => x.maTP === selectedMaTP) || thanhPhamList[0];
             if (!tp) return;
@@ -624,120 +758,181 @@
             }
 
             document.getElementById('detailCardsContainer').innerHTML = `
-                <!-- Card Trái: Chi Tiết Thông Tin Thành Phẩm (7 cột) -->
-                <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200/90 p-6 shadow-sm space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
-                        <div class="flex items-center gap-2.5">
-                            <i class="fa-solid fa-file-lines text-amberbrand-500 text-base"></i>
-                            <h3 class="text-base font-bold text-slate-900">Chi Tiết Thông Tin Thành Phẩm</h3>
-                        </div>
-                    </div>
+                <!-- TẦNG TRÊN: 2 CỘT CHIA TỶ LỆ 60/40 TRONG CÙNG 1 KHUNG -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+                    <!-- Trái (7/12): Thông tin định danh & Quy cách -->
+                    <div class="lg:col-span-7 p-6">
+                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 mb-5">
+                            <i class="fa-regular fa-file-lines text-amber-600"></i>
+                            Thông tin định danh &amp; Quy cách
+                        </h2>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-4 text-sm">
-                        <div class="col-span-2 sm:col-span-2">
-                            <span class="text-xs text-slate-500 block">Tên thương mại thành phẩm</span>
-                            <strong class="text-slate-900 mt-1 block">${tp.tenTP}</strong>
-                        </div>
-                        <div>
-                            <span class="text-xs text-slate-500 block">Đơn vị tính cơ sở</span>
-                            <strong class="text-slate-900 mt-1 block">
-                                ${tp.donViTinh}
-                                ${tp.hasTransactions ? '<i class="fa-solid fa-lock text-amber-600 text-xs ml-1" title="Đã khóa do có giao dịch kho"></i>' : ''}
-                            </strong>
-                        </div>
-                        <div>
-                            <span class="text-xs text-slate-500 block">Nhóm sản phẩm</span>
-                            <strong class="text-slate-900 mt-1 block">${tp.tenNhom || tp.maNhom}</strong>
-                        </div>
-                        <div>
-                            <span class="text-xs text-slate-500 block">Quy cách đóng gói</span>
-                            <strong class="text-slate-900 mt-1 block">${tp.quyCachDongGoi || 'Chưa cập nhật'}</strong>
-                        </div>
-                        <div>
-                            <span class="text-xs text-slate-500 block">Trạng thái sử dụng</span>
-                            <div class="mt-1">${renderStatusDot(tp.trangThai)}</div>
-                        </div>
-                        <div class="col-span-2 sm:col-span-3 bg-slate-50/80 p-3.5 rounded-lg border border-slate-200/70">
-                            <span class="text-xs font-semibold text-slate-600 block mb-1">Mô tả & Quy chuẩn bảo quản kho</span>
-                            <p class="text-xs text-slate-700 leading-relaxed">${tp.moTa || (nhomInfo ? nhomInfo.moTa : 'Bảo quản nơi khô ráo, thoáng mát.')}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Card Phải: Định Mức Tồn Kho & Thao Tác Nhanh (5 cột) -->
-                <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200/90 p-6 shadow-sm flex flex-col justify-between space-y-4">
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
-                            <div class="flex items-center gap-2.5">
-                                <i class="fa-solid fa-sliders text-amberbrand-500 text-base"></i>
-                                <h3 class="text-base font-bold text-slate-900">Định Mức Tồn Kho An Toàn</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+                            <div class="pb-3 border-b border-slate-100">
+                                <span class="text-xs font-medium text-slate-600 block">Mã thành phẩm</span>
+                                <span class="text-sm font-bold text-slate-900 mt-1 block">${tp.maTP}</span>
                             </div>
-                            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                                <span class="w-2.5 h-2.5 rounded-full ${stockDotColor}"></span>
+                            <div class="pb-3 border-b border-slate-100">
+                                <span class="text-xs font-medium text-slate-600 block">Nhóm sản phẩm</span>
+                                <span class="text-sm font-medium text-slate-800 mt-1 block">${tp.tenNhom || tp.maNhom}</span>
+                            </div>
+                            <div class="pb-3 border-b border-slate-100">
+                                <span class="text-xs font-medium text-slate-600 block">Đơn vị tính cơ sở</span>
+                                <span class="text-sm font-medium text-slate-800 mt-1 inline-flex items-center gap-1.5">
+                                    ${tp.donViTinh}
+                                    ${tp.hasTransactions ? '<i class="fa-solid fa-lock text-[11px] text-amber-600" title="Đã phát sinh giao dịch kho"></i>' : ''}
+                                </span>
+                            </div>
+                            <div class="pb-3 border-b border-slate-100">
+                                <span class="text-xs font-medium text-slate-600 block">Quy cách đóng gói</span>
+                                <span class="text-sm font-medium text-slate-800 mt-1 block">${tp.quyCachDongGoi || 'Chưa cập nhật'}</span>
+                            </div>
+                            <div class="pt-0.5">
+                                <span class="text-xs font-medium text-slate-600 block">Quy chuẩn bảo quản kho</span>
+                                <p class="text-sm font-medium text-slate-700 mt-1 leading-relaxed">${tp.moTa || (nhomInfo ? nhomInfo.moTa : 'Bảo quản nơi khô ráo, thoáng mát.')}</p>
+                            </div>
+                            <div class="pt-0.5">
+                                <span class="text-xs font-medium text-slate-600 block">Trạng thái sử dụng</span>
+                                <div class="mt-1.5">${renderStatusDot(tp.trangThai)}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Phải (5/12): Tồn kho & Định mức -->
+                    <div class="lg:col-span-5 p-6 bg-slate-50/30">
+                        <div class="flex items-center justify-between mb-5 gap-2">
+                            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-sliders text-amber-600"></i>
+                                Tồn kho &amp; Định mức
+                            </h2>
+                            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                                <span class="w-1.5 h-1.5 rounded-full ${stockDotColor}"></span>
                                 <span>${stockHealthText}</span>
                             </span>
                         </div>
 
-                        <div class="grid grid-cols-3 gap-3 text-center">
-                            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-                                <span class="text-[11px] text-slate-500 block">Tồn tối thiểu (Min)</span>
-                                <strong class="text-sm font-bold text-slate-900 mt-1 block">${Number(tp.soLuongToiThieu).toLocaleString('vi-VN')}</strong>
-                            </div>
-                            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-                                <span class="text-[11px] text-amber-700 block font-medium">Tồn hiện tại</span>
-                                <strong class="text-sm font-extrabold text-amber-600 mt-1 block">${Number(tp.soLuongTon).toLocaleString('vi-VN')}</strong>
-                            </div>
-                            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-                                <span class="text-[11px] text-slate-500 block">Tồn tối đa (Max)</span>
-                                <strong class="text-sm font-bold text-slate-900 mt-1 block">${Number(tp.soLuongToiDa).toLocaleString('vi-VN')}</strong>
+                        <!-- Số tồn hiện tại làm điểm nhấn chính -->
+                        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70 mb-4">
+                            <span class="text-xs font-medium text-slate-600 block">Tồn kho hiện tại</span>
+                            <div class="mt-1 flex items-baseline gap-1.5">
+                                <span class="text-2xl font-bold text-amber-700 tabular-nums">${Number(tp.soLuongTon).toLocaleString('vi-VN')}</span>
+                                <span class="text-xs font-medium text-slate-500">${tp.donViTinh}</span>
                             </div>
                         </div>
 
-                        <div>
-                            <div class="flex justify-between text-xs text-slate-500 mb-1.5">
-                                <span>Tỷ lệ lấp đầy so với định mức Max</span>
-                                <span class="font-semibold text-slate-800">${stockPercent}%</span>
+                        <!-- Thanh tiến độ sức chứa -->
+                        <div class="mb-4">
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <span class="font-medium text-slate-600">Mức lấp đầy so với Max</span>
+                                <span class="font-bold text-slate-800 tabular-nums">${stockPercent}%</span>
                             </div>
-                            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div class="h-full bg-amberbrand-500 rounded-full transition-all" style="width: ${stockPercent}%"></div>
+                            <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+                                <div class="h-full bg-amber-600 rounded-full transition-all" style="width: ${stockPercent}%"></div>
+                            </div>
+                        </div>
+
+                        <!-- 2 ô Min / Max đối xứng gọn gàng -->
+                        <div class="grid grid-cols-2 gap-3 pt-3 border-t border-slate-200/70">
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
+                                <span class="text-xs font-medium text-slate-600 block">Tối thiểu (Min)</span>
+                                <span class="text-base font-bold text-slate-900 mt-0.5 block tabular-nums">${Number(tp.soLuongToiThieu).toLocaleString('vi-VN')}</span>
+                            </div>
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
+                                <span class="text-xs font-medium text-slate-600 block">Tối đa (Max)</span>
+                                <span class="text-base font-bold text-slate-900 mt-0.5 block tabular-nums">${Number(tp.soLuongToiDa).toLocaleString('vi-VN')}</span>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                        <button onclick="openEditModal('${tp.maTP}')"
-                            class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
-                            <i class="fa-regular fa-pen-to-square"></i>
-                            <span>Chỉnh sửa định mức</span>
+                <!-- TẦNG GIỮA: BẢNG PHÂN BỔ TỒN KHO FULL 100% CHIỀU RỘNG -->
+                ${renderInventoryBreakdownCard(tp)}
+
+                <!-- THANH ĐÁY KHUNG (FOOTER BAR): NÚT THAO TÁC CHUNG CỦA HỒ SƠ -->
+                <div class="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="openEditModal('${tp.maTP}')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer">
+                        <i class="fa-regular fa-pen-to-square text-slate-500"></i>
+                        <span>Chỉnh sửa thông tin</span>
+                    </button>
+                    ${tp.trangThai === 'Hoạt động' ? `
+                        <button type="button" onclick="requestDeactivate('${tp.maTP}')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amberbrand-500 hover:bg-amberbrand-600 text-white text-xs font-semibold shadow-2xs transition cursor-pointer">
+                            <i class="fa-solid fa-ban"></i>
+                            <span>Ngừng hoạt động</span>
                         </button>
-                        ${tp.trangThai === 'Hoạt động' ? `
-                            <button onclick="requestDeactivate('${tp.maTP}')"
-                                class="px-4 py-2 rounded-lg bg-amberbrand-500 hover:bg-amberbrand-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer">
-                                <i class="fa-solid fa-ban"></i>
-                                <span>Ngừng hoạt động</span>
-                            </button>
-                        ` : `
-                            <button onclick="reactivateProduct('${tp.maTP}')"
-                                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer">
-                                <i class="fa-solid fa-rotate-left"></i>
-                                <span>Kích hoạt lại</span>
-                            </button>
-                        `}
-                    </div>
+                    ` : `
+                        <button type="button" onclick="reactivateProduct('${tp.maTP}')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>Kích hoạt lại</span>
+                        </button>
+                    `}
                 </div>
             `;
         }
 
         function renderAll() {
-            renderKPICards();
-            renderTableAndPagination();
-            renderDetailCards();
+            const listEl = document.getElementById('tpListViewSection');
+            const detailEl = document.getElementById('tpDetailViewSection');
+            const bcList = document.getElementById('tpBreadcrumbListLabel');
+            const bcSep = document.getElementById('tpBreadcrumbDetailSep');
+            const bcMa = document.getElementById('tpBreadcrumbDetailMa');
+            const mainTitle = document.getElementById('tpMainTitle');
+            const statusBadge = document.getElementById('tpDetailStatusBadge');
+            const pageDesc = document.getElementById('tpPageDesc');
+            const headerActions = document.getElementById('tpHeaderActions');
+
+            if (tpViewMode === 'detail' && selectedMaTP) {
+                const tp = thanhPhamList.find(x => x.maTP === selectedMaTP) || thanhPhamList[0];
+                if (listEl) listEl.classList.add('hidden');
+                if (detailEl) {
+                    detailEl.classList.remove('hidden', 'view-transition-in');
+                    void detailEl.offsetWidth;
+                    detailEl.classList.add('view-transition-in');
+                }
+                if (bcList) {
+                    bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
+                    bcList.onclick = backToProductList;
+                }
+                if (bcSep) bcSep.classList.remove('hidden');
+                if (bcMa) {
+                    bcMa.classList.remove('hidden');
+                    bcMa.textContent = selectedMaTP;
+                }
+                if (tp) {
+                    if (mainTitle) mainTitle.textContent = tp.tenTP || tp.maTP;
+                    if (pageDesc) pageDesc.classList.add('hidden');
+                    if (statusBadge) statusBadge.classList.add('hidden');
+                    if (headerActions) headerActions.innerHTML = '';
+                }
+                renderDetailCards();
+            } else {
+                if (detailEl) detailEl.classList.add('hidden');
+                if (listEl) listEl.classList.remove('hidden');
+                if (bcList) {
+                    bcList.className = 'text-slate-800 font-semibold';
+                    bcList.onclick = null;
+                }
+                if (bcSep) bcSep.classList.add('hidden');
+                if (bcMa) bcMa.classList.add('hidden');
+                if (mainTitle) mainTitle.textContent = 'Quản lý thành phẩm';
+                if (pageDesc) pageDesc.classList.remove('hidden');
+                if (statusBadge) statusBadge.classList.add('hidden');
+                if (headerActions) {
+                    headerActions.innerHTML = `
+                        <button onclick="openCreateModal()"
+                            class="px-4 py-2.5 rounded-lg bg-amberbrand-500 hover:bg-amberbrand-600 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition cursor-pointer">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Thêm thành phẩm mới</span>
+                        </button>
+                    `;
+                }
+                renderTableAndPagination();
+            }
         }
 
         // ==================== 5. LUỒNG THÊM MỚI & CẬP NHẬT THÀNH PHẨM (UC 3.3) ====================
         function clearFormValidationStyles() {
             document.getElementById('formErrorBanner').classList.add('hidden');
-            ['fieldMaTP', 'fieldTenTP', 'fieldTenNhom', 'fieldDonViTinh', 'fieldQuyCachSo', 'fieldQuyCachDonVi', 'fieldMin', 'fieldMax'].forEach(id => {
+            ['fieldTenTP', 'fieldTenNhom', 'fieldDonViTinh', 'fieldQuyCachSo', 'fieldQuyCachDonVi', 'fieldMin', 'fieldMax'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('border-red-500', 'bg-red-50/40');
             });
@@ -762,19 +957,6 @@
             document.getElementById('modalHeaderTitle').textContent = 'Thêm thành phẩm mới';
             document.getElementById('modalHeaderSubtitle').textContent = 'Khai báo thông tin Master Data bánh quy thành phẩm vào hệ thống';
             document.getElementById('btnSubmitFormLabel').textContent = 'Xác nhận lưu thành phẩm';
-
-            // Gợi ý mã tiếp theo
-            let nextNum = thanhPhamList.length + 1;
-            let suggestedCode = 'TP' + String(nextNum).padStart(3, '0');
-            while (thanhPhamList.some(x => x.maTP === suggestedCode)) {
-                nextNum++;
-                suggestedCode = 'TP' + String(nextNum).padStart(3, '0');
-            }
-
-            const fieldMaTP = document.getElementById('fieldMaTP');
-            fieldMaTP.value = suggestedCode;
-            fieldMaTP.disabled = false;
-            fieldMaTP.classList.remove('bg-slate-100', 'text-slate-500');
 
             // Bắt buộc người dùng tự chọn, không auto-fill
             document.getElementById('fieldTenTP').value = '';
@@ -805,11 +987,6 @@
             document.getElementById('modalHeaderTitle').textContent = `Chỉnh sửa thành phẩm (${tp.maTP})`;
             document.getElementById('modalHeaderSubtitle').textContent = 'Cập nhật quy cách đóng gói, mô tả bảo quản và định mức tồn kho Min / Max';
             document.getElementById('btnSubmitFormLabel').textContent = 'Xác nhận cập nhật';
-
-            const fieldMaTP = document.getElementById('fieldMaTP');
-            fieldMaTP.value = tp.maTP;
-            fieldMaTP.disabled = true;
-            fieldMaTP.classList.add('bg-slate-100', 'text-slate-500');
 
             document.getElementById('fieldTenTP').value = tp.tenTP;
             document.getElementById('fieldTenNhom').value = tp.maNhom;
@@ -857,7 +1034,6 @@
             e.preventDefault();
             clearFormValidationStyles();
 
-            const maTP = document.getElementById('fieldMaTP').value.trim().toUpperCase();
             const tenTP = document.getElementById('fieldTenTP').value.trim();
             const maNhom = document.getElementById('fieldTenNhom').value;
             const donViTinh = document.getElementById('fieldDonViTinh').value;
@@ -879,7 +1055,6 @@
 
             // Client-side validation: Bắt buộc chọn / nhập các trường (*)
             const missingFields = [];
-            if (!maTP) missingFields.push('fieldMaTP');
             if (!tenTP) missingFields.push('fieldTenTP');
             if (!maNhom) missingFields.push('fieldTenNhom');
             if (!donViTinh) missingFields.push('fieldDonViTinh');
@@ -901,7 +1076,9 @@
 
             const formData = new FormData();
             formData.append('csrf_token', window.csrfToken || '');
-            formData.append('maTP', maTP);
+            if (editingMaTP !== null) {
+                formData.append('maTP', editingMaTP);
+            }
             formData.append('tenTP', tenTP);
             formData.append('maNhom', maNhom);
             formData.append('donViTinh', donViTinh);
@@ -930,7 +1107,7 @@
 
                 closeProductFormModal();
                 showToast(result.message, 'success');
-                selectedMaTP = maTP;
+                selectedMaTP = result.maTP || editingMaTP || selectedMaTP;
                 await refreshProductsData();
             } catch (err) {
                 showFormError('Lỗi kết nối máy chủ: ' + err.message);
@@ -1022,6 +1199,7 @@
                 const data = await response.json();
                 if (data.success && Array.isArray(data.products)) {
                     thanhPhamList = data.products;
+                    if (data.inventoryMap) tonKhoTheoLoMap = data.inventoryMap;
                     if (!thanhPhamList.some(x => x.maTP === selectedMaTP) && thanhPhamList.length > 0) {
                         selectedMaTP = thanhPhamList[0].maTP;
                     }
@@ -1069,6 +1247,25 @@
                     updatePackagingUnitOptions(this.value);
                 });
             }
+
+            document.addEventListener('click', function(e) {
+                const wrapper = document.getElementById('tpFilterWrapper');
+                const popover = document.getElementById('tpFilterPopover');
+                if (popover && !popover.classList.contains('hidden') && wrapper && !wrapper.contains(e.target)) {
+                    popover.classList.add('hidden');
+                }
+            });
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && tpViewMode === 'detail') {
+                    const formModal = document.getElementById('productFormModal');
+                    const confirmModal = document.getElementById('confirmDeactivateModal');
+                    if ((formModal && !formModal.classList.contains('hidden')) || (confirmModal && !confirmModal.classList.contains('hidden'))) {
+                        return;
+                    }
+                    backToProductList();
+                }
+            });
         }
 
         if (document.readyState === 'loading') {

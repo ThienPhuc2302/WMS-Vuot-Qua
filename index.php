@@ -12,14 +12,12 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Tự động cấp mã bảo vệ CSRF Token tập trung cho toàn bộ phiên làm việc
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-
 // 1. TỰ ĐỘNG TÌM VÀ NẠP CLASS (AUTOLOADING) - KHÔNG AI CẦN GÕ REQUIRE
 spl_autoload_register(function ($className) {
     $paths = [
+        __DIR__ . '/config/' . strtolower($className) . '.php',
+        __DIR__ . '/helper/' . $className . '.php',
+        __DIR__ . '/middleware/' . $className . '.php',
         __DIR__ . '/model/' . $className . '.php',
         __DIR__ . '/controller/' . $className . '.php'
     ];
@@ -31,6 +29,9 @@ spl_autoload_register(function ($className) {
     }
 });
 
+// Tự động cấp mã bảo vệ CSRF Token tập trung cho toàn bộ phiên làm việc
+CsrfHelper::getToken();
+
 $page = $_GET['page'] ?? 'trangchu';
 $page = basename($page);
 
@@ -40,83 +41,12 @@ if ($page === 'trangchu' || $page === 'index' || empty($page)) {
     exit();
 }
 
-// 3. BẢO VỆ TRANG (AUTH GUARD) - CHƯA ĐĂNG NHẬP THẬT THÌ CHẶN NGAY LẬP TỨC
-if (!isset($_SESSION['user']) || empty($_SESSION['user']['maNV'])) {
-    header("Location: index.php?page=trangchu&error=unauthorized");
-    exit();
-}
+// 3. MIDDLEWARE PIPELINE (CsrfMiddleware -> AuthMiddleware -> RoleMiddleware)
+CsrfMiddleware::handle();
+$maVaiTro = AuthMiddleware::handle();
+RoleMiddleware::handle($maVaiTro, $page);
 
-// 4. PHÂN QUYỀN TRUY CẬP (RBAC) DỰA VÀO CSDL THỰC TẾ (6 VAI TRÒ CHUẨN ĐẶC TẢ)
-$rawRole = $_SESSION['user']['maVaiTro'] ?? ($_SESSION['user']['vaiTro'] ?? '');
-$roleMap = [
-    'VT01'         => 'Admin',        'Admin'         => 'Admin',        'Quản trị viên' => 'Admin',
-    'VT02'         => 'QuanLyKho',    'QuanLyKho'     => 'QuanLyKho',    'Quản lý kho'   => 'QuanLyKho',
-    'VT03'         => 'NhanVienKho',  'NhanVienKho'   => 'NhanVienKho',  'Thủ kho'       => 'NhanVienKho', 'Nhân viên kho' => 'NhanVienKho',
-    'VT04'         => 'KiemKe',       'KiemKe'        => 'KiemKe',       'Nhóm kiểm kê'  => 'KiemKe',      'Nhân viên kiểm kê' => 'KiemKe',
-    'VT05'         => 'QC',           'QC'            => 'QC',           'Bộ phận QC'    => 'QC',          'KCS/QC' => 'QC', 'KCS' => 'QC',
-    'VT06'         => 'BanGiamDoc',   'BanGiamDoc'    => 'BanGiamDoc',   'Ban giám đốc'  => 'BanGiamDoc'
-];
-
-if (!isset($roleMap[$rawRole])) {
-    die("
-        <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 40px auto; padding: 25px; border: 2px solid #e11d48; border-radius: 12px; background: #fff1f2; color: #9f1239;'>
-            <h2 style='margin-top: 0; color: #be123c;'>⛔ Lỗi Phân Quyền Truy Cập (RBAC)</h2>
-            <p>Mã vai trò <code>" . htmlspecialchars($rawRole) . "</code> của tài khoản chưa được định nghĩa danh mục quyền trong hệ thống.</p>
-            <p><a href='logout.php' style='color: #be123c; font-weight: bold;'>Đăng xuất và đăng nhập lại</a></p>
-        </div>
-    ");
-}
-
-$currentRole = $roleMap[$rawRole];
-
-// Danh sách các trang được phép truy cập theo từng vai trò (100% khớp bảng phân quyền đặc tả)
-$roleAllowedPages = [
-    // 1. Quản trị viên (2 chức năng)
-    'Admin' => [
-        'vTaiKhoan', 'vVaiTro'
-    ],
-    // 2. Quản lý kho (Phụ trách điều phối & quản lý vị trí hàng hóa - UC 6.3)
-    'QuanLyKho' => [
-        'vPhieuYeuCauNhapXuat', 'vNguyenLieu', 'vDieuPhoiNhapNL', 'vDieuPhoiXuatNL',
-        'vDieuPhoiNhapTP', 'vThanhPham', 'vDieuPhoiXuatTP', 'vDeNghiTieuHuy',
-        'vKho', 'vXuLyChenhLech', 'vBaoCaoNhapXuat', 'vTonKho', 'vViTriKho'
-    ],
-    // 3. Nhân viên kho (5 chức năng - Bổ sung lập phiếu xuất kho tiêu hủy UC 6.6)
-    'NhanVienKho' => [
-        'vPhieuNhapNL', 'vPhieuXuatNL', 'vPhieuNhapTP', 'vPhieuXuatTP', 'vPhieuXuatTieuHuy'
-    ],
-    // 4. Bộ phận QC (2 chức năng)
-    'QC' => [
-        'vKiemDinhNL', 'vKiemDinhTP'
-    ],
-    // 5. Nhóm kiểm kê (1 chức năng)
-    'KiemKe' => [
-        'vBienBanKiemKe'
-    ],
-    // 6. Ban giám đốc (6 chức năng)
-    'BanGiamDoc' => [
-        'vBaoCaoNhapXuat', 'vTonKho', 'vPheDuyetXuatBoSung', 'vPhieuPheDuyet', 'vBaoCaoThongKeTP', 'vDotKiemKe'
-    ]
-];
-
-// Trang hạ cánh mặc định khi truy cập sai quyền hoặc đăng nhập (Khớp Screenshot Danh sách 6 tài khoản)
-$roleDefaultPages = [
-    'Admin'        => 'vTaiKhoan',         // Quản trị viên -> Quản lý tài khoản
-    'QuanLyKho'    => 'vDieuPhoiXuatTP',   // Quản lý kho -> Điều phối xuất thành phẩm
-    'NhanVienKho'  => 'vPhieuNhapTP',      // Nhân viên kho -> Lập phiếu nhập thành phẩm
-    'QC'           => 'vKiemDinhNL',       // Bộ phận QC -> Kiểm định nguyên liệu
-    'KiemKe'       => 'vBienBanKiemKe',    // Nhóm kiểm kê -> Lập biên bản kiểm kê
-    'BanGiamDoc'   => 'vPhieuPheDuyet'     // Ban giám đốc -> Phê duyệt kiểm kê & tiêu hủy
-];
-
-$allowedPages = $roleAllowedPages[$currentRole];
-if (!in_array($page, $allowedPages)) {
-    $targetPage = $roleDefaultPages[$currentRole];
-    header("Location: index.php?page={$targetPage}&error=forbidden");
-    exit();
-}
-
-// 5. ĐIỀU HƯỚNG TỰ ĐỘNG QUA CONTROLLER (PURE MVC - KHÔNG DÙNG CỬA NGÁCH)
+// 4. ĐIỀU HƯỚNG TỰ ĐỘNG QUA CONTROLLER (PURE MVC - KHÔNG DÙNG CỬA NGÁCH)
 $controllerName = 'c' . substr($page, 1);
 $controllerFile = __DIR__ . "/controller/{$controllerName}.php";
 
@@ -133,17 +63,6 @@ if (!file_exists($controllerFile)) {
 }
 
 $action = $_GET['action'] ?? $_POST['action'] ?? 'index';
-
-// Tự động kiểm tra CSRF Token cho mọi yêu cầu POST có action (Lưu/Sửa/Xóa)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['action']) || isset($_GET['action']))) {
-    $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-    if (empty($csrfToken) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
-        header('HTTP/1.1 403 Forbidden');
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['success' => false, 'message' => 'Lỗi bảo mật (CSRF Token không hợp lệ hoặc đã hết hạn)! Vui lòng tải lại trang.']);
-        exit();
-    }
-}
 
 // Khởi tạo Controller (Autoload tự nạp file)
 $controller = new $controllerName();

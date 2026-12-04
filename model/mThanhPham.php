@@ -165,6 +165,21 @@ class mThanhPham {
     }
 
     /**
+     * Tự động sinh mã thành phẩm kế tiếp (VD: TP017) khi thêm mới
+     */
+    public function generateNextMaTP() {
+        $sql = "SELECT MAX(CAST(SUBSTRING(maTP, 3) AS UNSIGNED)) FROM thanhpham WHERE maTP REGEXP '^TP[0-9]+$'";
+        $maxNum = (int)$this->conn->query($sql)->fetchColumn();
+        $nextNum = $maxNum + 1;
+        $candidate = 'TP' . str_pad((string)$nextNum, 3, '0', STR_PAD_LEFT);
+        while ($this->checkMaTPExists($candidate)) {
+            $nextNum++;
+            $candidate = 'TP' . str_pad((string)$nextNum, 3, '0', STR_PAD_LEFT);
+        }
+        return $candidate;
+    }
+
+    /**
      * Kiểm tra mã thành phẩm đã tồn tại trong CSDL chưa
      */
     public function checkMaTPExists($maTP) {
@@ -307,5 +322,45 @@ class mThanhPham {
     public function reactivateThanhPham($maTP) {
         $stmt = $this->conn->prepare("UPDATE thanhpham SET trangThai = 'Hoạt động' WHERE maTP = :maTP");
         return $stmt->execute([':maTP' => $maTP]);
+    }
+
+    /**
+     * Lấy danh sách phân bổ tồn kho theo từng Lô & Vị trí kệ (gồm cả tên Kho)
+     * Gom nhóm theo maTP, sắp xếp FEFO (hạn sử dụng gần nhất lên trên)
+     */
+    public function getInventoryBreakdownMap() {
+        $sql = "
+            SELECT 
+                ltp.maTP,
+                ltp.maLoTP,
+                ltp.hanSuDung,
+                DATEDIFF(ltp.hanSuDung, CURDATE()) AS soNgayConLai,
+                k.maKho,
+                k.tenKho,
+                k.loaiKho,
+                vt.maViTri,
+                vt.day,
+                vt.ke,
+                vt.tang,
+                tk.slTon
+            FROM tonkho tk
+            INNER JOIN lothanhpham ltp ON tk.maLoTP = ltp.maLoTP
+            INNER JOIN vitrikho vt     ON tk.maViTri = vt.maViTri
+            INNER JOIN kho k           ON vt.maKho = k.maKho
+            WHERE tk.slTon > 0
+            ORDER BY ltp.hanSuDung ASC, k.maKho ASC, tk.maViTri ASC
+        ";
+        $stmt = $this->conn->query($sql);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $map = [];
+        foreach ($rows as $row) {
+            $maTP = $row['maTP'];
+            if (!isset($map[$maTP])) {
+                $map[$maTP] = [];
+            }
+            $map[$maTP][] = $row;
+        }
+        return $map;
     }
 }

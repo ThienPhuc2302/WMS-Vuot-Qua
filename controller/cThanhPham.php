@@ -46,6 +46,7 @@ class cThanhPham {
         $danhSachThanhPham = $this->model->getAllThanhPham();
         $danhSachNhom = $this->model->getAllNhomThanhPham();
         $kpiStats = $this->model->getKpiStats();
+        $tonKhoTheoLoMap = $this->model->getInventoryBreakdownMap();
 
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vThanhPham.php';
@@ -72,14 +73,16 @@ class cThanhPham {
             $danhSachThanhPham = $this->model->getAllThanhPham($keyword, $maNhom, $trangThai);
             $danhSachNhom = $this->model->getAllNhomThanhPham();
             $kpiStats = $this->model->getKpiStats();
+            $tonKhoTheoLoMap = $this->model->getInventoryBreakdownMap();
 
             echo json_encode([
                 'success' => true,
                 'products' => $danhSachThanhPham,
                 'groups' => $danhSachNhom,
-                'kpis' => $kpiStats
+                'kpis' => $kpiStats,
+                'inventoryMap' => $tonKhoTheoLoMap
             ], JSON_UNESCAPED_UNICODE);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             http_response_code(500);
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
@@ -99,7 +102,7 @@ class cThanhPham {
         }
 
         try {
-            $maTP = strtoupper(trim($_POST['maTP'] ?? ''));
+            $maTP = $this->model->generateNextMaTP();
             $tenTP = trim($_POST['tenTP'] ?? '');
             $maNhom = trim($_POST['maNhom'] ?? '');
             $donViTinh = trim($_POST['donViTinh'] ?? '');
@@ -107,16 +110,6 @@ class cThanhPham {
             $moTa = trim($_POST['moTa'] ?? '');
             $minVal = isset($_POST['soLuongToiThieu']) ? (int)$_POST['soLuongToiThieu'] : -1;
             $maxVal = isset($_POST['soLuongToiDa']) ? (int)$_POST['soLuongToiDa'] : -1;
-
-            if (empty($maTP)) {
-                throw new Exception("Mã thành phẩm không được để trống!");
-            }
-            if (strlen($maTP) < 3 || strlen($maTP) > 20) {
-                throw new Exception("Mã thành phẩm phải từ 3 đến 20 ký tự (VD: TP014)!");
-            }
-            if ($this->model->checkMaTPExists($maTP)) {
-                throw new Exception("Mã thành phẩm '{$maTP}' đã tồn tại trong hệ thống!");
-            }
 
             if (empty($tenTP)) {
                 throw new Exception("Tên thành phẩm không được để trống!");
@@ -156,12 +149,13 @@ class cThanhPham {
             if ($result) {
                 echo json_encode([
                     'success' => true,
+                    'maTP'    => $maTP,
                     'message' => "Thêm mới thành phẩm '{$tenTP}' ({$maTP}) thành công!"
                 ], JSON_UNESCAPED_UNICODE);
             } else {
                 throw new Exception("Không thể thêm thành phẩm vào cơ sở dữ liệu!");
             }
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
@@ -237,7 +231,7 @@ class cThanhPham {
             } else {
                 throw new Exception("Không thể cập nhật thành phẩm trong cơ sở dữ liệu!");
             }
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
@@ -268,7 +262,7 @@ class cThanhPham {
                 'success' => true,
                 'message' => "Đã chuyển thành phẩm '{$maTP}' sang trạng thái Ngừng hoạt động thành công!"
             ], JSON_UNESCAPED_UNICODE);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
@@ -299,7 +293,7 @@ class cThanhPham {
                 'success' => true,
                 'message' => "Đã kích hoạt lại thành phẩm '{$maTP}' sang trạng thái Hoạt động thành công!"
             ], JSON_UNESCAPED_UNICODE);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }

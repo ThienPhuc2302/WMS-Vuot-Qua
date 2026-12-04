@@ -96,19 +96,28 @@ class mPhieuNhapNL {
             // Sinh mã phiếu nhập kho ngẫu nhiên chuẩn ERP
             $maPNK = 'PNK_NL_' . date('Ymd_His');
 
-            // 1. Chèn bản ghi vào `phieunhapkho`
-            $sqlNhap = "INSERT INTO phieunhapkho (maPNK, maLenhDieuPhoi, maViTri, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) 
-                        VALUES (:maPNK, :maLenhDieuPhoi, :maViTri, NOW(), :nguoiLap, :slThucNhap, :soLuongChenhLech, :lyDoChenhLech, :ghiChu, 'Hoàn tất')";
+            // 1. Chèn bản ghi vào `phieunhapkho` + `chitietphieunhap`
+            $sqlNhap = "INSERT INTO phieunhapkho (maPNK, maLenhDieuPhoi, ngayNhapThucTe, nguoiLap, slThucNhap, soLuongChenhLech, lyDoChenhLech, ghiChu, trangThai) 
+                        VALUES (:maPNK, :maLenhDieuPhoi, NOW(), :nguoiLap, :slThucNhap, :soLuongChenhLech, :lyDoChenhLech, :ghiChu, 'Hoàn tất')";
             $stmtNhap = $this->conn->prepare($sqlNhap);
             $stmtNhap->execute([
                 ':maPNK'            => $maPNK,
                 ':maLenhDieuPhoi'   => $maLenhDieuPhoi,
-                ':maViTri'          => $maViTri,
                 ':nguoiLap'         => $maNV,
                 ':slThucNhap'       => $slThucNhap,
                 ':soLuongChenhLech' => $soLuongChenhLech,
                 ':lyDoChenhLech'    => $lyDoChenhLech,
                 ':ghiChu'           => $ghiChu
+            ]);
+
+            $maCTPN = 'CTPN_' . substr(uniqid(), -8);
+            $sqlCT = "INSERT INTO chitietphieunhap (maChiTiet, maPNK, maViTri, soLuongNhap) VALUES (:maCT, :maPNK, :maViTri, :soLuongNhap)";
+            $stmtCT = $this->conn->prepare($sqlCT);
+            $stmtCT->execute([
+                ':maCT'        => $maCTPN,
+                ':maPNK'       => $maPNK,
+                ':maViTri'     => $maViTri,
+                ':soLuongNhap' => $slThucNhap
             ]);
 
             // 2. Cập nhật trạng thái `lenhdieuphoinhap` sang 'Đã nhập kho'
