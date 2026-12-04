@@ -93,28 +93,27 @@ $tenLoaiTab = $isTabTP ? 'Thành phẩm' : 'Nguyên liệu';
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse erp-table text-sm">
+            <table class="w-full text-left border-collapse erp-table text-xs">
                 <thead>
-                    <tr>
-                        <th class="py-3.5 px-5">Mã lô</th>
-                        <th class="py-3.5 px-4">Tên hàng hóa</th>
-                        <th class="py-3.5 px-3">Loại hàng</th>
-                        <th class="py-3.5 px-3">Kho</th>
-                        <th class="py-3.5 px-3">Vị trí</th>
-                        <th class="py-3.5 px-3 text-right">Tồn thực tế</th>
-                        <th class="py-3.5 px-3 text-right">Đã giữ xuất</th>
-                        <th class="py-3.5 px-3 text-right">Đã khóa CL</th>
-                        <th class="py-3.5 px-3 text-right">Khả dụng</th>
-                        <th class="py-3.5 px-3">Hạn sử dụng</th>
-                        <th class="py-3.5 px-3 text-center">Trạng thái QC</th>
-                        <th class="py-3.5 px-5 text-center">Thao tác</th>
+                    <tr class="whitespace-nowrap">
+                        <th class="py-3 px-3">Mã lô</th>
+                        <th class="py-3 px-2.5">Tên hàng hóa</th>
+                        <th class="py-3 px-2.5">Kho</th>
+                        <th class="py-3 px-2">Vị trí</th>
+                        <th class="py-3 px-2 text-right">Tồn</th>
+                        <th class="py-3 px-2 text-right">Giữ xuất</th>
+                        <th class="py-3 px-2 text-right">Khóa CL</th>
+                        <th class="py-3 px-2 text-right">Khả dụng</th>
+                        <th class="py-3 px-2">HSD</th>
+                        <th class="py-3 px-2 text-center">QC</th>
+                        <th class="py-3 px-3 text-center">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <?php if (empty($danhSachTonKho)): ?>
                         <!-- Luồng thay thế 2.2: Không có lô hàng đang tồn trong kho -->
                         <tr>
-                            <td colspan="12" class="py-10 text-center">
+                            <td colspan="11" class="py-10 text-center">
                                 <div class="max-w-md mx-auto space-y-2">
                                     <i class="fa-solid fa-box-open text-2xl text-slate-300 block"></i>
                                     <p class="text-sm font-bold text-slate-800">Hiện không có lô hàng nào tồn</p>
@@ -128,51 +127,49 @@ $tenLoaiTab = $isTabTP ? 'Thành phẩm' : 'Nguyên liệu';
                             $dvt = $row['donViTinh'] ?? '';
                         ?>
                             <tr class="transition-colors <?= $isSelected ? 'bg-amber-50/80 font-semibold ring-1 ring-inset ring-amber-300' : 'hover:bg-slate-50' ?>">
-                                <td class="py-3 px-5 font-mono font-bold text-slate-900">
-                                    <?= htmlspecialchars($row['maLo']) ?>
+                                <td class="py-2.5 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                    <div><?= htmlspecialchars($row['maLo']) ?></div>
+                                    <span class="block font-sans text-[10px] font-normal text-slate-500"><?= htmlspecialchars($row['tenLoaiHang']) ?></span>
                                 </td>
-                                <td class="py-3 px-4 font-semibold text-slate-900 whitespace-normal max-w-xs" title="Mã hàng: <?= htmlspecialchars($row['maMatHang']) ?>">
-                                    <?= htmlspecialchars($row['tenMatHang']) ?>
+                                <td class="py-2.5 px-2.5 font-semibold text-slate-900 max-w-[150px]" title="<?= htmlspecialchars($row['tenMatHang']) ?> (Mã: <?= htmlspecialchars($row['maMatHang']) ?>)">
+                                    <div class="truncate"><?= htmlspecialchars($row['tenMatHang']) ?></div>
                                 </td>
-                                <td class="py-3 px-3 text-slate-700">
-                                    <?= htmlspecialchars($row['tenLoaiHang']) ?>
+                                <td class="py-2.5 px-2.5 text-slate-800 font-medium max-w-[130px]" title="<?= htmlspecialchars($row['tenKho']) ?>">
+                                    <div class="truncate"><?= htmlspecialchars($row['tenKho']) ?></div>
                                 </td>
-                                <td class="py-3 px-3 text-slate-800 font-medium">
-                                    <?= htmlspecialchars($row['tenKho']) ?>
-                                </td>
-                                <td class="py-3 px-3 text-slate-800 font-mono font-semibold" title="<?= htmlspecialchars($row['viTriHienThi']) ?>">
+                                <td class="py-2.5 px-2 text-slate-800 font-mono font-semibold whitespace-nowrap" title="<?= htmlspecialchars($row['viTriHienThi']) ?>">
                                     <?= htmlspecialchars($row['maViTri']) ?>
                                 </td>
-                                <td class="py-3 px-3 text-right font-bold text-slate-900">
-                                    <?= number_format($row['slTonThucTe'], 0) ?> <?= htmlspecialchars($dvt) ?>
+                                <td class="py-2.5 px-2 text-right font-bold text-slate-900 whitespace-nowrap">
+                                    <?= number_format($row['slTonThucTe'], 0) ?> <span class="font-normal text-slate-500"><?= htmlspecialchars($dvt) ?></span>
                                 </td>
-                                <td class="py-3 px-3 text-right text-slate-600">
+                                <td class="py-2.5 px-2 text-right text-slate-600 whitespace-nowrap">
                                     <?= number_format($row['slDaGiuXuat'], 0) ?>
                                 </td>
-                                <td class="py-3 px-3 text-right <?= $row['slDaKhoaChatLuong'] > 0 ? 'font-bold text-rose-600' : 'text-slate-600' ?>">
+                                <td class="py-2.5 px-2 text-right whitespace-nowrap <?= $row['slDaKhoaChatLuong'] > 0 ? 'font-bold text-rose-600' : 'text-slate-600' ?>">
                                     <?= number_format($row['slDaKhoaChatLuong'], 0) ?>
                                 </td>
-                                <td class="py-3 px-3 text-right font-bold <?= $canPropose ? 'text-emerald-700' : 'text-slate-400' ?>">
-                                    <?= number_format($row['slKhaDung'], 0) ?> <?= htmlspecialchars($dvt) ?>
+                                <td class="py-2.5 px-2 text-right font-bold whitespace-nowrap <?= $canPropose ? 'text-emerald-700' : 'text-slate-400' ?>">
+                                    <?= number_format($row['slKhaDung'], 0) ?> <span class="font-normal"><?= htmlspecialchars($dvt) ?></span>
                                 </td>
-                                <td class="py-3 px-3 text-slate-700">
+                                <td class="py-2.5 px-2 text-slate-700 whitespace-nowrap">
                                     <?= !empty($row['hanSuDung']) ? date('d/m/Y', strtotime($row['hanSuDung'])) : 'N/A' ?>
                                 </td>
-                                <td class="py-3 px-3 text-center">
-                                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                                        <span class="w-2 h-2 rounded-full <?= ($row['trangThaiQC'] ?? '') === 'Đạt' ? 'bg-emerald-500' : 'bg-amber-500' ?>"></span>
+                                <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-800">
+                                        <span class="w-1.5 h-1.5 rounded-full <?= ($row['trangThaiQC'] ?? '') === 'Đạt' ? 'bg-emerald-500' : 'bg-amber-500' ?>"></span>
                                         <span><?= htmlspecialchars($row['trangThaiQC'] ?? 'N/A') ?></span>
                                     </span>
                                 </td>
-                                <td class="py-3 px-5 text-center">
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                     <?php if ($canPropose): ?>
                                         <button type="button"
                                             onclick='openProposalForm(<?= json_encode($row, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>)'
-                                            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer <?= $isSelected ? 'bg-amber-600 text-white shadow-xs' : 'bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white border border-amber-200' ?>">
-                                            Lập đề xuất xử lý
+                                            class="px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer <?= $isSelected ? 'bg-amber-600 text-white shadow-xs' : 'bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white border border-amber-200' ?>">
+                                            Lập đề xuất
                                         </button>
                                     <?php else: ?>
-                                        <span class="text-xs text-slate-400 italic">Đã khóa / giữ hết</span>
+                                        <span class="text-[11px] text-slate-400 italic">Đã khóa hết</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -370,41 +367,41 @@ $tenLoaiTab = $isTabTP ? 'Thành phẩm' : 'Nguyên liệu';
             </div>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse erp-table text-sm">
+            <table class="w-full text-left border-collapse erp-table text-xs">
                 <thead>
-                    <tr>
-                        <th class="py-3 px-5">Mã đề nghị</th>
-                        <th class="py-3 px-4">Mã biên bản</th>
-                        <th class="py-3 px-4">Mã lô</th>
-                        <th class="py-3 px-4 text-right">Số lượng</th>
-                        <th class="py-3 px-4">Lý do xử lý</th>
-                        <th class="py-3 px-4">Phương án & Vị trí</th>
-                        <th class="py-3 px-4">Người đề nghị</th>
-                        <th class="py-3 px-5 text-center">Trạng thái</th>
+                    <tr class="whitespace-nowrap">
+                        <th class="py-3 px-3">Mã đề nghị</th>
+                        <th class="py-3 px-2.5">Mã biên bản</th>
+                        <th class="py-3 px-2.5">Mã lô</th>
+                        <th class="py-3 px-2 text-right">SL</th>
+                        <th class="py-3 px-2.5">Lý do xử lý</th>
+                        <th class="py-3 px-2.5">Người đề nghị</th>
+                        <th class="py-3 px-3 text-center">Trạng thái</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <?php if (empty($danhSachDeNghi)): ?>
                         <tr>
-                            <td colspan="8" class="py-8 text-center text-slate-400 text-xs">
+                            <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
                                 Chưa có đề nghị xử lý hàng hỏng nào cho loại hàng này.
                             </td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($danhSachDeNghi as $dn):
-                            $isCho = ($dn['trangThai'] === 'Chờ phê duyệt');
+                            $isCho = in_array($dn['trangThai'], ['Chờ duyệt', 'Chờ phê duyệt']);
                         ?>
                             <tr class="hover:bg-slate-50">
-                                <td class="py-3 px-5 font-mono font-bold text-slate-900"><?= htmlspecialchars($dn['maDeNghi']) ?></td>
-                                <td class="py-3 px-4 font-mono text-slate-700"><?= htmlspecialchars($dn['maBienBan'] ?? 'N/A') ?></td>
-                                <td class="py-3 px-4 font-mono font-semibold text-slate-900"><?= htmlspecialchars($dn['maLo']) ?></td>
-                                <td class="py-3 px-4 text-right font-bold text-rose-700"><?= number_format((float)$dn['soLuong'], 0) ?></td>
-                                <td class="py-3 px-4 text-slate-700 whitespace-normal max-w-xs"><?= htmlspecialchars($dn['lyDo'] ?? '') ?></td>
-                                <td class="py-3 px-4 text-slate-700 whitespace-normal max-w-xs text-xs"><?= htmlspecialchars($dn['bienPhapXuLy'] ?? '') ?></td>
-                                <td class="py-3 px-4 text-slate-700"><?= htmlspecialchars($dn['nguoiDeNghi'] ?? '') ?></td>
-                                <td class="py-3 px-5 text-center">
-                                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                                        <span class="w-2 h-2 rounded-full <?= $isCho ? 'bg-amber-500' : 'bg-emerald-500' ?>"></span>
+                                <td class="py-2.5 px-3 font-mono font-bold text-slate-900 whitespace-nowrap"><?= htmlspecialchars($dn['maDeNghi']) ?></td>
+                                <td class="py-2.5 px-2.5 font-mono text-slate-700 whitespace-nowrap"><?= htmlspecialchars($dn['maBienBan'] ?? 'N/A') ?></td>
+                                <td class="py-2.5 px-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap"><?= htmlspecialchars($dn['maLo']) ?></td>
+                                <td class="py-2.5 px-2 text-right font-bold text-rose-700 whitespace-nowrap"><?= number_format((float)$dn['soLuong'], 0) ?></td>
+                                <td class="py-2.5 px-2.5 text-slate-700 max-w-[320px]" title="<?= htmlspecialchars($dn['lyDo'] ?? '') ?>">
+                                    <div class="truncate"><?= htmlspecialchars($dn['lyDo'] ?? '') ?></div>
+                                </td>
+                                <td class="py-2.5 px-2.5 text-slate-700 whitespace-nowrap"><?= htmlspecialchars($dn['nguoiDeNghi'] ?? '') ?></td>
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                                    <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
+                                        <span class="w-1.5 h-1.5 rounded-full <?= $isCho ? 'bg-amber-500' : 'bg-emerald-500' ?>"></span>
                                         <span><?= htmlspecialchars($dn['trangThai']) ?></span>
                                     </span>
                                 </td>

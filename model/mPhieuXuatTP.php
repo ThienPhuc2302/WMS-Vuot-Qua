@@ -794,10 +794,10 @@ class mPhieuXuatTP {
                 ':maKho'    => $lenh['maKho']
             ]);
 
-            // 10. Cập nhật trạng thái lệnh điều phối xuất kho thành 'Đã hoàn tất' (Mục 3.4.10)
+            // 10. Cập nhật trạng thái lệnh điều phối xuất kho thành 'Hoàn tất xuất kho' (Mục 3.4.10)
             $sqlUpdateLenh = "
                 UPDATE lenhdieuphoixuat
-                SET trangThai = 'Đã hoàn tất'
+                SET trangThai = 'Hoàn tất xuất kho'
                 WHERE maLenh = :maLenh
             ";
             $stmtUpdateLenh = $this->conn->prepare($sqlUpdateLenh);
@@ -819,7 +819,7 @@ class mPhieuXuatTP {
                 'success' => true,
                 'maPXK'   => $maPXK,
                 'maLenh'  => $maLenh,
-                'message' => "Xác nhận xuất kho thành công! Đã lưu Phiếu xuất kho {$maPXK}, trừ tồn kho thành phẩm, giải phóng lượng hàng giữ và cập nhật lệnh {$maLenh} thành 'Đã hoàn tất'."
+                'message' => "Xác nhận xuất kho thành công! Đã lưu Phiếu xuất kho {$maPXK}, trừ tồn kho thành phẩm, giải phóng lượng hàng giữ và cập nhật lệnh {$maLenh} thành 'Hoàn tất xuất kho'."
             ];
         } catch (Exception $e) {
             // Ngoại lệ 9.1: Rollback toàn bộ khi xảy ra lỗi lưu hoặc cập nhật tồn

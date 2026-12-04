@@ -27,18 +27,23 @@ class mDieuPhoiXuatTP {
             $where = ["p.loaiYeuCau = 'Xuất thành phẩm'"];
 
             if (!empty($keyword)) {
+                $kwVal = '%' . trim($keyword) . '%';
                 $where[] = "(
-                    p.maPhieuYeuCau LIKE :kw 
-                    OR p.xuongYeuCau LIKE :kw 
-                    OR p.lyDoXuat LIKE :kw
+                    p.maPhieuYeuCau LIKE :kw1 
+                    OR p.xuongYeuCau LIKE :kw2 
+                    OR p.lyDoXuat LIKE :kw3
                     OR EXISTS (
                         SELECT 1 FROM chitietyeucauxuat ct 
                         LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
                         WHERE ct.maPhieuYeuCau = p.maPhieuYeuCau 
-                          AND (tp.tenTP LIKE :kw OR ct.maTP LIKE :kw)
+                          AND (tp.tenTP LIKE :kw4 OR ct.maTP LIKE :kw5)
                     )
                 )";
-                $params[':kw'] = '%' . trim($keyword) . '%';
+                $params[':kw1'] = $kwVal;
+                $params[':kw2'] = $kwVal;
+                $params[':kw3'] = $kwVal;
+                $params[':kw4'] = $kwVal;
+                $params[':kw5'] = $kwVal;
             }
 
             if (!empty($trangThai)) {

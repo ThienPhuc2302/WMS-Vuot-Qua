@@ -80,14 +80,14 @@
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse erp-table text-xs">
                 <thead>
-                    <tr class="bg-slate-100/80 text-slate-700 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200">
-                        <th class="py-3 px-5">Mã phiếu yêu cầu</th>
-                        <th class="py-3 px-4">Ngày yêu cầu</th>
-                        <th class="py-3 px-4">Khách hàng / Đơn vị nhận</th>
-                        <th class="py-3 px-4">Thành phẩm & Số lượng</th>
-                        <th class="py-3 px-4 text-right">Tổng SL cần xuất</th>
-                        <th class="py-3 px-5 text-center">Trạng thái</th>
-                        <th class="py-3 px-4 text-center">Thao tác</th>
+                    <tr class="bg-slate-100/80 text-slate-700 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200 whitespace-nowrap">
+                        <th class="py-3 px-3.5">Mã phiếu</th>
+                        <th class="py-3 px-2.5">Ngày YC</th>
+                        <th class="py-3 px-3">Khách hàng / Đơn vị</th>
+                        <th class="py-3 px-3">Thành phẩm & SL</th>
+                        <th class="py-3 px-2.5 text-right">Tổng SL</th>
+                        <th class="py-3 px-2.5 text-center">Trạng thái</th>
+                        <th class="py-3 px-3 text-center">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100" id="pycTableBody">
@@ -106,7 +106,7 @@
                             <tr class="cursor-pointer transition-colors pyc-row <?= $isSelected ? 'bg-amber-50/80 font-semibold ring-1 ring-inset ring-amber-300' : 'hover:bg-slate-50' ?>"
                                 data-pyc="<?= htmlspecialchars($p['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>"
                                 onclick="selectPYC('<?= htmlspecialchars($p['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>')">
-                                <td class="py-3.5 px-5 font-bold text-slate-900 whitespace-nowrap">
+                                <td class="py-3 px-3.5 font-bold text-slate-900 whitespace-nowrap">
                                     <div class="flex items-center gap-1.5">
                                         <?php if ($isSelected): ?>
                                             <i class="fa-solid fa-play text-[10px] text-amber-600"></i>
@@ -119,38 +119,38 @@
                                         </span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                                <td class="py-3 px-2.5 text-slate-600 whitespace-nowrap">
                                     <?= date('d/m/Y', strtotime($p['ngayYeuCau'])) ?>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-800">
-                                    <div class="font-medium text-slate-900"><?= htmlspecialchars($p['donViYeuCau']) ?></div>
-                                    <div class="text-[11px] text-slate-500 truncate max-w-xs" title="<?= htmlspecialchars($p['lyDoXuat'] ?? '') ?>">
+                                <td class="py-3 px-3 text-slate-800 max-w-[190px]">
+                                    <div class="font-medium text-slate-900 truncate" title="<?= htmlspecialchars($p['donViYeuCau']) ?>"><?= htmlspecialchars($p['donViYeuCau']) ?></div>
+                                    <div class="text-[11px] text-slate-500 truncate" title="<?= htmlspecialchars($p['lyDoXuat'] ?? '') ?>">
                                         <?= htmlspecialchars($p['lyDoXuat'] ?? 'Xuất theo đơn đặt hàng') ?>
                                     </div>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-700">
-                                    <div class="line-clamp-2 max-w-sm" title="<?= htmlspecialchars($p['danhSachMatHang'] ?? '') ?>">
+                                <td class="py-3 px-3 text-slate-700 max-w-[200px]">
+                                    <div class="truncate" title="<?= htmlspecialchars($p['danhSachMatHang'] ?? '') ?>">
                                         <?= htmlspecialchars($p['danhSachMatHang'] ?? '') ?>
                                     </div>
                                 </td>
-                                <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">
+                                <td class="py-3 px-2.5 text-right font-bold text-slate-900 whitespace-nowrap">
                                     <?= number_format($p['tongSoLuong'], 0) ?>
                                     <span class="text-[11px] font-normal text-slate-500">sp</span>
                                 </td>
-                                <td class="py-3.5 px-5 text-center whitespace-nowrap">
+                                <td class="py-3 px-2.5 text-center whitespace-nowrap">
                                     <?php if ($isChoDieuPhoi): ?>
-                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                             <span>Chờ điều phối</span>
                                         </span>
                                     <?php else: ?>
-                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                             <span>Đã điều phối</span>
                                         </span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                <td class="py-3 px-3 text-center whitespace-nowrap">
                                     <button type="button" 
                                         onclick="event.stopPropagation(); selectPYC('<?= htmlspecialchars($p['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>')"
                                         class="px-2.5 py-1 rounded-md text-xs font-semibold transition <?= $isSelected ? 'bg-amber-600 text-white' : 'bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800' ?>">

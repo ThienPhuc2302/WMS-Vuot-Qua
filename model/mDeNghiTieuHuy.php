@@ -719,7 +719,7 @@ class mDeNghiTieuHuy {
                 ':maTonKho'      => $ton['maTonKho'],
                 ':soLuong'       => $soLuongHong,
                 ':lyDo'          => $lyDoClean,
-                ':maBienBanXuLy' => $maBienBan,
+                ':maBienBanXuLy' => null,
                 ':minhChung'     => $savedFileName
             ]);
 
