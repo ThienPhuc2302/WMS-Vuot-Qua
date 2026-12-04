@@ -16,44 +16,48 @@ class cBienBanKiemKe {
         $this->model = new mBienBanKiemKe();
     }
 
+    private function getCurrentMaNV() {
+        return trim((string)($_SESSION['user']['maNV'] ?? $_SESSION['user']['maNhanVien'] ?? ''));
+    }
+
+    private function assertTruongNhom($maDotKiemKe, $maNV) {
+        if ($maNV === '') {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'message' => 'Lỗi phiên đăng nhập: Không xác định được mã nhân viên!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $vaiTroTrongNhom = $this->model->getVaiTroTrongDot($maDotKiemKe, $maNV);
+        if ($vaiTroTrongNhom !== 'Trưởng nhóm') {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'message' => 'Lỗi phân quyền: Thành viên kiểm kê chỉ có quyền Xem và In biên bản. Chỉ Trưởng nhóm mới được nhập số liệu và chốt biên bản!'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+    }
+
     public function index() {
         $loaiHang = $_GET['loai'] ?? 'NL';
         $loaiHang = strtoupper($loaiHang) === 'TP' ? 'TP' : 'NL';
+        $maNV = $this->getCurrentMaNV();
 
-        try {
-            $danhSachDot = $this->model->getDanhSachDotTheoLoai($loaiHang);
-            $maDotChon = $_GET['madot'] ?? '';
-            $currentDot = null;
+        $danhSachDot = $this->model->getDanhSachDotTheoLoai($loaiHang, $maNV);
+        $maDotChon = trim((string)($_GET['madot'] ?? ''));
+        $currentDot = null;
+        $kiemKeItems = [];
+        $thanhPhanBanKK = ['truongNhom' => null, 'thanhVien' => [], 'thuKho' => null];
 
-            if (!empty($maDotChon)) {
-                $currentDot = $this->model->getDotKiemKeTheoMa($maDotChon);
+        if ($maDotChon !== '') {
+            $currentDot = $this->model->getDotKiemKeTheoMa($maDotChon, $maNV);
+            if ($currentDot) {
+                $maKho = $currentDot['maKho'] ?? (($loaiHang === 'TP') ? 'KHO_TP_01' : 'KHO_NVL_01');
+                $maBienBan = $currentDot['maBienBan'] ?? '';
+                $kiemKeItems = $this->model->getDanhSachKiemKeTheoKho($maKho, $loaiHang, $maBienBan);
+                $thanhPhanBanKK = $this->model->getThanhPhanBanKiemKe($currentDot['maDotKiemKe'], $maKho);
             }
-            
-            if (!$currentDot && !empty($danhSachDot)) {
-                $currentDot = $this->model->getDotKiemKeTheoMa($danhSachDot[0]['maDotKiemKe']);
-            }
-
-            if (!$currentDot) {
-                $maKhoMacDinh = ($loaiHang === 'TP' ? 'KHO_TP_01' : 'KHO_NVL_01');
-                $tenKhoMacDinh = ($loaiHang === 'TP' ? 'Kho Thành Phẩm Bánh Quy 1' : 'Kho Nguyên Liệu Khô 1');
-                $currentDot = [
-                    'maDotKiemKe' => 'DOT-KK-' . $loaiHang . '-' . date('mY'),
-                    'tenDotKiemKe' => 'Kiểm kê định kỳ ' . $tenKhoMacDinh,
-                    'maKho' => $maKhoMacDinh,
-                    'tenKho' => $tenKhoMacDinh,
-                    'trangThai' => 'Đang thực hiện',
-                    'maBienBan' => '',
-                    'trangThaiBienBan' => 'Đang thực hiện'
-                ];
-            }
-
-            $maKho = $currentDot['maKho'] ?? (($loaiHang === 'TP') ? 'KHO_TP_01' : 'KHO_NVL_01');
-            $maBienBan = $currentDot['maBienBan'] ?? '';
-            $kiemKeItems = $this->model->getDanhSachKiemKeTheoKho($maKho, $loaiHang, $maBienBan);
-        } catch (Exception $e) {
-            $danhSachDot = [];
-            $currentDot = [];
-            $kiemKeItems = [];
         }
 
         include __DIR__ . '/../view/layout/header.php';
@@ -80,7 +84,7 @@ class cBienBanKiemKe {
     // Action xác nhận kiểm đếm từng lô riêng biệt (Nút màu xanh dương chữ trắng)
     public function xacNhanLo() {
         $this->verifyCSRF();
-        $maNV = $_SESSION['user']['maNV'] ?? 'NV002';
+        $maNV = $this->getCurrentMaNV();
         $maDotKiemKe = $_POST['maDotKiemKe'] ?? '';
         $maLo = $_POST['maLo'] ?? '';
         $maViTri = $_POST['maViTri'] ?? '';
@@ -93,6 +97,8 @@ class cBienBanKiemKe {
             echo json_encode(['success' => false, 'message' => 'Thiếu thông tin mã đợt hoặc mã lô hàng!']);
             exit();
         }
+
+        $this->assertTruongNhom($maDotKiemKe, $maNV);
 
         try {
             $result = $this->model->xacNhanLoKiemKe($maDotKiemKe, $maLo, $maViTri, $slTot, $slHong, $ghiChu, $maNV);
@@ -108,7 +114,7 @@ class cBienBanKiemKe {
     // Action chốt hoàn tất toàn bộ biên bản kiểm kê cả kho
     public function hoanTat() {
         $this->verifyCSRF();
-        $maNV = $_SESSION['user']['maNhanVien'] ?? $_SESSION['user']['maNV'] ?? 'NV002';
+        $maNV = $this->getCurrentMaNV();
         $maDotKiemKe = $_POST['maDotKiemKe'] ?? '';
         $itemsJson = $_POST['items'] ?? '';
 
@@ -117,6 +123,8 @@ class cBienBanKiemKe {
             echo json_encode(['success' => false, 'message' => 'Thiếu mã đợt kiểm kê!']);
             exit();
         }
+
+        $this->assertTruongNhom($maDotKiemKe, $maNV);
 
         try {
             if (!empty($itemsJson)) {
@@ -149,16 +157,18 @@ class cBienBanKiemKe {
 
     public function handleSave() {
         $this->verifyCSRF();
-        $maNV = $_SESSION['user']['maNV'] ?? 'NV002';
+        $maNV = $this->getCurrentMaNV();
         $maDotKiemKe = $_POST['maDotKiemKe'] ?? '';
         $itemsJson = $_POST['items'] ?? '[]';
         $items = json_decode($itemsJson, true);
 
-        if (empty($items)) {
+        if (empty($maDotKiemKe) || empty($items)) {
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['success' => false, 'message' => 'Không có mặt hàng nào để lập biên bản!']);
             exit();
         }
+
+        $this->assertTruongNhom($maDotKiemKe, $maNV);
 
         try {
             $result = $this->model->luuBienBanKiemKe($maDotKiemKe, $items, $maNV);

@@ -4,312 +4,298 @@
  * VIEW: vPhieuPheDuyet.php
  * Chức năng: Phê duyệt xử lý sau kiểm kê và tiêu hủy
  * Use Case: UC 5.4 - Phê duyệt xử lý sau kiểm kê và tiêu hủy
- * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Phụ trách: Ban giám đốc (Role: VT06 / BanGiamDoc)
  * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
- * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
+ * Kiến trúc: Chuẩn BiscuitWMS MVC Layout (Đồng bộ chuẩn Master-Detail Module 3)
  * =========================================================================
  */
-$rawDanhSach = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPhieu : [];
-$csrfToken = $_SESSION['csrf_token'] ?? '';
-
-function vppd_normalize_status($status) {
-    $s = mb_strtolower(trim((string)$status), 'UTF-8');
-    $s = str_replace(['_', '-'], ' ', $s);
-    return preg_replace('/\s+/u', ' ', $s);
-}
-
-function vppd_status_group($status) {
-    $norm = vppd_normalize_status($status);
-    if (in_array($norm, ['chờ duyệt', 'cho duyet', 'choduyet', 'pending'], true)) {
-        return 'CHO_DUYET';
-    }
-    if (in_array($norm, ['đã duyệt', 'da duyet', 'daduyet', 'đồng ý', 'dong y', 'approved', 'approve'], true)) {
-        return 'DA_DUYET';
-    }
-    if (in_array($norm, ['bị từ chối', 'bi tu choi', 'bituchoi', 'từ chối', 'tu choi', 'tuchoi', 'rejected', 'reject'], true)) {
-        return 'BI_TU_CHOI';
-    }
-    return 'IGNORED';
-}
-
-/**
- * Chỉ có 2 loại hồ sơ: CHENH_LECH ("Biên bản xử lý chênh lệch") và TIEU_HUY ("Đề nghị tiêu hủy")
- */
-function vppd_loai_group($item) {
-    $loaiKey = strtoupper(trim((string)($item['loaiKey'] ?? '')));
-    if ($loaiKey === 'TIEU_HUY') {
-        return 'TIEU_HUY';
-    }
-    $loaiText = vppd_normalize_status($item['loaiPhieu'] ?? $item['loai'] ?? $item['loaiHoSo'] ?? '');
-    if (mb_strpos($loaiText, 'tiêu hủy', 0, 'UTF-8') !== false || mb_strpos($loaiText, 'tieu huy', 0, 'UTF-8') !== false) {
-        return 'TIEU_HUY';
-    }
-    return 'CHENH_LECH';
-}
-
-$danhSachPhieu = [];
-$tongChoDuyet = 0;
-$tongChenhLechChoDuyet = 0;
-$tongTieuHuyChoDuyet = 0;
-$tongDaXuLy = 0;
-
-foreach ($rawDanhSach as $p) {
-    $ttRaw = trim((string)($p['trangThai'] ?? ''));
-    $group = vppd_status_group($ttRaw);
-    if ($group === 'IGNORED') {
-        continue;
-    }
-
-    $loaiKey = vppd_loai_group($p);
-    $p['loaiKey'] = $loaiKey;
-    $p['loaiPhieu'] = ($loaiKey === 'TIEU_HUY') ? 'Đề nghị tiêu hủy' : 'Biên bản xử lý chênh lệch';
-
-    $danhSachPhieu[] = $p;
-
-    if ($group === 'CHO_DUYET') {
-        $tongChoDuyet++;
-        if ($loaiKey === 'TIEU_HUY') {
-            $tongTieuHuyChoDuyet++;
-        } else {
-            $tongChenhLechChoDuyet++;
-        }
-    } elseif ($group === 'DA_DUYET' || $group === 'BI_TU_CHOI') {
-        $tongDaXuLy++;
-    }
-}
+$danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPhieu : [];
 ?>
+<style>
+    /* Styling bảng chuẩn ERP của BiscuitWMS (tối ưu vừa khung không mất cột) */
+    .erp-table th {
+        background-color: #f8fafc;
+        color: #64748b;
+        font-weight: 600;
+        font-size: 0.75rem;
+        border-bottom: 1px solid #e2e8f0;
+        white-space: nowrap;
+    }
+    .erp-table td {
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 0.8125rem;
+        color: #1e293b;
+        white-space: normal;
+        vertical-align: middle;
+    }
+    .erp-table td.whitespace-nowrap {
+        white-space: nowrap;
+    }
+    .erp-table tbody tr:hover td {
+        background-color: #fdf8f3;
+    }
+    /* Custom brand theme colors */
+    .bg-amberbrand-50 { background-color: #fdf8f3; }
+    .bg-amberbrand-100 { background-color: #faeedc; }
+    .bg-amberbrand-500 { background-color: #d97706; }
+    .bg-amberbrand-600 { background-color: #c26505; }
+    .hover\:bg-amberbrand-600:hover { background-color: #c26505; }
+    .text-amberbrand-500 { color: #d97706; }
+    .text-amberbrand-600 { color: #c26505; }
+    .text-amberbrand-700 { color: #92400e; }
+    .border-amberbrand-500 { border-color: #d97706; }
+    .focus\:border-amberbrand-500:focus { border-color: #d97706; }
+    .bg-espresso-900 { background-color: #2b180c; }
 
-<div class="flex-1 overflow-y-auto p-6 bg-slate-50">
-    <div class="max-w-7xl mx-auto space-y-5 pb-6">
-        <!-- Tiêu đề & nút Tải lại -->
-        <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center text-base shadow-sm">
-                    <i class="fa-solid fa-stamp"></i>
-                </span>
-                <div>
-                    <h1 class="text-xl font-bold text-slate-900">Phê duyệt xử lý sau kiểm kê và tiêu hủy</h1>
-                    <p class="text-sm text-slate-500 mt-0.5">Xem xét, phê duyệt hoặc từ chối biên bản xử lý chênh lệch kiểm kê và đề nghị tiêu hủy</p>
-                </div>
-            </div>
+    @media print {
+        @page { size: A4 landscape; margin: 8mm; }
+        html, body, #mainWorkspace, .overflow-hidden, .overflow-y-auto {
+            height: auto !important;
+            overflow: visible !important;
+            display: block !important;
+            background: #ffffff !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        header, aside, #leftSidebar, #sidebarBackdrop, footer, #toastContainer,
+        #confirmApproveModal, #rejectReasonModal, #printModal, #ppdMainContainer {
+            display: none !important;
+        }
+        #printPheDuyetArea {
+            display: block !important;
+            width: 100% !important;
+            color: #0f172a !important;
+            font-size: 10.5px !important;
+            line-height: 1.3 !important;
+        }
+        #printPheDuyetArea table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            page-break-inside: auto;
+        }
+        #printPheDuyetArea thead {
+            display: table-header-group;
+        }
+        #printPheDuyetArea tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        #printPheDuyetArea th,
+        #printPheDuyetArea td {
+            padding: 3.5px 6px !important;
+            border: 1px solid #cbd5e1 !important;
+            font-size: 10.5px !important;
+            line-height: 1.25 !important;
+            vertical-align: middle !important;
+        }
+        #printPheDuyetArea th {
+            background-color: #f8fafc !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+    }
+</style>
 
-            <button type="button" id="btnRefreshPhieuPheDuyet" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-2 cursor-pointer transition-all shadow-sm">
-                <i class="fa-solid fa-rotate-right"></i>
+<!-- ==================== NỘI DUNG CHÍNH GIAO DIỆN PHÊ DUYỆT ==================== -->
+<div id="ppdMainContainer" class="max-w-7xl mx-auto space-y-5 pb-6">
+
+    <!-- Tiêu đề & Breadcrumb động theo List / Detail -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Phê duyệt &amp; Kiểm kê</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span id="ppdBreadcrumbListLabel" class="text-slate-800 font-semibold">Phê duyệt kiểm kê &amp; tiêu hủy</span>
+                <span id="ppdBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
+                <span id="ppdBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
+            </nav>
+            <h1 id="ppdMainTitle" class="text-xl font-bold text-slate-900">Phê duyệt xử lý sau kiểm kê và tiêu hủy</h1>
+            <p id="ppdPageDesc" class="text-sm text-slate-500 mt-1">Xem xét, phê duyệt hoặc từ chối biên bản xử lý chênh lệch kiểm kê, hàng hỏng và đề nghị tiêu hủy</p>
+        </div>
+
+        <div id="ppdHeaderActions" class="flex items-center gap-2.5 shrink-0">
+            <button type="button" onclick="location.reload()"
+                class="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-2 shadow-2xs transition cursor-pointer">
+                <i class="fa-solid fa-rotate-right text-slate-500"></i>
                 <span>Tải lại danh sách</span>
             </button>
         </div>
+    </div>
 
-        <!-- 4 thẻ thống kê tổng quan -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-                    <span>Đang chờ duyệt</span>
-                    <i class="fa-solid fa-clock text-amber-600 text-sm"></i>
-                </div>
-                <div class="mt-2 text-2xl font-bold text-amber-700"><?= number_format($tongChoDuyet) ?></div>
-                <div class="mt-1 text-[11px] text-slate-500">Hồ sơ cần Ban giám đốc xem xét</div>
+    <!-- MÀN HÌNH 1: BẢNG DANH SÁCH HỒ SƠ CHỜ DUYỆT & LỊCH SỬ -->
+    <section id="ppdListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-file-signature text-amberbrand-500 text-base"></i>
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH HỒ SƠ CHỜ PHÊ DUYỆT &amp; LỊCH SỬ</h2>
             </div>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-                    <span>Biên bản chênh lệch</span>
-                    <i class="fa-solid fa-scale-balanced text-blue-600 text-sm"></i>
-                </div>
-                <div class="mt-2 text-2xl font-bold text-slate-900"><?= number_format($tongChenhLechChoDuyet) ?></div>
-                <div class="mt-1 text-[11px] text-slate-500">Cập nhật tồn kho sổ sách khi duyệt</div>
-            </div>
+            <!-- Popover Bộ lọc & Tìm kiếm -->
+            <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                <div class="relative" id="ppdFilterWrapper">
+                    <button type="button" id="btnTogglePpdFilter" onclick="togglePpdFilterPopover(event)"
+                        class="px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+                        <i class="fa-solid fa-sliders text-[11px]"></i>
+                        <span id="btnTogglePpdFilterLabel">Bộ lọc</span>
+                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                    </button>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-                    <span>Đề nghị tiêu hủy</span>
-                    <i class="fa-solid fa-trash-can text-rose-600 text-sm"></i>
-                </div>
-                <div class="mt-2 text-2xl font-bold text-slate-900"><?= number_format($tongTieuHuyChoDuyet) ?></div>
-                <div class="mt-1 text-[11px] text-slate-500">Giữ khóa lô hàng chờ thực hiện hủy</div>
-            </div>
+                    <div id="ppdFilterPopover" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-xl border border-slate-200 shadow-xl p-4 z-30 space-y-3.5">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">Bộ lọc hồ sơ</span>
+                            <button type="button" onclick="resetPpdFilters()" class="text-xs font-semibold text-amberbrand-600 hover:text-amberbrand-700 cursor-pointer">Đặt lại</button>
+                        </div>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-                    <span>Đã duyệt / Từ chối</span>
-                    <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
-                </div>
-                <div class="mt-2 text-2xl font-bold text-emerald-700"><?= number_format($tongDaXuLy) ?></div>
-                <div class="mt-1 text-[11px] text-slate-500">Đã ghi nhận kết quả phê duyệt</div>
-            </div>
-        </div>
+                        <div>
+                            <label for="filterLoaiPhieu" class="block text-xs font-medium text-slate-600 mb-1">Loại hồ sơ</label>
+                            <select id="filterLoaiPhieu" onchange="onPpdFilterChange()"
+                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
+                                <option value="ALL">Tất cả loại hồ sơ</option>
+                                <option value="CHENH_LECH">Biên bản xử lý chênh lệch</option>
+                                <option value="TIEU_HUY">Đề nghị tiêu hủy</option>
+                            </select>
+                        </div>
 
-        <!-- Bảng danh sách tổng hợp -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5">
-                    <i class="fa-solid fa-file-signature text-amber-600 text-base"></i>
-                    <h2 class="text-sm font-bold text-slate-900 uppercase tracking-tight">DANH SÁCH BIÊN BẢN XỬ LÝ & ĐỀ NGHỊ TIÊU HỦY</h2>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-                    <select id="filterLoaiPhieu" class="text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
-                        <option value="ALL">Tất cả loại hồ sơ</option>
-                        <option value="CHENH_LECH">Biên bản xử lý chênh lệch</option>
-                        <option value="TIEU_HUY">Đề nghị tiêu hủy</option>
-                    </select>
-
-                    <select id="filterTrangThaiPhieu" class="text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
-                        <option value="CHO_DUYET" selected>Chờ duyệt</option>
-                        <option value="DA_DUYET">Đã duyệt</option>
-                        <option value="BI_TU_CHOI">Từ chối</option>
-                        <option value="ALL">Tất cả (Chờ duyệt / Đã duyệt / Từ chối)</option>
-                    </select>
-
-                    <div class="relative flex-1 md:w-64">
-                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                        </span>
-                        <input type="text" id="searchPhieuInput" placeholder="Tìm mã phiếu, mã lô, vị trí..."
-                            class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                        <div>
+                            <label for="filterTrangThaiPhieu" class="block text-xs font-medium text-slate-600 mb-1">Trạng thái duyệt</label>
+                            <select id="filterTrangThaiPhieu" onchange="onPpdFilterChange()"
+                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
+                                <option value="ALL" selected>Tất cả trạng thái</option>
+                                <option value="Chờ duyệt">Chờ duyệt</option>
+                                <option value="Đã duyệt">Đã duyệt</option>
+                                <option value="Từ chối">Từ chối</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse erp-table">
-                    <thead>
-                        <tr class="bg-slate-50 text-slate-700 text-[11px] uppercase font-semibold border-b border-slate-200">
-                            <th class="py-3 px-4">Mã hồ sơ</th>
-                            <th class="py-3 px-3">Loại hồ sơ</th>
-                            <th class="py-3 px-3">Mã lô (NL / TP)</th>
-                            <th class="py-3 px-3">Mã vị trí</th>
-                            <th class="py-3 px-3 text-right">SL liên quan</th>
-                            <th class="py-3 px-3">Ngày tạo / xử lý</th>
-                            <th class="py-3 px-3 text-center">Trạng thái</th>
-                            <th class="py-3 px-4 text-center">Thao tác</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100 text-xs" id="phieuTableBody"></tbody>
-                </table>
-            </div>
-
-            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500" id="phieuFooterBar">
-                <span id="phieuSummaryCount">Hiển thị <?= count($danhSachPhieu) ?> hồ sơ</span>
-                <div id="phieuPaginationContainer"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal Chi tiết & Phê duyệt hồ sơ -->
-<div id="phieuDetailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-2xl w-full overflow-hidden max-h-[90vh] flex flex-col">
-        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <i class="fa-solid fa-file-lines text-base"></i>
-                </span>
-                <div>
-                    <h3 id="detailModalTitle" class="text-sm font-bold text-slate-900">Chi tiết hồ sơ phê duyệt</h3>
-                    <p id="detailModalSubtitle" class="text-[11px] text-slate-500"></p>
+                <div class="relative flex-1 sm:w-64">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    <input type="text" id="searchPhieuInput" oninput="onPpdFilterChange()"
+                        placeholder="Tìm mã hồ sơ, mã lô, vị trí..."
+                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-amberbrand-500">
                 </div>
             </div>
-            <button type="button" id="btnCloseDetailModal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
-                <i class="fa-solid fa-xmark text-sm"></i>
-            </button>
         </div>
 
-        <div class="p-5 overflow-y-auto space-y-4 text-xs" id="detailModalBody"></div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse erp-table">
+                <thead>
+                    <tr>
+                        <th class="py-3 pl-4 pr-2 whitespace-nowrap">Mã hồ sơ</th>
+                        <th class="py-3 px-2 whitespace-nowrap">Loại hồ sơ</th>
+                        <th class="py-3 px-2">Mã lô / Vị trí</th>
+                        <th class="py-3 px-2">Kho</th>
+                        <th class="py-3 px-2 text-right whitespace-nowrap">SL liên quan</th>
+                        <th class="py-3 px-2 whitespace-nowrap">Ngày lập</th>
+                        <th class="py-3 pl-2 pr-4 whitespace-nowrap">Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100" id="phieuTableBody">
+                    <!-- Render bằng JS -->
+                </tbody>
+            </table>
+        </div>
 
-        <div id="detailModalError" class="hidden mx-5 mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700"></div>
-
-        <div id="detailModalFooter" class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-            <button type="button" id="btnCancelDetailModal" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer transition-colors">
-                Đóng / Hủy
-            </button>
-
-            <div id="decisionActionGroup" class="flex items-center gap-2.5">
-                <button type="button" id="btnChooseReject" class="px-4 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors">
-                    <i class="fa-solid fa-xmark"></i>
-                    <span>Từ chối</span>
-                </button>
-                <button type="button" id="btnChooseApprove" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm">
-                    <i class="fa-solid fa-check"></i>
-                    <span>Phê duyệt</span>
-                </button>
+        <div class="px-6 py-3.5 bg-white border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 rounded-b-xl">
+            <div id="ppdPaginationInfo" class="text-xs text-slate-500">
+                Đang tải danh sách hồ sơ...
+            </div>
+            <div id="ppdPaginationControls" class="flex items-center gap-1.5">
+                <!-- Render bằng JS -->
             </div>
         </div>
-    </div>
+    </section>
+
+    <!-- MÀN HÌNH 2: CHI TIẾT HỒ SƠ PHÊ DUYỆT (KHUNG ODOO/SAP) -->
+    <section id="ppdDetailViewSection" class="hidden">
+        <div id="ppdDetailContainer" class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <!-- Render bằng JS -->
+        </div>
+    </section>
+
 </div>
 
-<!-- Modal Xác nhận Phê duyệt -->
-<div id="confirmApproveModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+<!-- ==================== KHUNG IN A4 CHUYÊN DỤNG ==================== -->
+<div id="printPheDuyetArea" class="hidden"></div>
+
+<!-- ==================== MODAL XÁC NHẬN PHÊ DUYỆT (CHUẨN MODULE 3) ==================== -->
+<div id="confirmApproveModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full overflow-hidden">
+        <div class="px-6 py-4 bg-espresso-900 text-white flex items-center justify-between">
             <div class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                    <i class="fa-solid fa-check-double text-base"></i>
-                </span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white">
+                    <i class="fa-solid fa-check-double text-sm"></i>
+                </div>
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900">Xác nhận phê duyệt</h3>
-                    <p id="approveTargetLabel" class="text-[11px] text-slate-500"></p>
+                    <h3 class="text-base font-bold">Xác nhận phê duyệt hồ sơ</h3>
+                    <p id="approveTargetLabel" class="text-[11px] text-amber-300"></p>
                 </div>
             </div>
-            <button type="button" id="btnCloseApproveModal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
-                <i class="fa-solid fa-xmark text-sm"></i>
+            <button type="button" onclick="closeApproveModal()" class="text-white/70 hover:text-white cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
             </button>
         </div>
 
-        <div class="p-5 space-y-2 text-xs text-slate-600 leading-relaxed">
-            <p class="font-medium text-slate-800" id="approveConfirmQuestion">Bạn có chắc chắn muốn phê duyệt hồ sơ này?</p>
-            <p id="approveConfirmImpact" class="text-slate-600"></p>
+        <div class="p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
+            <p id="approveConfirmQuestion" class="text-sm font-semibold text-slate-900"></p>
+            <div id="approveConfirmImpact" class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 leading-relaxed"></div>
         </div>
 
-        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
-            <button type="button" id="btnCancelApproveModal" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer transition-colors">
-                Hủy
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
+            <button type="button" onclick="closeApproveModal()"
+                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer">
+                Hủy bỏ
             </button>
-            <button type="button" id="btnSubmitApprove" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm">
+            <button type="button" id="btnSubmitApprove" onclick="submitApprove()"
+                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm">
                 <i class="fa-solid fa-check"></i>
-                <span>Xác nhận</span>
+                <span>Xác nhận phê duyệt</span>
             </button>
         </div>
     </div>
 </div>
 
-<!-- Modal Nhập lý do Từ chối -->
-<div id="rejectReasonModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+<!-- ==================== MODAL NHẬP LÝ DO TỪ CHỐI (CHUẨN MODULE 3) ==================== -->
+<div id="rejectReasonModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full overflow-hidden">
+        <div class="px-6 py-4 bg-espresso-900 text-white flex items-center justify-between">
             <div class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-                    <i class="fa-solid fa-ban text-base"></i>
-                </span>
+                <div class="w-8 h-8 rounded-lg bg-rose-600 flex items-center justify-center text-white">
+                    <i class="fa-solid fa-ban text-sm"></i>
+                </div>
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900">Từ chối phương án xử lý</h3>
-                    <p id="rejectTargetLabel" class="text-[11px] text-slate-500"></p>
+                    <h3 class="text-base font-bold">Từ chối phương án xử lý</h3>
+                    <p id="rejectTargetLabel" class="text-[11px] text-amber-300"></p>
                 </div>
             </div>
-            <button type="button" id="btnCloseRejectModal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
-                <i class="fa-solid fa-xmark text-sm"></i>
+            <button type="button" onclick="closeRejectModal()" class="text-white/70 hover:text-white cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
             </button>
         </div>
 
-        <form id="rejectReasonForm" class="p-5 space-y-3 text-xs">
+        <form id="rejectReasonForm" onsubmit="submitReject(event)" class="p-6 space-y-4 text-xs">
             <p class="text-slate-600 leading-relaxed">
-                Khi từ chối, trạng thái hồ sơ sẽ chuyển sang <strong class="text-rose-700">Từ chối</strong>, giữ nguyên tồn kho và trạng thái hàng hóa, đồng thời gửi thông báo đến Quản lý kho để điều chỉnh.
+                Khi từ chối, hồ sơ sẽ chuyển sang trạng thái <strong class="text-rose-700">Từ chối</strong>, giữ nguyên tồn kho và gửi thông báo đến Quản lý kho để điều chỉnh lại.
             </p>
 
             <div>
-                <label for="inputLyDoTuChoi" class="block font-semibold text-slate-700 mb-1">
-                    Lý do từ chối <span class="text-rose-600">*</span>
+                <label for="inputLyDoTuChoi" class="block font-semibold text-slate-700 mb-1.5">
+                    Lý do từ chối <span class="text-red-500">*</span>
                 </label>
-                <textarea id="inputLyDoTuChoi" name="lyDoTuChoi" rows="3" required placeholder="Nhập lý do từ chối để gửi lại cho Quản lý kho..."
-                    class="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+                <textarea id="inputLyDoTuChoi" name="lyDoTuChoi" rows="3" placeholder="Nhập lý do từ chối chi tiết để gửi lại cho Quản lý kho..."
+                    class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm text-slate-800 focus:outline-none focus:border-rose-500"></textarea>
             </div>
 
-            <div id="rejectFormError" class="hidden rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700"></div>
+            <div id="rejectFormError" class="hidden p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium"></div>
 
-            <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100">
-                <button type="button" id="btnCancelRejectModal" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer transition-colors">
-                    Hủy
+            <div class="pt-3 flex items-center justify-end gap-2.5 border-t border-slate-100">
+                <button type="button" onclick="closeRejectModal()"
+                    class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer">
+                    Hủy bỏ
                 </button>
-                <button type="submit" id="btnSubmitReject" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm">
+                <button type="submit" id="btnSubmitReject"
+                    class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm">
                     <i class="fa-solid fa-paper-plane"></i>
                     <span>Xác nhận từ chối</span>
                 </button>
@@ -318,598 +304,735 @@ foreach ($rawDanhSach as $p) {
     </div>
 </div>
 
+<!-- ==================== JAVASCRIPT XỬ LÝ GIAO DIỆN (100% CSDL REAL MYSQL) ==================== -->
 <script>
-var rawPhieuList = <?= json_encode($danhSachPhieu, JSON_UNESCAPED_UNICODE) ?>;
-var csrfToken = <?= json_encode($csrfToken, JSON_UNESCAPED_UNICODE) ?>;
+    let rawPhieuList = <?= json_encode($danhSachPhieu, JSON_UNESCAPED_UNICODE) ?>;
 
-var phieuPage = 1;
-var phieuPageSize = 8;
-var selectedPhieu = null;
+    let ppdViewMode = 'list'; // 'list' | 'detail'
+    let ppdCurrentPage = 1;
+    const ppdPageSize = 5;
+    let selectedHoSoId = '';
 
-function notifyPhieu(msg, type) {
-    if (typeof showToast === 'function') {
-        showToast(msg, type || 'info');
-        return;
+    // ==================== 1. TIỆN ÍCH CHỐNG XSS & ĐỊNH DẠNG ====================
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
-    var box = document.getElementById('phieuToastBox');
-    if (!box) {
-        box = document.createElement('div');
-        box.id = 'phieuToastBox';
-        box.className = 'fixed bottom-5 right-5 z-[70] max-w-sm rounded-xl px-4 py-3 text-xs font-semibold shadow-lg border';
-        document.body.appendChild(box);
+    function normalizeSearchText(str) {
+        return String(str || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
     }
 
-    if (type === 'success') {
-        box.className = 'fixed bottom-5 right-5 z-[70] max-w-sm rounded-xl px-4 py-3 text-xs font-semibold shadow-lg border bg-emerald-600 text-white border-emerald-700';
-    } else if (type === 'error') {
-        box.className = 'fixed bottom-5 right-5 z-[70] max-w-sm rounded-xl px-4 py-3 text-xs font-semibold shadow-lg border bg-rose-600 text-white border-rose-700';
-    } else {
-        box.className = 'fixed bottom-5 right-5 z-[70] max-w-sm rounded-xl px-4 py-3 text-xs font-semibold shadow-lg border bg-slate-800 text-white border-slate-900';
+    function formatDateVN(dateStr) {
+        if (!dateStr) return '—';
+        const parts = String(dateStr).slice(0, 10).split('-');
+        return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : escapeHtml(dateStr);
     }
 
-    box.textContent = msg;
-    box.style.display = 'block';
-    clearTimeout(window.__phieuToastTimer);
-    window.__phieuToastTimer = setTimeout(function() {
-        box.style.display = 'none';
-    }, 3500);
-}
-
-function escapeHtml(str) {
-    return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-function normalizeText(str) {
-    return String(str || '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/[_-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-/**
- * Chỉ có 2 loại: TIEU_HUY ("Đề nghị tiêu hủy") và CHENH_LECH ("Biên bản xử lý chênh lệch")
- */
-function getLoaiKey(item) {
-    var explicit = String(item.loaiKey || '').toUpperCase().trim();
-    if (explicit === 'TIEU_HUY') return 'TIEU_HUY';
-    if (explicit === 'CHENH_LECH') return 'CHENH_LECH';
-
-    var raw = normalizeText(item.loaiPhieu || item.loai || item.loaiHoSo || '');
-    if (raw.includes('tieu huy') || raw === 'tieuhuy') {
-        return 'TIEU_HUY';
-    }
-    return 'CHENH_LECH';
-}
-
-function getLoaiLabel(item) {
-    return getLoaiKey(item) === 'TIEU_HUY' ? 'Đề nghị tiêu hủy' : 'Biên bản xử lý chênh lệch';
-}
-
-function getTrangThaiKey(item) {
-    var norm = normalizeText(item.trangThai || '');
-    if (norm === 'cho duyet' || norm === 'choduyet' || norm === 'pending') {
-        return 'CHO_DUYET';
-    }
-    if (norm === 'da duyet' || norm === 'daduyet' || norm === 'dong y' || norm === 'approved' || norm === 'approve') {
-        return 'DA_DUYET';
-    }
-    if (norm === 'tu choi' || norm === 'tuchoi' || norm === 'bi tu choi' || norm === 'bituchoi' || norm === 'rejected' || norm === 'reject') {
-        return 'BI_TU_CHOI';
-    }
-    return 'IGNORED';
-}
-
-function getMaHoSo(item) {
-    return item.maHoSo || item.maBienBan || item.maDeNghi || item.maPhieu || item.ma || '';
-}
-
-function getMaLo(item) {
-    return item.maLo || item.maLoNL || item.maLoTP || item.maLoNguyenLieu || item.maLoThanhPham || '—';
-}
-
-function getMaViTri(item) {
-    return item.maViTri || item.viTri || '—';
-}
-
-function getNgayHienThi(item) {
-    return item.ngayXuLy || item.ngayDeNghi || item.ngayLap || item.ngayTao || '—';
-}
-
-function getSoLuongLienQuan(item) {
-    if (getLoaiKey(item) === 'TIEU_HUY') {
-        var hong = Number(item.soLuongHong ?? item.soLuong ?? 0);
-        return (isNaN(hong) ? 0 : hong).toLocaleString();
-    }
-    if (item.soLuongChenhLech !== undefined && item.soLuongChenhLech !== null && item.soLuongChenhLech !== '') {
-        var cl = Number(item.soLuongChenhLech);
-        return (cl > 0 ? '+' : '') + (isNaN(cl) ? 0 : cl).toLocaleString();
-    }
-    var sysQty = Number(item.soLuongHeThong ?? item.soLuongTheoSoSach ?? 0);
-    var actQty = Number(item.soLuongThucTe ?? 0);
-    var diff = actQty - sysQty;
-    return (diff > 0 ? '+' : '') + (isNaN(diff) ? 0 : diff).toLocaleString();
-}
-
-function renderTrangThaiBadge(trangThai) {
-    var key = getTrangThaiKey({ trangThai: trangThai });
-    var text = (trangThai && String(trangThai).trim() !== '') ? String(trangThai).trim() : 'Chờ duyệt';
-
-    if (key === 'DA_DUYET') {
-        return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>' + escapeHtml(text) + '</span>';
-    }
-    if (key === 'BI_TU_CHOI') {
-        return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>' + escapeHtml(text) + '</span>';
-    }
-    return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>' + escapeHtml(text) + '</span>';
-}
-
-function getFilteredPhieu() {
-    var kw = normalizeText(document.getElementById('searchPhieuInput')?.value || '');
-    var loai = document.getElementById('filterLoaiPhieu')?.value || 'ALL';
-    var tt = document.getElementById('filterTrangThaiPhieu')?.value || 'CHO_DUYET';
-
-    return (rawPhieuList || []).filter(function(item) {
-        var stKey = getTrangThaiKey(item);
-        if (stKey === 'IGNORED') return false;
-
-        if (loai !== 'ALL' && getLoaiKey(item) !== loai) return false;
-        if (tt !== 'ALL' && stKey !== tt) return false;
-
-        if (kw !== '') {
-            var haystack = normalizeText([
-                getMaHoSo(item),
-                getLoaiLabel(item),
-                getMaLo(item),
-                item.maLoNL || '',
-                item.maLoTP || '',
-                getMaViTri(item),
-                item.nguyenNhan || '',
-                item.lyDoTieuHuy || item.lyDo || '',
-                item.trangThai || ''
-            ].join(' '));
-            if (!haystack.includes(kw)) return false;
+    function renderStatusDot(trangThai) {
+        const st = String(trangThai || 'Chờ duyệt').trim();
+        let dotCls = 'bg-amber-500';
+        let txtCls = 'text-amber-700 font-semibold';
+        if (st === 'Đã duyệt') {
+            dotCls = 'bg-emerald-500';
+            txtCls = 'text-emerald-700 font-semibold';
+        } else if (st === 'Từ chối') {
+            dotCls = 'bg-rose-500';
+            txtCls = 'text-rose-600 font-semibold';
         }
-        return true;
-    });
-}
-
-function renderPhieuTable() {
-    var tbody = document.getElementById('phieuTableBody');
-    var pagEl = document.getElementById('phieuPaginationContainer');
-    var countEl = document.getElementById('phieuSummaryCount');
-    if (!tbody) return;
-
-    var ttFilter = document.getElementById('filterTrangThaiPhieu')?.value || 'CHO_DUYET';
-    var filtered = getFilteredPhieu();
-
-    if (countEl) {
-        countEl.textContent = 'Hiển thị ' + filtered.length + ' / ' + (rawPhieuList || []).length + ' hồ sơ';
-    }
-
-    if (filtered.length === 0) {
-        var emptyMsg = (ttFilter === 'CHO_DUYET')
-            ? 'Không có biên bản xử lý hoặc đề nghị tiêu hủy nào đang chờ duyệt.'
-            : 'Không có hồ sơ phù hợp với bộ lọc hiện tại.';
-        tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-slate-500 text-xs font-medium">' + escapeHtml(emptyMsg) + '</td></tr>';
-        if (pagEl) pagEl.innerHTML = '';
-        return;
-    }
-
-    var totalPages = Math.ceil(filtered.length / phieuPageSize) || 1;
-    if (phieuPage > totalPages) phieuPage = totalPages;
-    if (phieuPage < 1) phieuPage = 1;
-
-    var start = (phieuPage - 1) * phieuPageSize;
-    var items = filtered.slice(start, start + phieuPageSize);
-
-    tbody.innerHTML = '';
-    items.forEach(function(item, idx) {
-        var maHS = getMaHoSo(item);
-        var loaiKey = getLoaiKey(item);
-        var loaiLabel = getLoaiLabel(item);
-        var maLo = getMaLo(item);
-        var maVT = getMaViTri(item);
-        var slStr = getSoLuongLienQuan(item);
-        var ngayStr = getNgayHienThi(item);
-        var trangThai = item.trangThai || 'Chờ duyệt';
-
-        var loaiBadge = (loaiKey === 'TIEU_HUY')
-            ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">' + escapeHtml(loaiLabel) + '</span>'
-            : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">' + escapeHtml(loaiLabel) + '</span>';
-
-        var tr = document.createElement('tr');
-        tr.className = 'hover:bg-slate-50 transition-colors';
-        tr.innerHTML = `
-            <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(maHS)}</td>
-            <td class="py-3 px-3 whitespace-nowrap">${loaiBadge}</td>
-            <td class="py-3 px-3 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(maLo)}</td>
-            <td class="py-3 px-3 text-slate-700 whitespace-nowrap">${escapeHtml(maVT)}</td>
-            <td class="py-3 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(slStr)}</td>
-            <td class="py-3 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(ngayStr)}</td>
-            <td class="py-3 px-3 text-center whitespace-nowrap">${renderTrangThaiBadge(trangThai)}</td>
-            <td class="py-3 px-4 text-center whitespace-nowrap">
-                <button type="button" data-index="${start + idx}" class="btn-view-phieu px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 text-slate-700 text-xs font-semibold cursor-pointer transition-colors" title="Xem chi tiết hồ sơ">
-                    <i class="fa-solid fa-eye"></i>
-                    <span class="ml-1">Chi tiết</span>
-                </button>
-            </td>
+        return `
+            <span class="inline-flex items-center gap-2 text-xs ${txtCls} whitespace-nowrap">
+                <span class="w-2.5 h-2.5 rounded-full ${dotCls} shrink-0"></span>
+                <span>${escapeHtml(st)}</span>
+            </span>
         `;
-        tbody.appendChild(tr);
-    });
+    }
 
-    if (pagEl) {
-        if (totalPages <= 1) {
-            pagEl.innerHTML = '';
+    function renderLoaiBadge(item) {
+        if (item.loaiKey === 'TIEU_HUY') {
+            return '<span class="text-xs font-semibold text-rose-600 whitespace-nowrap">Đề nghị tiêu hủy</span>';
+        }
+        return '<span class="text-xs font-semibold text-blue-600 whitespace-nowrap">Xử lý chênh lệch</span>';
+    }
+
+    function formatRelatedQty(item) {
+        if (item.loaiKey === 'TIEU_HUY' || item.subLoaiKey === 'HANG_HONG') {
+            return `<span class="text-rose-600 font-bold tabular-nums">-${Number(item.soLuongHong || 0).toLocaleString('vi-VN')}</span>`;
+        }
+        const diff = Number(item.soLuongChenhLech || 0);
+        if (diff > 0) {
+            return `<span class="text-blue-600 font-bold tabular-nums">+${diff.toLocaleString('vi-VN')}</span>`;
+        }
+        if (diff < 0) {
+            return `<span class="text-rose-600 font-bold tabular-nums">${diff.toLocaleString('vi-VN')}</span>`;
+        }
+        return '<span class="text-slate-700 font-semibold tabular-nums">0</span>';
+    }
+
+    // ==================== 2. LỌC & PHÂN TRANG MÀN HÌNH 1 ====================
+    function togglePpdFilterPopover(e) {
+        if (e) e.stopPropagation();
+        document.getElementById('ppdFilterPopover')?.classList.toggle('hidden');
+    }
+
+    function resetPpdFilters() {
+        const fl = document.getElementById('filterLoaiPhieu');
+        const fs = document.getElementById('filterTrangThaiPhieu');
+        if (fl) fl.value = 'ALL';
+        if (fs) fs.value = 'ALL';
+        onPpdFilterChange();
+    }
+
+    function updatePpdFilterBadge() {
+        const btn = document.getElementById('btnTogglePpdFilter');
+        const lbl = document.getElementById('btnTogglePpdFilterLabel');
+        if (!btn || !lbl) return;
+        const l = document.getElementById('filterLoaiPhieu')?.value || 'ALL';
+        const s = document.getElementById('filterTrangThaiPhieu')?.value || 'ALL';
+        const count = (l !== 'ALL' ? 1 : 0) + (s !== 'ALL' ? 1 : 0);
+
+        if (count > 0) {
+            lbl.textContent = `Bộ lọc (${count})`;
+            btn.className = 'px-3.5 py-2 text-xs font-semibold border border-amber-500 rounded-lg bg-amber-50 text-amber-800 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap';
         } else {
-            var html = '<div class="flex items-center gap-1.5">';
-            html += '<button type="button" onclick="goPhieuPage(' + (phieuPage - 1) + ')" class="px-3 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs ' + (phieuPage === 1 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100 cursor-pointer') + '">Trước</button>';
-            for (var p = 1; p <= totalPages; p++) {
-                html += '<button type="button" onclick="goPhieuPage(' + p + ')" class="w-7 h-7 rounded-lg text-xs font-semibold ' + (p === phieuPage ? 'bg-amber-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer') + '">' + p + '</button>';
-            }
-            html += '<button type="button" onclick="goPhieuPage(' + (phieuPage + 1) + ')" class="px-3 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs ' + (phieuPage === totalPages ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100 cursor-pointer') + '">Sau</button>';
-            html += '</div>';
-            pagEl.innerHTML = html;
+            lbl.textContent = 'Bộ lọc';
+            btn.className = 'px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap';
         }
     }
 
-    document.querySelectorAll('.btn-view-phieu').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            var i = parseInt(this.getAttribute('data-index') || '-1', 10);
-            if (i >= 0 && filtered[i]) {
-                openDetailModal(filtered[i]);
+    function onPpdFilterChange() {
+        ppdCurrentPage = 1;
+        updatePpdFilterBadge();
+        renderPpdAll();
+    }
+
+    function goToPpdPage(p) {
+        ppdCurrentPage = Math.max(1, p);
+        renderPpdAll();
+    }
+
+    function selectPhieuRow(maHoSo) {
+        selectedHoSoId = maHoSo;
+        ppdViewMode = 'detail';
+        renderPpdAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function backToPpdList() {
+        ppdViewMode = 'list';
+        renderPpdAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function getFilteredPhieuList() {
+        const kw = normalizeSearchText(document.getElementById('searchPhieuInput')?.value || '');
+        const loai = document.getElementById('filterLoaiPhieu')?.value || 'ALL';
+        const tt = document.getElementById('filterTrangThaiPhieu')?.value || 'ALL';
+
+        return (rawPhieuList || []).filter(item => {
+            if (loai !== 'ALL' && item.loaiKey !== loai) return false;
+            if (tt !== 'ALL' && String(item.trangThai || '').trim() !== tt) return false;
+
+            if (kw !== '') {
+                const hay = normalizeSearchText([
+                    item.maHoSo || '',
+                    item.loaiPhieu || '',
+                    item.maLo || '',
+                    item.maViTri || '',
+                    item.tenKho || '',
+                    item.nguyenNhan || '',
+                    item.phuongAnXuLy || ''
+                ].join(' '));
+                if (!hay.includes(kw)) return false;
+            }
+            return true;
+        });
+    }
+
+    function renderPpdTableAndPagination() {
+        const tbody = document.getElementById('phieuTableBody');
+        const infoEl = document.getElementById('ppdPaginationInfo');
+        const ctrlEl = document.getElementById('ppdPaginationControls');
+        if (!tbody) return;
+
+        const ttFilter = document.getElementById('filterTrangThaiPhieu')?.value || 'ALL';
+        const filtered = getFilteredPhieuList();
+        const totalItems = filtered.length;
+        const totalPages = Math.max(1, Math.ceil(totalItems / ppdPageSize));
+        if (ppdCurrentPage > totalPages) ppdCurrentPage = totalPages;
+
+        const startIdx = (ppdCurrentPage - 1) * ppdPageSize;
+        const pageItems = filtered.slice(startIdx, startIdx + ppdPageSize);
+
+        if (pageItems.length === 0) {
+            const emptyMsg = (ttFilter === 'Chờ duyệt')
+                ? 'Không có biên bản xử lý hoặc đề nghị tiêu hủy nào đang chờ duyệt.'
+                : 'Không có hồ sơ phù hợp với bộ lọc hiện tại.';
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="py-10 text-center text-slate-500 text-sm">
+                        <i class="fa-regular fa-folder-open text-2xl text-slate-300 block mb-2"></i>
+                        ${escapeHtml(emptyMsg)}
+                    </td>
+                </tr>
+            `;
+        } else {
+            tbody.innerHTML = pageItems.map(item => {
+                const maHS = item.maHoSo || '';
+                const isSelected = (maHS === selectedHoSoId);
+                return `
+                    <tr data-mahs="${escapeHtml(maHS)}"
+                        class="ppd-list-row group cursor-pointer transition ${isSelected ? 'bg-amberbrand-50/90 font-medium' : 'hover:bg-slate-50'}">
+                        <td class="py-3.5 pl-4 pr-2 font-semibold text-slate-900 whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <span class="w-1.5 h-4 rounded-sm ${isSelected ? 'bg-amberbrand-500' : 'bg-transparent'}"></span>
+                                <span>${escapeHtml(maHS)}</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-2 whitespace-nowrap">${renderLoaiBadge(item)}</td>
+                        <td class="py-3.5 px-2 whitespace-normal">
+                            <div class="font-medium text-slate-800">${escapeHtml(item.maLo || '—')}</div>
+                            <div class="text-[11px] text-slate-500">Vị trí: ${escapeHtml(item.maViTri || '—')}</div>
+                        </td>
+                        <td class="py-3.5 px-2 whitespace-normal text-slate-700">${escapeHtml(item.tenKho || item.maKho || '—')}</td>
+                        <td class="py-3.5 px-2 text-right whitespace-nowrap">${formatRelatedQty(item)}</td>
+                        <td class="py-3.5 px-2 text-slate-600 whitespace-nowrap tabular-nums">${formatDateVN(item.ngayLap)}</td>
+                        <td class="py-3.5 pl-2 pr-4 whitespace-nowrap">
+                            <div class="flex items-center justify-between gap-2">
+                                ${renderStatusDot(item.trangThai)}
+                                <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amberbrand-600 transition"></i>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            tbody.querySelectorAll('.ppd-list-row').forEach(tr => {
+                tr.addEventListener('click', function() {
+                    selectPhieuRow(this.getAttribute('data-mahs') || '');
+                });
+            });
+        }
+
+        const fromNum = totalItems === 0 ? 0 : startIdx + 1;
+        const toNum = Math.min(startIdx + ppdPageSize, totalItems);
+        if (infoEl) infoEl.textContent = `Hiển thị ${fromNum}–${toNum} trên tổng số ${totalItems} hồ sơ`;
+
+        if (ctrlEl) {
+            if (totalPages <= 1) {
+                ctrlEl.innerHTML = '';
+            } else {
+                let html = `
+                    <button type="button" onclick="goToPpdPage(${ppdCurrentPage - 1})" ${ppdCurrentPage === 1 ? 'disabled' : ''}
+                        class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium flex items-center gap-1 ${ppdCurrentPage === 1 ? 'text-slate-300 cursor-not-allowed' : 'bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'}">
+                        <i class="fa-solid fa-chevron-left text-[10px]"></i><span>Trước</span>
+                    </button>
+                `;
+                for (let p = 1; p <= totalPages; p++) {
+                    const cls = p === ppdCurrentPage
+                        ? 'bg-amberbrand-500 text-white border-amberbrand-500 font-bold shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium';
+                    html += `<button type="button" onclick="goToPpdPage(${p})" class="w-8 h-8 rounded-lg border text-xs transition cursor-pointer ${cls}">${p}</button>`;
+                }
+                html += `
+                    <button type="button" onclick="goToPpdPage(${ppdCurrentPage + 1})" ${ppdCurrentPage === totalPages ? 'disabled' : ''}
+                        class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium flex items-center gap-1 ${ppdCurrentPage === totalPages ? 'text-slate-300 cursor-not-allowed' : 'bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'}">
+                        <span>Sau</span><i class="fa-solid fa-chevron-right text-[10px]"></i>
+                    </button>
+                `;
+                ctrlEl.innerHTML = html;
+            }
+        }
+    }
+
+    // ==================== 3. MÀN HÌNH 2: CHI TIẾT HỒ SƠ PHÊ DUYỆT ====================
+    function renderPpdDetailView() {
+        const container = document.getElementById('ppdDetailContainer');
+        if (!container) return;
+
+        const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+        if (!item) return;
+
+        const isPending = (String(item.trangThai || '').trim() === 'Chờ duyệt');
+        const items = Array.isArray(item.chiTietItems) ? item.chiTietItems : [];
+        const sysQty = Number(item.soLuongTheoSoSach || 0);
+        const actQty = Number(item.soLuongThucTe || 0);
+        const diffQty = Number(item.soLuongChenhLech || 0);
+        const hongQty = Number(item.soLuongHong || 0);
+
+        const detailTableHtml = items.length === 0 ? `
+            <div class="px-6 pb-6">
+                <div class="py-6 px-4 text-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
+                    Không có dòng chi tiết lô hàng đính kèm trong hồ sơ này.
+                </div>
+            </div>
+        ` : `
+            <div class="overflow-x-auto border-t border-slate-100">
+                <table class="w-full text-left border-collapse erp-table">
+                    <thead>
+                        <tr>
+                            <th class="py-2.5 pl-6 pr-2">Mã lô</th>
+                            <th class="py-2.5 px-2">Tên hàng hóa</th>
+                            <th class="py-2.5 px-2 whitespace-nowrap">Vị trí kệ</th>
+                            <th class="py-2.5 px-2 text-right whitespace-nowrap">SL sổ sách</th>
+                            <th class="py-2.5 px-2 text-right whitespace-nowrap">SL thực tế</th>
+                            <th class="py-2.5 px-2 text-right whitespace-nowrap">Chênh lệch</th>
+                            <th class="py-2.5 pl-2 pr-6">Ghi chú / Giải trình</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-xs">
+                        ${items.map(ct => {
+                            const dvt = escapeHtml(ct.donViTinh || '');
+                            const d = Number(ct.soLuongChenhLech || 0);
+                            const dCls = d > 0 ? 'text-blue-600' : (d < 0 ? 'text-rose-600' : 'text-slate-700');
+                            const dText = (d > 0 ? '+' : '') + d.toLocaleString('vi-VN') + (dvt ? ' ' + dvt : '');
+                            return `
+                                <tr class="hover:bg-amberbrand-50/50 transition">
+                                    <td class="py-3 pl-6 pr-2 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(ct.maLo || '—')}</td>
+                                    <td class="py-3 px-2 font-medium text-slate-800">${escapeHtml(ct.tenHang || '—')}</td>
+                                    <td class="py-3 px-2 text-slate-600 whitespace-nowrap">${escapeHtml(ct.maViTri || '—')}</td>
+                                    <td class="py-3 px-2 text-right whitespace-nowrap tabular-nums">${Number(ct.soLuongTheoHeThong || 0).toLocaleString('vi-VN')} ${dvt}</td>
+                                    <td class="py-3 px-2 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">${Number(ct.soLuongThucTe || 0).toLocaleString('vi-VN')} ${dvt}</td>
+                                    <td class="py-3 px-2 text-right font-bold ${dCls} whitespace-nowrap tabular-nums">${dText}</td>
+                                    <td class="py-3 pl-2 pr-6 text-slate-600">${escapeHtml(ct.ghiChu || '—')}</td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+
+        container.innerHTML = `
+            <!-- TẦNG TRÊN: 2 CỘT CHIA TỶ LỆ 7/5 TRONG CÙNG 1 KHUNG -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+                <!-- Trái (7/12): Thông tin hồ sơ & Phương án -->
+                <div class="lg:col-span-7 p-6">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 mb-5">
+                        <i class="fa-regular fa-file-lines text-amber-600"></i>
+                        Thông tin hồ sơ &amp; Phương án đề xuất
+                    </h2>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-500 block">Mã hồ sơ</span>
+                            <span class="text-sm font-bold text-slate-900 mt-1 block">${escapeHtml(item.maHoSo)}</span>
+                        </div>
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-500 block">Loại hồ sơ</span>
+                            <div class="mt-1">${renderLoaiBadge(item)}</div>
+                        </div>
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-500 block">Kho liên quan</span>
+                            <span class="text-sm font-medium text-slate-800 mt-1 block">${escapeHtml(item.tenKho || item.maKho || '—')}</span>
+                        </div>
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-500 block">Người lập / Ngày lập</span>
+                            <span class="text-sm font-medium text-slate-800 mt-1 block">${escapeHtml(item.nguoiLap || '—')} • ${formatDateVN(item.ngayLap)}</span>
+                        </div>
+                        <div class="sm:col-span-2 pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-500 block">${item.loaiKey === 'TIEU_HUY' ? 'Lý do tiêu hủy' : 'Nguyên nhân'}</span>
+                            <p class="text-sm text-slate-800 mt-1 leading-relaxed">${escapeHtml(item.nguyenNhan || '—')}</p>
+                        </div>
+                        <div class="sm:col-span-2 pt-0.5">
+                            <span class="text-xs font-medium text-slate-500 block">Phương án xử lý đề xuất</span>
+                            <p class="text-sm font-medium text-slate-800 mt-1 leading-relaxed">${escapeHtml(item.phuongAnXuLy || '—')}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Phải (5/12): Tổng hợp số liệu & Quyết định -->
+                <div class="lg:col-span-5 p-6 bg-slate-50/30 flex flex-col justify-between space-y-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-4 gap-2">
+                            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-scale-balanced text-amber-600"></i>
+                                Số liệu đối soát
+                            </h2>
+                            ${renderStatusDot(item.trangThai)}
+                        </div>
+
+                        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70 mb-4">
+                            <span class="text-xs font-medium text-slate-600 block">
+                                ${item.loaiKey === 'TIEU_HUY' ? 'Số lượng đề nghị tiêu hủy' : 'Tổng chênh lệch ghi nhận'}
+                            </span>
+                            <div class="mt-1 text-2xl font-bold tabular-nums ${diffQty < 0 || item.loaiKey === 'TIEU_HUY' ? 'text-rose-700' : 'text-blue-700'}">
+                                ${item.loaiKey === 'TIEU_HUY'
+                                    ? hongQty.toLocaleString('vi-VN')
+                                    : ((diffQty > 0 ? '+' : '') + diffQty.toLocaleString('vi-VN'))}
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
+                                <span class="text-xs font-medium text-slate-500 block">SL theo sổ sách</span>
+                                <span class="text-base font-bold text-slate-900 mt-0.5 block tabular-nums">${sysQty.toLocaleString('vi-VN')}</span>
+                            </div>
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
+                                <span class="text-xs font-medium text-slate-500 block">SL thực tế</span>
+                                <span class="text-base font-bold text-blue-700 mt-0.5 block tabular-nums">${actQty.toLocaleString('vi-VN')}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${item.lyDoTuChoi ? `
+                        <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs">
+                            <div class="font-bold text-rose-700 uppercase text-[11px]">Lý do từ chối đã ghi nhận</div>
+                            <div class="mt-1 text-rose-800 leading-relaxed">${escapeHtml(item.lyDoTuChoi)}</div>
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+
+            <!-- TẦNG GIỮA: CHI TIẾT LÔ & VỊ TRÍ -->
+            <div class="border-t border-slate-200/80">
+                <div class="px-6 py-4 flex items-center justify-between bg-white">
+                    <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-boxes-stacked text-amber-600"></i>
+                        Chi tiết lô hàng &amp; Vị trí liên quan
+                    </h3>
+                    <span class="text-xs font-medium text-slate-500">${items.length} dòng chi tiết</span>
+                </div>
+                ${detailTableHtml}
+            </div>
+
+            <!-- THANH ĐÁY KHUNG (FOOTER BAR): HÀNH ĐỘNG PHÊ DUYỆT -->
+            <div class="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+                <button type="button" onclick="backToPpdList()"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer">
+                    <i class="fa-solid fa-arrow-left text-slate-500"></i>
+                    <span>Quay lại danh sách</span>
+                </button>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" onclick="printPhieuPheDuyet()"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer">
+                        <i class="fa-solid fa-print text-slate-500"></i>
+                        <span>In hồ sơ</span>
+                    </button>
+
+                    ${isPending ? `
+                        <button type="button" onclick="openRejectModal()"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 text-xs font-semibold transition cursor-pointer">
+                            <i class="fa-solid fa-xmark"></i>
+                            <span>Từ chối</span>
+                        </button>
+                        <button type="button" onclick="openApproveModal()"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer">
+                            <i class="fa-solid fa-check"></i>
+                            <span>Phê duyệt</span>
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    function renderPpdAll() {
+        const listEl = document.getElementById('ppdListViewSection');
+        const detailEl = document.getElementById('ppdDetailViewSection');
+        const bcList = document.getElementById('ppdBreadcrumbListLabel');
+        const bcSep = document.getElementById('ppdBreadcrumbDetailSep');
+        const bcMa = document.getElementById('ppdBreadcrumbDetailMa');
+        const mainTitle = document.getElementById('ppdMainTitle');
+        const pageDesc = document.getElementById('ppdPageDesc');
+        const headerActions = document.getElementById('ppdHeaderActions');
+
+        if (ppdViewMode === 'detail' && selectedHoSoId) {
+            const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+            if (listEl) listEl.classList.add('hidden');
+            if (detailEl) {
+                detailEl.classList.remove('hidden', 'view-transition-in');
+                void detailEl.offsetWidth;
+                detailEl.classList.add('view-transition-in');
+            }
+            if (bcList) {
+                bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
+                bcList.onclick = backToPpdList;
+            }
+            if (bcSep) bcSep.classList.remove('hidden');
+            if (bcMa) {
+                bcMa.classList.remove('hidden');
+                bcMa.textContent = selectedHoSoId;
+            }
+            if (item && mainTitle) {
+                mainTitle.textContent = `${item.loaiPhieu} (${item.maHoSo})`;
+            }
+            if (pageDesc) pageDesc.classList.add('hidden');
+            if (headerActions) headerActions.classList.add('hidden');
+            renderPpdDetailView();
+        } else {
+            if (detailEl) detailEl.classList.add('hidden');
+            if (listEl) listEl.classList.remove('hidden');
+            if (bcList) {
+                bcList.className = 'text-slate-800 font-semibold';
+                bcList.onclick = null;
+            }
+            if (bcSep) bcSep.classList.add('hidden');
+            if (bcMa) bcMa.classList.add('hidden');
+            if (mainTitle) mainTitle.textContent = 'Phê duyệt xử lý sau kiểm kê và tiêu hủy';
+            if (pageDesc) pageDesc.classList.remove('hidden');
+            if (headerActions) headerActions.classList.remove('hidden');
+            renderPpdTableAndPagination();
+        }
+    }
+
+    // ==================== 4. MODAL PHÊ DUYỆT & TỪ CHỐI ====================
+    function openApproveModal() {
+        const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+        if (!item) return;
+
+        document.getElementById('approveTargetLabel').textContent = `${item.loaiPhieu} — ${item.maHoSo}`;
+        document.getElementById('approveConfirmQuestion').textContent = `Bạn có chắc chắn muốn phê duyệt hồ sơ ${item.maHoSo}?`;
+        document.getElementById('approveConfirmImpact').textContent = (item.loaiKey === 'TIEU_HUY')
+            ? 'Trạng thái đề nghị tiêu hủy sẽ chuyển thành "Đã duyệt", giữ nguyên trạng thái khóa lô hàng và chờ thủ kho lập phiếu xuất tiêu hủy.'
+            : 'Trạng thái biên bản sẽ chuyển thành "Đã duyệt" và hệ thống sẽ tự động cập nhật tồn kho sổ sách theo số lượng thực tế đã kiểm đếm.';
+        document.getElementById('confirmApproveModal')?.classList.remove('hidden');
+    }
+
+    function closeApproveModal() {
+        document.getElementById('confirmApproveModal')?.classList.add('hidden');
+    }
+
+    async function submitApprove() {
+        const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+        if (!item) return;
+
+        const btn = document.getElementById('btnSubmitApprove');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xử lý...</span>';
+
+        const body = new URLSearchParams();
+        body.append('action', 'pheDuyetPhieu');
+        body.append('maHoSo', item.maHoSo);
+        body.append('loaiPhieu', item.loaiKey);
+        body.append('csrf_token', window.csrfToken || '');
+
+        try {
+            const response = await fetch('index.php?page=vPhieuPheDuyet&action=pheDuyetPhieu', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString()
+            });
+            const res = await response.json();
+            closeApproveModal();
+
+            if (res.success) {
+                item.trangThai = res.trangThai || 'Đã duyệt';
+                if (typeof showToast === 'function') showToast(res.message || 'Phê duyệt thành công!', 'success');
+                renderPpdAll();
+            } else {
+                if (typeof showToast === 'function') showToast(res.message || 'Không thể phê duyệt hồ sơ!', 'error');
+            }
+        } catch (err) {
+            closeApproveModal();
+            if (typeof showToast === 'function') showToast('Không thể phê duyệt do mất kết nối mạng.', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    }
+
+    function openRejectModal() {
+        const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+        if (!item) return;
+
+        document.getElementById('rejectTargetLabel').textContent = `${item.loaiPhieu} — ${item.maHoSo}`;
+        document.getElementById('inputLyDoTuChoi').value = '';
+        const errEl = document.getElementById('rejectFormError');
+        if (errEl) {
+            errEl.classList.add('hidden');
+            errEl.textContent = '';
+        }
+        document.getElementById('rejectReasonModal')?.classList.remove('hidden');
+        document.getElementById('inputLyDoTuChoi').focus();
+    }
+
+    function closeRejectModal() {
+        document.getElementById('rejectReasonModal')?.classList.add('hidden');
+    }
+
+    async function submitReject(e) {
+        e.preventDefault();
+        const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+        if (!item) return;
+
+        const lyDo = document.getElementById('inputLyDoTuChoi').value.trim();
+        const errEl = document.getElementById('rejectFormError');
+        if (!lyDo) {
+            if (errEl) {
+                errEl.textContent = 'Vui lòng nhập lý do từ chối trước khi xác nhận.';
+                errEl.classList.remove('hidden');
+            }
+            return;
+        }
+
+        const btn = document.getElementById('btnSubmitReject');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xử lý...</span>';
+
+        const body = new URLSearchParams();
+        body.append('action', 'tuChoiPhieu');
+        body.append('maHoSo', item.maHoSo);
+        body.append('loaiPhieu', item.loaiKey);
+        body.append('lyDoTuChoi', lyDo);
+        body.append('csrf_token', window.csrfToken || '');
+
+        try {
+            const response = await fetch('index.php?page=vPhieuPheDuyet&action=tuChoiPhieu', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString()
+            });
+            const res = await response.json();
+
+            if (res.success) {
+                item.trangThai = res.trangThai || 'Từ chối';
+                item.lyDoTuChoi = lyDo;
+                closeRejectModal();
+                if (typeof showToast === 'function') showToast(res.message || 'Đã từ chối hồ sơ!', 'success');
+                renderPpdAll();
+            } else {
+                if (errEl) {
+                    errEl.textContent = res.message || 'Không thể từ chối hồ sơ!';
+                    errEl.classList.remove('hidden');
+                }
+            }
+        } catch (err) {
+            if (errEl) {
+                errEl.textContent = 'Không thể từ chối do mất kết nối mạng.';
+                errEl.classList.remove('hidden');
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    }
+
+    // ==================== 5. IN HỒ SƠ PHÊ DUYỆT (A4 SẠCH) ====================
+    function printPhieuPheDuyet() {
+        const printEl = document.getElementById('printPheDuyetArea');
+        const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
+        if (!printEl || !item) return;
+
+        const items = Array.isArray(item.chiTietItems) ? item.chiTietItems : [];
+        const rowsHtml = items.map((ct, idx) => {
+            const dvt = escapeHtml(ct.donViTinh || '');
+            const d = Number(ct.soLuongChenhLech || 0);
+            const dText = (d > 0 ? '+' : '') + d.toLocaleString('vi-VN') + (dvt ? ' ' + dvt : '');
+            return `
+                <tr>
+                    <td style="text-align:center;">${idx + 1}</td>
+                    <td style="font-weight:600; white-space:nowrap;">${escapeHtml(ct.maLo || '—')}</td>
+                    <td>${escapeHtml(ct.tenHang || '—')}</td>
+                    <td style="white-space:nowrap;">${escapeHtml(ct.maViTri || '—')}</td>
+                    <td style="text-align:right; white-space:nowrap;">${Number(ct.soLuongTheoHeThong || 0).toLocaleString('vi-VN')} ${dvt}</td>
+                    <td style="text-align:right; white-space:nowrap;">${Number(ct.soLuongThucTe || 0).toLocaleString('vi-VN')} ${dvt}</td>
+                    <td style="text-align:right; font-weight:600; white-space:nowrap;">${dText}</td>
+                    <td>${escapeHtml(ct.ghiChu || '—')}</td>
+                </tr>
+            `;
+        }).join('');
+
+        printEl.innerHTML = `
+            <div style="margin-bottom:8px; border-bottom:1.5px solid #0f172a; padding-bottom:6px; display:flex; justify-content:space-between; align-items:flex-end;">
+                <div>
+                    <div style="font-size:15px; font-weight:800; text-transform:uppercase;">HỒ SƠ PHÊ DUYỆT ${escapeHtml(item.loaiPhieu)}</div>
+                    <div style="font-size:11.5px; font-weight:600; color:#334155; margin-top:1px;">Mã hồ sơ: ${escapeHtml(item.maHoSo)}</div>
+                </div>
+                <div style="text-align:right; font-size:10.5px; color:#475569;">
+                    <div>Ngày lập: <strong>${formatDateVN(item.ngayLap)}</strong></div>
+                    <div>Trạng thái: <strong>${escapeHtml(item.trangThai)}</strong></div>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px 20px; margin-bottom:8px; font-size:10.5px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px;">
+                <div><strong>Kho:</strong> ${escapeHtml(item.tenKho || item.maKho || '—')}</div>
+                <div><strong>Người lập:</strong> ${escapeHtml(item.nguoiLap || '—')}</div>
+                <div><strong>Nguyên nhân / Lý do:</strong> ${escapeHtml(item.nguyenNhan || '—')}</div>
+                <div><strong>Phương án đề xuất:</strong> ${escapeHtml(item.phuongAnXuLy || '—')}</div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:center; width:32px;">STT</th>
+                        <th>Mã lô</th>
+                        <th>Tên hàng hóa</th>
+                        <th>Vị trí</th>
+                        <th style="text-align:right;">SL sổ sách</th>
+                        <th style="text-align:right;">SL thực tế</th>
+                        <th style="text-align:right;">Chênh lệch</th>
+                        <th>Ghi chú</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rowsHtml || '<tr><td colspan="8" style="text-align:center; padding:10px;">Không có dòng chi tiết.</td></tr>'}
+                </tbody>
+            </table>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:14px; text-align:center; font-size:10.5px; break-inside:avoid;">
+                <div>
+                    <div style="font-weight:700;">Quản lý kho (Người đề xuất)</div>
+                    <div style="color:#64748b; font-size:9.5px;">(Ký, ghi rõ họ tên)</div>
+                    <div style="height:34px;"></div>
+                </div>
+                <div>
+                    <div style="font-weight:700;">Ban Giám đốc phê duyệt</div>
+                    <div style="color:#64748b; font-size:9.5px;">(Ký, ghi rõ họ tên)</div>
+                    <div style="height:34px;"></div>
+                </div>
+            </div>
+        `;
+        window.print();
+    }
+
+    // ==================== 6. KHỞI CHẠY GIAO DIỆN ====================
+    function initPhieuPheDuyetView() {
+        updatePpdFilterBadge();
+        renderPpdAll();
+
+        document.addEventListener('click', function(e) {
+            const wrap = document.getElementById('ppdFilterWrapper');
+            const pop  = document.getElementById('ppdFilterPopover');
+            if (pop && !pop.classList.contains('hidden') && wrap && !wrap.contains(e.target)) {
+                pop.classList.add('hidden');
             }
         });
-    });
-}
 
-function goPhieuPage(p) {
-    phieuPage = p;
-    renderPhieuTable();
-}
+        document.getElementById('confirmApproveModal')?.addEventListener('click', function(e) {
+            if (e.target === this) closeApproveModal();
+        });
+        document.getElementById('rejectReasonModal')?.addEventListener('click', function(e) {
+            if (e.target === this) closeRejectModal();
+        });
 
-function setDetailError(msg) {
-    var el = document.getElementById('detailModalError');
-    if (!el) return;
-    if (!msg) {
-        el.classList.add('hidden');
-        el.textContent = '';
-    } else {
-        el.classList.remove('hidden');
-        el.textContent = msg;
-    }
-}
-
-function openDetailModal(item) {
-    selectedPhieu = item;
-    setDetailError('');
-
-    var loaiKey = getLoaiKey(item);
-    var maHS = getMaHoSo(item);
-    var trangThai = item.trangThai || 'Chờ duyệt';
-    var isPending = (getTrangThaiKey(item) === 'CHO_DUYET');
-
-    document.getElementById('detailModalTitle').textContent = (loaiKey === 'TIEU_HUY')
-        ? 'Chi tiết đề nghị tiêu hủy'
-        : 'Chi tiết biên bản xử lý chênh lệch';
-    document.getElementById('detailModalSubtitle').textContent = 'Mã hồ sơ: ' + maHS + ' • Trạng thái: ' + trangThai;
-
-    var bodyEl = document.getElementById('detailModalBody');
-
-    if (loaiKey === 'TIEU_HUY') {
-        var maLoTieuHuy = item.maLoNL || item.maLoTP || item.maLo || '—';
-        var slHong = Number(item.soLuongHong ?? item.soLuong ?? 0);
-        var lyDo = item.lyDoTieuHuy || item.lyDo || item.nguyenNhan || '—';
-
-        bodyEl.innerHTML = `
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Mã đề nghị</div>
-                    <div class="mt-0.5 font-bold text-slate-900">${escapeHtml(maHS)}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Mã lô (maLoNL / maLoTP)</div>
-                    <div class="mt-0.5 font-bold text-slate-900">${escapeHtml(maLoTieuHuy)}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Mã vị trí (maViTri)</div>
-                    <div class="mt-0.5 font-semibold text-slate-800">${escapeHtml(getMaViTri(item))}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Số lượng hỏng</div>
-                    <div class="mt-0.5 font-bold text-rose-700">${(isNaN(slHong) ? 0 : slHong).toLocaleString()}</div>
-                </div>
-                <div class="sm:col-span-2">
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Lý do tiêu hủy</div>
-                    <div class="mt-0.5 text-slate-800 leading-relaxed">${escapeHtml(lyDo)}</div>
-                </div>
-            </div>
-        `;
-    } else {
-        var maLoNL = item.maLoNL || item.maLoNguyenLieu || '';
-        var maLoTP = item.maLoTP || item.maLoThanhPham || '';
-        var maLoDisplay = (maLoNL && maLoTP) ? (maLoNL + ' / ' + maLoTP) : (maLoNL || maLoTP || item.maLo || '—');
-        var sysQty = Number(item.soLuongHeThong ?? item.soLuongTheoSoSach ?? 0);
-        var actQty = Number(item.soLuongThucTe ?? 0);
-        var diffQty = (item.soLuongChenhLech !== undefined && item.soLuongChenhLech !== null && item.soLuongChenhLech !== '')
-            ? Number(item.soLuongChenhLech)
-            : (actQty - sysQty);
-        var nguyenNhan = item.nguyenNhan || item.lyDo || '—';
-        var phuongAn = item.phuongAnXuLy || item.phuongAnDeXuat || '—';
-
-        bodyEl.innerHTML = `
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Mã biên bản xử lý</div>
-                    <div class="mt-0.5 font-bold text-slate-900">${escapeHtml(maHS)}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Mã lô NVL / Mã lô TP</div>
-                    <div class="mt-0.5 font-bold text-slate-900">${escapeHtml(maLoDisplay)}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Mã vị trí</div>
-                    <div class="mt-0.5 font-semibold text-slate-800">${escapeHtml(getMaViTri(item))}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Ngày xử lý</div>
-                    <div class="mt-0.5 font-semibold text-slate-800">${escapeHtml(getNgayHienThi(item))}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Số lượng theo hệ thống</div>
-                    <div class="mt-0.5 font-semibold text-slate-800">${(isNaN(sysQty) ? 0 : sysQty).toLocaleString()}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Số lượng thực tế</div>
-                    <div class="mt-0.5 font-semibold text-blue-700">${(isNaN(actQty) ? 0 : actQty).toLocaleString()}</div>
-                </div>
-                <div class="sm:col-span-2">
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Số lượng chênh lệch</div>
-                    <div class="mt-0.5 font-bold ${diffQty < 0 ? 'text-rose-700' : (diffQty > 0 ? 'text-emerald-700' : 'text-slate-800')}">${(diffQty > 0 ? '+' : '') + (isNaN(diffQty) ? 0 : diffQty).toLocaleString()}</div>
-                </div>
-                <div class="sm:col-span-2">
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Nguyên nhân</div>
-                    <div class="mt-0.5 text-slate-800 leading-relaxed">${escapeHtml(nguyenNhan)}</div>
-                </div>
-                <div class="sm:col-span-2">
-                    <div class="text-[11px] text-slate-500 font-semibold uppercase">Phương án xử lý đề xuất</div>
-                    <div class="mt-0.5 text-slate-800 leading-relaxed">${escapeHtml(phuongAn)}</div>
-                </div>
-            </div>
-        `;
-    }
-
-    if (item.lyDoTuChoi) {
-        bodyEl.innerHTML += `
-            <div class="rounded-xl bg-rose-50 border border-rose-200 p-3.5">
-                <div class="text-[11px] font-bold uppercase text-rose-700">Lý do từ chối đã ghi nhận</div>
-                <div class="mt-1 text-rose-800">${escapeHtml(item.lyDoTuChoi)}</div>
-            </div>
-        `;
-    }
-
-    var actionGroup = document.getElementById('decisionActionGroup');
-    if (actionGroup) {
-        actionGroup.classList.toggle('hidden', !isPending);
-        actionGroup.classList.toggle('flex', isPending);
-    }
-
-    var modal = document.getElementById('phieuDetailModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-}
-
-function closeDetailModal() {
-    var modal = document.getElementById('phieuDetailModal');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-    setDetailError('');
-}
-
-function openApproveModal() {
-    if (!selectedPhieu) return;
-    var maHS = getMaHoSo(selectedPhieu);
-    var loaiKey = getLoaiKey(selectedPhieu);
-
-    document.getElementById('approveTargetLabel').textContent = getLoaiLabel(selectedPhieu) + ' — ' + maHS;
-    document.getElementById('approveConfirmQuestion').textContent = 'Xác nhận phê duyệt hồ sơ ' + maHS + '?';
-    document.getElementById('approveConfirmImpact').textContent = (loaiKey === 'TIEU_HUY')
-        ? 'Trạng thái đề nghị tiêu hủy sẽ chuyển thành "Đã duyệt", giữ nguyên trạng thái khóa lô hàng và chờ thực hiện hủy.'
-        : 'Trạng thái biên bản sẽ chuyển thành "Đã duyệt" và cập nhật tồn kho sổ sách theo phương án/thực tế.';
-
-    var modal = document.getElementById('confirmApproveModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-}
-
-function closeApproveModal() {
-    var modal = document.getElementById('confirmApproveModal');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-}
-
-function openRejectModal() {
-    if (!selectedPhieu) return;
-    var maHS = getMaHoSo(selectedPhieu);
-    document.getElementById('rejectTargetLabel').textContent = getLoaiLabel(selectedPhieu) + ' — ' + maHS;
-    document.getElementById('inputLyDoTuChoi').value = '';
-    var errEl = document.getElementById('rejectFormError');
-    if (errEl) {
-        errEl.classList.add('hidden');
-        errEl.textContent = '';
-    }
-
-    var modal = document.getElementById('rejectReasonModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    document.getElementById('inputLyDoTuChoi').focus();
-}
-
-function closeRejectModal() {
-    var modal = document.getElementById('rejectReasonModal');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-}
-
-function submitDecision(decisionType, lyDoTuChoi) {
-    if (!selectedPhieu) return;
-
-    if (!navigator.onLine) {
-        notifyPhieu('Không thể phê duyệt do mất kết nối mạng', 'error');
-        setDetailError('Không thể phê duyệt do mất kết nối mạng');
-        return;
-    }
-
-    var maHS = getMaHoSo(selectedPhieu);
-    var loaiKey = getLoaiKey(selectedPhieu);
-    var actionName = (decisionType === 'APPROVE') ? 'pheDuyetPhieu' : 'tuChoiPhieu';
-
-    var btnApprove = document.getElementById('btnSubmitApprove');
-    var btnReject = document.getElementById('btnSubmitReject');
-    var activeBtn = (decisionType === 'APPROVE') ? btnApprove : btnReject;
-    var origHtml = activeBtn ? activeBtn.innerHTML : '';
-
-    if (activeBtn) {
-        activeBtn.disabled = true;
-        activeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang xử lý...';
-    }
-
-    var body = new URLSearchParams();
-    body.append('action', actionName);
-    body.append('maHoSo', maHS);
-    body.append('maBienBan', maHS);
-    body.append('maDeNghi', maHS);
-    body.append('loaiPhieu', loaiKey);
-    if (decisionType === 'REJECT') {
-        body.append('lyDoTuChoi', lyDoTuChoi || '');
-    }
-    body.append('csrf_token', csrfToken);
-
-    fetch('index.php?page=vPhieuPheDuyet&action=' + actionName, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: body.toString()
-    })
-    .then(function(res) { return res.json(); })
-    .then(function(res) {
-        if (activeBtn) {
-            activeBtn.disabled = false;
-            activeBtn.innerHTML = origHtml;
-        }
-
-        if (res.success) {
-            closeApproveModal();
-            closeRejectModal();
-            closeDetailModal();
-
-            var successMsg = res.message;
-            if (!successMsg) {
-                if (decisionType === 'REJECT') {
-                    successMsg = 'Đã từ chối hồ sơ và gửi thông báo đến Quản lý kho.';
-                } else if (loaiKey === 'TIEU_HUY') {
-                    successMsg = 'Phê duyệt đề nghị tiêu hủy thành công';
-                } else {
-                    successMsg = 'Phê duyệt thành công và đã cập nhật tồn kho sổ sách';
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && ppdViewMode === 'detail') {
+                const m1 = document.getElementById('confirmApproveModal');
+                const m2 = document.getElementById('rejectReasonModal');
+                if ((m1 && !m1.classList.contains('hidden')) || (m2 && !m2.classList.contains('hidden'))) {
+                    return;
                 }
+                backToPpdList();
             }
-
-            notifyPhieu(successMsg, 'success');
-            setTimeout(function() { location.reload(); }, 650);
-        } else {
-            var errMsg = res.message || 'Không thể xử lý phê duyệt do lỗi hệ thống';
-            if (decisionType === 'REJECT') {
-                var rErr = document.getElementById('rejectFormError');
-                if (rErr) {
-                    rErr.textContent = errMsg;
-                    rErr.classList.remove('hidden');
-                }
-            } else {
-                closeApproveModal();
-                setDetailError(errMsg);
-            }
-            notifyPhieu(errMsg, 'error');
-        }
-    })
-    .catch(function(err) {
-        console.error(err);
-        if (activeBtn) {
-            activeBtn.disabled = false;
-            activeBtn.innerHTML = origHtml;
-        }
-        closeApproveModal();
-        var netMsg = 'Không thể phê duyệt do mất kết nối mạng';
-        setDetailError(netMsg);
-        notifyPhieu(netMsg, 'error');
-    });
-}
-
-document.getElementById('btnCloseDetailModal')?.addEventListener('click', closeDetailModal);
-document.getElementById('btnCancelDetailModal')?.addEventListener('click', closeDetailModal);
-document.getElementById('phieuDetailModal')?.addEventListener('click', function(e) {
-    if (e.target === this) closeDetailModal();
-});
-
-document.getElementById('btnChooseApprove')?.addEventListener('click', openApproveModal);
-document.getElementById('btnCloseApproveModal')?.addEventListener('click', closeApproveModal);
-document.getElementById('btnCancelApproveModal')?.addEventListener('click', closeApproveModal);
-document.getElementById('confirmApproveModal')?.addEventListener('click', function(e) {
-    if (e.target === this) closeApproveModal();
-});
-document.getElementById('btnSubmitApprove')?.addEventListener('click', function() {
-    submitDecision('APPROVE', '');
-});
-
-document.getElementById('btnChooseReject')?.addEventListener('click', openRejectModal);
-document.getElementById('btnCloseRejectModal')?.addEventListener('click', closeRejectModal);
-document.getElementById('btnCancelRejectModal')?.addEventListener('click', closeRejectModal);
-document.getElementById('rejectReasonModal')?.addEventListener('click', function(e) {
-    if (e.target === this) closeRejectModal();
-});
-
-document.getElementById('rejectReasonForm')?.addEventListener('submit', function(e) {
-    e.preventDefault();
-    var lyDo = document.getElementById('inputLyDoTuChoi').value.trim();
-    var rErr = document.getElementById('rejectFormError');
-    if (!lyDo) {
-        if (rErr) {
-            rErr.textContent = 'Vui lòng nhập lý do từ chối.';
-            rErr.classList.remove('hidden');
-        }
-        return;
+        });
     }
-    if (rErr) {
-        rErr.classList.add('hidden');
-        rErr.textContent = '';
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initPhieuPheDuyetView);
+    } else {
+        initPhieuPheDuyetView();
     }
-    submitDecision('REJECT', lyDo);
-});
-
-document.getElementById('filterLoaiPhieu')?.addEventListener('change', function() {
-    phieuPage = 1;
-    renderPhieuTable();
-});
-document.getElementById('filterTrangThaiPhieu')?.addEventListener('change', function() {
-    phieuPage = 1;
-    renderPhieuTable();
-});
-document.getElementById('searchPhieuInput')?.addEventListener('input', function() {
-    phieuPage = 1;
-    renderPhieuTable();
-});
-document.getElementById('btnRefreshPhieuPheDuyet')?.addEventListener('click', function() {
-    location.reload();
-});
-
-renderPhieuTable();
 </script>

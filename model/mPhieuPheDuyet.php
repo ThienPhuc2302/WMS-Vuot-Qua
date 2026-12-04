@@ -4,1018 +4,501 @@
  * MODEL: mPhieuPheDuyet
  * Chức năng: Phê duyệt xử lý sau kiểm kê và tiêu hủy
  * Use Case: UC 5.4 - Phê duyệt xử lý sau kiểm kê và tiêu hủy
- * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Phụ trách: Ban giám đốc (Role: VT06 / BanGiamDoc)
  * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
- * Kiến trúc: Chuẩn BiscuitWMS MVC
+ * CSDL: quanlykho_vuotqua (bienbanxulychenhlech, chitietxulychenhlech, denghitieuhuy, bienbanxulyhanghong, chitietxulyhanghong, phieupheduyet, tonkho)
+ * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class mPhieuPheDuyet {
     private $conn;
-    private $tableCache = [];
-    private $columnCache = [];
-    private $columnMetaCache = [];
 
     public function __construct() {
         $this->conn = Database::getInstance()->getConnection();
-    }
-
-    private function hasTable($tableName) {
-        if (array_key_exists($tableName, $this->tableCache)) {
-            return $this->tableCache[$tableName];
+        if (!$this->conn) {
+            throw new Exception("LỖI KẾT NỐI CSDL: Không thể kết nối tới cơ sở dữ liệu MySQL quanlykho_vuotqua!");
         }
-        try {
-            $stmt = $this->conn->prepare("
-                SELECT COUNT(*)
-                FROM INFORMATION_SCHEMA.TABLES
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = :tableName
-            ");
-            $stmt->execute([':tableName' => $tableName]);
-            $exists = ((int)$stmt->fetchColumn()) > 0;
-            $this->tableCache[$tableName] = $exists;
-            return $exists;
-        } catch (Throwable $e) {
-            $this->tableCache[$tableName] = false;
-            return false;
-        }
-    }
-
-    private function getTableColumns($tableName) {
-        if (array_key_exists($tableName, $this->columnCache)) {
-            return $this->columnCache[$tableName];
-        }
-        if (!$this->hasTable($tableName)) {
-            $this->columnCache[$tableName] = [];
-            return [];
-        }
-        try {
-            $stmt =$this->conn->prepare("
-                SELECT COLUMN_NAME, EXTRA, COLUMN_KEY
-                FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = :tableName
-            ");
-            $stmt->execute([':tableName' =>$tableName]);
-            $rows =$stmt->fetchAll(PDO::FETCH_ASSOC);
-            $cols = [];$meta = [];
-            foreach ($rows as$r) {
-                $cName =$r['COLUMN_NAME'];
-                $cols[] =$cName;
-                $meta[strtolower($cName)] =$r;
-            }
-            $this->columnCache[$tableName] =$cols;
-            $this->columnMetaCache[$tableName] =$meta;
-            return $cols;
-        } catch (Throwable $e) {
-            $this->columnCache[$tableName] = [];
-            $this->columnMetaCache[$tableName] = [];
-            return [];
-        }
-    }
-
-    private function isAutoIncrementColumn($tableName,$colName) {
-        if (!$colName) return false;
-        $this->getTableColumns($tableName);
-        $meta =$this->columnMetaCache[$tableName][strtolower($colName)] ?? null;
-        if (!$meta) return false;
-        return stripos((string)($meta['EXTRA'] ?? ''), 'auto_increment') !== false;
-    }
-
-    private function pickColumn($tableName, $candidates) {$cols = $this->getTableColumns($tableName);
-        if (empty($cols)) {
-            return null;
-        }$lowerMap = [];
-        foreach ($cols as $c) {$lowerMap[strtolower($c)] =$c;
-        }
-        foreach ($candidates as$cand) {
-            $key = strtolower($cand);
-            if (isset($lowerMap[$key])) {
-                return $lowerMap[$key];
-            }
-        }
-        return null;
-    }
-
-    private function normalizeStatus($status) {
-        $s = mb_strtolower(trim((string)$status), 'UTF-8');
-        $s = str_replace(['_', '-'], ' ',$s);
-        return preg_replace('/\s+/u', ' ', $s);
-    }
-
-    private function isApprovedStatus($status) {$norm = $this->normalizeStatus($status);
-        return in_array($norm, [
-            'đã duyệt',
-            'da duyet',
-            'daduyet',
-            'đồng ý',
-            'dong y',
-            'approved',
-            'approve'
-        ], true);
-    }
-
-    private function isRejectedStatus($status) {$norm = $this->normalizeStatus($status);
-        return in_array($norm, [
-            'bị từ chối',
-            'bi tu choi',
-            'bituchoi',
-            'từ chối',
-            'tu choi',
-            'tuchoi',
-            'rejected',
-            'reject'
-        ], true);
-    }
-
-    private function isPendingStatus($status) {$norm = $this->normalizeStatus($status);
-        return in_array($norm, ['chờ duyệt', 'cho duyet', 'choduyet', 'pending'], true);
-    }
-
-    private function isAllowedDirectorStatus($status) {
-        return $this->isPendingStatus($status) || $this->isApprovedStatus($status) || $this->isRejectedStatus($status);
-    }
-
-    /**
-     * Tìm mã nhân viên hợp lệ trong bảng nhanvien để thỏa mãn FK
-     */
-    private function resolveNguoiPheDuyet($nguoiDuyet = '') {
-        if (!$this->hasTable('nhanvien')) {
-            return trim((string)$nguoiDuyet) ?: 'NV001';
-        }
-
-        $colMaNV = $this->pickColumn('nhanvien', ['maNV', 'maNhanVien', 'id']);
-        $colTenNV = $this->pickColumn('nhanvien', ['hoTen', 'tenNV', 'tenNhanVien']);
-        if (!$colMaNV) {
-            return trim((string)$nguoiDuyet) ?: 'NV001';
-        }
-
-        $candidate = trim((string)$nguoiDuyet);
-        if ($candidate !== '') {
-            $stmt = $this->conn->prepare("SELECT `{$colMaNV}` FROM `nhanvien` WHERE `{$colMaNV}` = :val LIMIT 1");
-            $stmt->execute([':val' => $candidate]);
-            $found = $stmt->fetchColumn();
-            if ($found) {
-                return (string)$found;
-            }
-
-            if ($colTenNV) {
-                $stmtName = $this->conn->prepare("SELECT `{$colMaNV}` FROM `nhanvien` WHERE `{$colTenNV}` = :ten LIMIT 1");
-                $stmtName->execute([':ten' => $candidate]);
-                $foundByName = $stmtName->fetchColumn();
-                if ($foundByName) {
-                    return (string)$foundByName;
-                }
-            }
-        }
-
-        $stmtDefault = $this->conn->query("SELECT `{$colMaNV}` FROM `nhanvien` ORDER BY `{$colMaNV}` ASC LIMIT 1");
-        $defaultMaNV = $stmtDefault ? $stmtDefault->fetchColumn() : false;
-        return $defaultMaNV ? (string)$defaultMaNV : ($candidate ?: 'NV001');
     }
 
     public function isLockedForDecision($status) {
-        return $this->isApprovedStatus($status) || $this->isRejectedStatus($status);
-    }
-
-    private function findChenhLechTable() {
-        $candidates = [
-            'bienbansulychenhlech',
-            'bienbanxulichenhlech',
-            'bienbanxulychenhlech',
-            'bienban_xuly_chenhlech',
-            'xulychenhlech',
-            'bienbankiemke'
-        ];
-        foreach ($candidates as $tbl) {
-            if ($this->hasTable($tbl)) {
-                return $tbl;
-            }
-        }
-        return null;
-    }
-
-    private function findHangHongTable() {
-        $candidates = [
-            'bienbanxulyhanghong',
-            'bienbansulyhanghong',
-            'bienban_xuly_hang_hong',
-            'xulyhanghong',
-            'hanghong'
-        ];
-        foreach ($candidates as $tbl) {
-            if ($this->hasTable($tbl)) {
-                return $tbl;
-            }
-        }
-        return null;
-    }
-
-    private function findTieuHuyTable() {
-        $candidates = [
-            'denghitieuhuy',
-            'de_nghi_tieu_huy',
-            'phieutieuhuy',
-            'tieuhuy'
-        ];
-        foreach ($candidates as $tbl) {
-            if ($this->hasTable($tbl)) {
-                return $tbl;
-            }
-        }
-        return null;
-    }
-
-    private function getStatusCandidates($tableName, $decisionType) {
-        if ($decisionType === 'APPROVE') {
-            return ['Đã duyệt', 'DaDuyet', 'da_duyet', 'DA_DUYET', 'Đồng ý', 'Duyet'];
-        }
-        return ['Từ chối', 'Bị từ chối', 'TuChoi', 'BiTuChoi', 'tu_choi', 'bi_tu_choi', 'TU_CHOI', 'BI_TU_CHOI'];
-    }
-
-    private function updateHoSoStatusWithConstraint($tbl, $colId, $colStatus, $maHoSo, $decisionType, $colReason, $lyDoTuChoi, $colNguoiDuyet, $nguoiDuyet, $colNgayDuyet) {
-        $statusCandidates = $this->getStatusCandidates($tbl, $decisionType);
-        $lastErr = null;
-
-        foreach ($statusCandidates as $stVal) {
-            try {
-                $setParts = ["`{$colStatus}` = :trangThai"];
-                $params = [
-                    ':trangThai' => $stVal,
-                    ':id' => $maHoSo
-                ];
-
-                if ($decisionType === 'REJECT' && $colReason) {
-                    $setParts[] = "`{$colReason}` = :lyDoTuChoi";
-                    $params[':lyDoTuChoi'] = $lyDoTuChoi;
-                }
-                if ($colNguoiDuyet && $nguoiDuyet !== '') {
-                    $setParts[] = "`{$colNguoiDuyet}` = :nguoiDuyet";
-                    $params[':nguoiDuyet'] = $nguoiDuyet;
-                }
-                if ($colNgayDuyet) {
-                    $setParts[] = "`{$colNgayDuyet}` = NOW()";
-                }
-
-                $sql = "UPDATE `{$tbl}` SET " . implode(', ', $setParts) . " WHERE `{$colId}` = :id";
-                $stmt = $this->conn->prepare($sql);
-                $stmt->execute($params);
-                return $stVal;
-            } catch (Throwable $e) {
-                $lastErr = $e;
-                $msg = $e->getMessage();
-                if (stripos($msg, '4025') !== false || stripos($msg, 'CONSTRAINT') !== false || stripos($msg, 'chk_') !== false) {
-                    continue;
-                }
-                throw $e;
-            }
-        }
-
-        if ($lastErr) {
-            throw $lastErr;
-        }
-        throw new Exception("Không thể cập nhật trạng thái hồ sơ.");
+        $st = trim((string)$status);
+        return $st !== 'Chờ duyệt';
     }
 
     /**
-     * Tính thống kê trên các hồ sơ hợp lệ (Chờ duyệt, Đã duyệt, Từ chối)
-     */
-    public function getThongKePhieu() {
-        $all = $this->getDanhSachPhieu(['loaiPhieu' => 'ALL', 'trangThai' => 'ALL']);
-        $stats = [
-            'tongHoSo' => count($all),
-            'dangChoDuyet' => 0,
-            'bienBanChenhLech' => 0,
-            'bienBanHangHong' => 0,
-            'deNghiTieuHuy' => 0,
-            'daDuyetTuChoi' => 0
-        ];
-
-        foreach ($all as $row) {
-            $st = $row['trangThai'] ?? '';
-            if (!$this->isAllowedDirectorStatus($st)) {
-                continue;
-            }
-            $loaiKey = $row['loaiKey'] ?? '';
-
-            if ($loaiKey === 'CHENH_LECH') {
-                $stats['bienBanChenhLech']++;
-            } elseif ($loaiKey === 'HANG_HONG') {
-                $stats['bienBanHangHong']++;
-            } elseif ($loaiKey === 'TIEU_HUY') {
-                $stats['deNghiTieuHuy']++;
-            }
-
-            if ($this->isPendingStatus($st)) {
-                $stats['dangChoDuyet']++;
-            } elseif ($this->isApprovedStatus($st) || $this->isRejectedStatus($st)) {
-                $stats['daDuyetTuChoi']++;
-            }
-        }
-
-        return $stats;
-    }
-
-    /**
-     * Lấy danh sách tổng hợp Biên bản xử lý chênh lệch, Biên bản xử lý hàng hỏng & Đề nghị tiêu hủy
-     * Chỉ lấy các bản ghi có trạng thái thuộc nhóm Chờ duyệt / Đã duyệt / Từ chối.
+     * Lấy danh sách tổng hợp hồ sơ chờ phê duyệt & lịch sử phê duyệt (Chênh lệch, Đề nghị tiêu hủy, Hàng hỏng)
      */
     public function getDanhSachPhieu($filters = []) {
-        try {
-            $loaiFilter = strtoupper(trim((string)($filters['loaiPhieu'] ?? 'ALL')));
-            $ttFilter = strtoupper(trim((string)($filters['trangThai'] ?? 'ALL')));
-            $keyword = $this->normalizeStatus($filters['keyword'] ?? '');
+        $list = [];
 
-            $list = [];
+        // 1. Biên bản xử lý chênh lệch sau kiểm kê
+        $sqlXL = "
+            SELECT
+                xl.maBienBanXuLy AS maHoSo,
+                'CHENH_LECH' AS loaiKey,
+                'XLCL' AS subLoaiKey,
+                'Biên bản xử lý chênh lệch' AS loaiPhieu,
+                xl.maBienBan AS maThamChieu,
+                xl.ngayXuLy AS ngayLap,
+                COALESCE(nv.hoTen, xl.nguoiLap) AS nguoiLap,
+                xl.nguyenNhan,
+                xl.phuongAnXuLy,
+                xl.trangThai,
+                xl.lanTrinh,
+                k.maKho,
+                k.tenKho,
+                GROUP_CONCAT(DISTINCT COALESCE(tk.maLoTP, tk.maLoNL) ORDER BY tk.maTonKho SEPARATOR ', ') AS maLo,
+                GROUP_CONCAT(DISTINCT tk.maViTri ORDER BY tk.maViTri SEPARATOR ', ') AS maViTri,
+                COALESCE(SUM(ctx.soLuongTheoHeThong), 0) AS soLuongTheoSoSach,
+                COALESCE(SUM(ctx.soLuongThucTe), 0) AS soLuongThucTe,
+                COALESCE(SUM(ctx.soLuongChenhLech), 0) AS soLuongChenhLech,
+                0 AS soLuongHong,
+                (
+                    SELECT ppd.lyDoTuChoi
+                    FROM phieupheduyet ppd
+                    WHERE ppd.maBienBanXuLy = xl.maBienBanXuLy
+                      AND ppd.ketQua = 'Từ chối'
+                    ORDER BY ppd.ngayPheDuyet DESC
+                    LIMIT 1
+                ) AS lyDoTuChoi
+            FROM bienbanxulychenhlech xl
+            INNER JOIN bienbankiemke bb ON xl.maBienBan = bb.maBienBan
+            LEFT JOIN kho k ON bb.maKho = k.maKho
+            LEFT JOIN nhanvien nv ON xl.nguoiLap = nv.maNV
+            LEFT JOIN chitietxulychenhlech ctx ON xl.maBienBanXuLy = ctx.maBienBanXuLy
+            LEFT JOIN tonkho tk ON ctx.maTonKho = tk.maTonKho
+            WHERE xl.trangThai IN ('Chờ duyệt', 'Đã duyệt', 'Từ chối')
+            GROUP BY xl.maBienBanXuLy, xl.maBienBan, xl.ngayXuLy, nv.hoTen, xl.nguoiLap,
+                     xl.nguyenNhan, xl.phuongAnXuLy, xl.trangThai, xl.lanTrinh, k.maKho, k.tenKho
+        ";
+        $rowsXL = $this->conn->query($sqlXL)->fetchAll(PDO::FETCH_ASSOC);
 
-            if ($loaiFilter === '' || $loaiFilter === 'ALL' || in_array($loaiFilter, ['CHENH_LECH', 'BBCL'], true)) {
-                $list = array_merge($list, $this->fetchBienBanChenhLech());
-            }
+        // Nạp chi tiết từng dòng của các biên bản xử lý chênh lệch
+        $chiTietXLMap = $this->getChiTietXuLyChenhLechMap();
+        foreach ($rowsXL as $r) {
+            $r['chiTietItems'] = $chiTietXLMap[$r['maHoSo']] ?? [];
+            $list[] = $r;
+        }
 
-            if ($loaiFilter === '' || $loaiFilter === 'ALL' || in_array($loaiFilter, ['HANG_HONG', 'BBHH'], true)) {
-                $list = array_merge($list, $this->fetchBienBanHangHong());
-            }
+        // 2. Đề nghị tiêu hủy
+        $sqlTH = "
+            SELECT
+                dth.maDeNghi AS maHoSo,
+                'TIEU_HUY' AS loaiKey,
+                'TIEU_HUY' AS subLoaiKey,
+                'Đề nghị tiêu hủy' AS loaiPhieu,
+                COALESCE(dth.maBienBanXuLy, dth.maTonKho) AS maThamChieu,
+                dth.ngayDeNghi AS ngayLap,
+                COALESCE(nv.hoTen, dth.nguoiDeNghi) AS nguoiLap,
+                dth.lyDo AS nguyenNhan,
+                'Tiêu hủy lô hàng hư hỏng / hết hạn' AS phuongAnXuLy,
+                CASE
+                    WHEN dth.trangThai = 'Đã tiêu hủy' THEN 'Đã duyệt'
+                    ELSE dth.trangThai
+                END AS trangThai,
+                1 AS lanTrinh,
+                k.maKho,
+                k.tenKho,
+                COALESCE(tk.maLoTP, tk.maLoNL, '') AS maLo,
+                tk.maViTri,
+                COALESCE(tk.slTon, 0) AS soLuongTheoSoSach,
+                GREATEST(0, COALESCE(tk.slTon, 0) - dth.soLuong) AS soLuongThucTe,
+                -dth.soLuong AS soLuongChenhLech,
+                dth.soLuong AS soLuongHong,
+                COALESCE(tp.tenTP, nl.tenNL, '') AS tenHang,
+                COALESCE(tp.donViTinh, nl.donViTinh, '') AS donViTinh,
+                dth.minhChung,
+                (
+                    SELECT ppd.lyDoTuChoi
+                    FROM phieupheduyet ppd
+                    WHERE ppd.maDeNghi = dth.maDeNghi
+                      AND ppd.ketQua = 'Từ chối'
+                    ORDER BY ppd.ngayPheDuyet DESC
+                    LIMIT 1
+                ) AS lyDoTuChoi
+            FROM denghitieuhuy dth
+            INNER JOIN tonkho tk ON dth.maTonKho = tk.maTonKho
+            INNER JOIN vitrikho v ON tk.maViTri = v.maViTri
+            INNER JOIN kho k ON v.maKho = k.maKho
+            LEFT JOIN nhanvien nv ON dth.nguoiDeNghi = nv.maNV
+            LEFT JOIN lothanhpham ltp ON tk.maLoTP = ltp.maLoTP
+            LEFT JOIN thanhpham tp ON ltp.maTP = tp.maTP
+            LEFT JOIN longuyenlieu lnl ON tk.maLoNL = lnl.maLoNL
+            LEFT JOIN nguyenlieu nl ON lnl.maNL = nl.maNL
+            WHERE dth.trangThai IN ('Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã tiêu hủy')
+        ";
+        $rowsTH = $this->conn->query($sqlTH)->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rowsTH as $r) {
+            $r['chiTietItems'] = [[
+                'maLo'               => $r['maLo'],
+                'tenHang'            => $r['tenHang'],
+                'donViTinh'          => $r['donViTinh'],
+                'maViTri'            => $r['maViTri'],
+                'soLuongTheoHeThong' => (float)$r['soLuongTheoSoSach'],
+                'soLuongThucTe'      => (float)$r['soLuongThucTe'],
+                'soLuongChenhLech'   => (float)$r['soLuongChenhLech'],
+                'ghiChu'             => $r['nguyenNhan']
+            ]];
+            $list[] = $r;
+        }
 
-            if ($loaiFilter === '' || $loaiFilter === 'ALL' || in_array($loaiFilter, ['TIEU_HUY', 'DNTH'], true)) {
-                $list = array_merge($list, $this->fetchDeNghiTieuHuy());
-            }
+        // 3. Biên bản xử lý hàng hỏng (nếu có)
+        $sqlHH = "
+            SELECT
+                bbhh.maBienBan AS maHoSo,
+                'CHENH_LECH' AS loaiKey,
+                'HANG_HONG' AS subLoaiKey,
+                'Biên bản xử lý hàng hỏng' AS loaiPhieu,
+                COALESCE(bbhh.maPXK, '') AS maThamChieu,
+                bbhh.ngayLap,
+                COALESCE(nv.hoTen, bbhh.nguoiLap) AS nguoiLap,
+                bbhh.lyDo AS nguyenNhan,
+                bbhh.phuongAnXuLy,
+                bbhh.trangThai,
+                1 AS lanTrinh,
+                MAX(k.maKho) AS maKho,
+                MAX(k.tenKho) AS tenKho,
+                GROUP_CONCAT(DISTINCT COALESCE(cthh.maLoTP, cthh.maLoNL) SEPARATOR ', ') AS maLo,
+                GROUP_CONCAT(DISTINCT cthh.maViTri SEPARATOR ', ') AS maViTri,
+                bbhh.soLuongXuLy AS soLuongTheoSoSach,
+                0 AS soLuongThucTe,
+                -bbhh.soLuongXuLy AS soLuongChenhLech,
+                bbhh.soLuongXuLy AS soLuongHong,
+                (
+                    SELECT ppd.lyDoTuChoi
+                    FROM phieupheduyet ppd
+                    WHERE ppd.maBienBanHangHong = bbhh.maBienBan
+                      AND ppd.ketQua = 'Từ chối'
+                    ORDER BY ppd.ngayPheDuyet DESC
+                    LIMIT 1
+                ) AS lyDoTuChoi
+            FROM bienbanxulyhanghong bbhh
+            LEFT JOIN nhanvien nv ON bbhh.nguoiLap = nv.maNV
+            LEFT JOIN chitietxulyhanghong cthh ON bbhh.maBienBan = cthh.maBienBan
+            LEFT JOIN vitrikho v ON cthh.maViTri = v.maViTri
+            LEFT JOIN kho k ON v.maKho = k.maKho
+            WHERE bbhh.trangThai IN ('Chờ duyệt', 'Đã duyệt', 'Từ chối')
+            GROUP BY bbhh.maBienBan, bbhh.maPXK, bbhh.ngayLap, nv.hoTen, bbhh.nguoiLap,
+                     bbhh.soLuongXuLy, bbhh.lyDo, bbhh.phuongAnXuLy, bbhh.trangThai
+        ";
+        $rowsHH = $this->conn->query($sqlHH)->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rowsHH as $r) {
+            $r['chiTietItems'] = [];
+            $list[] = $r;
+        }
 
-            // Loại bỏ mọi trạng thái ngoài 3 trạng thái của Ban giám đốc (vd: Nháp)
-            $list = array_values(array_filter($list, function ($row) {
-                return $this->isAllowedDirectorStatus($row['trangThai'] ?? '');
+        // Lọc theo tham số nếu có
+        if (!empty($filters['loaiPhieu']) && $filters['loaiPhieu'] !== 'ALL') {
+            $fLoai = strtoupper(trim((string)$filters['loaiPhieu']));
+            $list = array_values(array_filter($list, function ($item) use ($fLoai) {
+                return ($item['loaiKey'] ?? '') === $fLoai;
             }));
+        }
 
-            if ($ttFilter !== '' && $ttFilter !== 'ALL') {
-                $list = array_values(array_filter($list, function ($row) use ($ttFilter) {
-                    $st = $row['trangThai'] ?? '';
-                    if ($ttFilter === 'CHO_DUYET') {
-                        return $this->isPendingStatus($st);
-                    }
-                    if ($ttFilter === 'DA_DUYET') {
-                        return $this->isApprovedStatus($st);
-                    }
-                    if ($ttFilter === 'BI_TU_CHOI' || $ttFilter === 'TU_CHOI') {
-                        return $this->isRejectedStatus($st);
-                    }
-                    if ($ttFilter === 'DA_XU_LY') {
-                        return $this->isApprovedStatus($st) || $this->isRejectedStatus($st);
-                    }
-                    return $this->normalizeStatus($st) === $this->normalizeStatus($ttFilter);
-                }));
+        if (!empty($filters['trangThai']) && $filters['trangThai'] !== 'ALL') {
+            $fTT = trim((string)$filters['trangThai']);
+            $list = array_values(array_filter($list, function ($item) use ($fTT) {
+                return ($item['trangThai'] ?? '') === $fTT;
+            }));
+        }
+
+        // Sắp xếp ưu tiên: Chờ duyệt lên đầu, sau đó mới nhất trước
+        usort($list, function ($a, $b) {
+            $pa = (($a['trangThai'] ?? '') === 'Chờ duyệt') ? 0 : 1;
+            $pb = (($b['trangThai'] ?? '') === 'Chờ duyệt') ? 0 : 1;
+            if ($pa !== $pb) {
+                return $pa <=> $pb;
             }
+            return strcmp((string)($b['ngayLap'] ?? ''), (string)($a['ngayLap'] ?? ''));
+        });
 
-            if ($keyword !== '') {
-                $list = array_values(array_filter($list, function ($row) use ($keyword) {
-                    $text = $this->normalizeStatus(implode(' ', [
-                        $row['maHoSo'] ?? '',
-                        $row['loaiPhieu'] ?? '',
-                        $row['maLo'] ?? '',
-                        $row['maLoNL'] ?? '',
-                        $row['maLoTP'] ?? '',
-                        $row['maViTri'] ?? '',
-                        $row['nguyenNhan'] ?? '',
-                        $row['phuongAnXuLy'] ?? '',
-                        $row['lyDoTieuHuy'] ?? '',
-                        $row['trangThai'] ?? ''
-                    ]));
-                    return mb_strpos($text, $keyword, 0, 'UTF-8') !== false;
-                }));
-            }
-
-            usort($list, function ($a, $b) {
-                $aPending = $this->isPendingStatus($a['trangThai'] ?? '') ? 0 : 1;
-                $bPending = $this->isPendingStatus($b['trangThai'] ?? '') ? 0 : 1;
-                if ($aPending !== $bPending) {
-                    return $aPending <=> $bPending;
-                }
-                return strcmp((string)($b['maHoSo'] ?? ''), (string)($a['maHoSo'] ?? ''));
-            });
-
-            return $list;
-        } catch (Throwable $e) {
-            throw new Exception("Lỗi lấy danh sách phiếu phê duyệt: " . $e->getMessage());
-        }
+        return $list;
     }
 
-    private function fetchBienBanChenhLech() {
-        $tbl = $this->findChenhLechTable();
-        if (!$tbl) {
-            return [];
-        }
-
-        $colId = $this->pickColumn($tbl, ['maBienBanXuLy', 'maBienBan', 'maXuLy', 'maPhieu', 'id']);
-        $colLoNL = $this->pickColumn($tbl, ['maLoNL', 'maLoNguyenLieu', 'loNL']);
-        $colLoTP = $this->pickColumn($tbl, ['maLoTP', 'maLoThanhPham', 'loTP']);
-        $colLo = $this->pickColumn($tbl, ['maLo', 'loHang']);
-        $colViTri = $this->pickColumn($tbl, ['maViTri', 'viTri']);
-        $colNgay = $this->pickColumn($tbl, ['ngayXuLy', 'ngayLap', 'ngayTao', 'createdAt', 'ngayKiemKe']);
-        $colNguyenNhan = $this->pickColumn($tbl, ['nguyenNhan', 'ghiChu', 'moTa']);
-        $colPhuongAn = $this->pickColumn($tbl, ['phuongAnXuLy', 'phuongAnDeXuat', 'huongXuLy', 'deXuatXuLy']);
-        $colSys = $this->pickColumn($tbl, ['soLuongHeThong', 'soLuongTheoSoSach', 'tonSoSach', 'slHeThong']);
-        $colAct = $this->pickColumn($tbl, ['soLuongThucTe', 'tonThucTe', 'slThucTe']);
-        $colDiff = $this->pickColumn($tbl, ['soLuongChenhLech', 'chenhLech', 'slChenhLech']);
-        $colStatus = $this->pickColumn($tbl, ['trangThai', 'trangThaiDuyet', 'tinhTrang']);
-        $colReason = $this->pickColumn($tbl, ['lyDoTuChoi', 'lyDo', 'ghiChuDuyet']);
-
-        if (!$colId) {
-            return [];
-        }
-
-        $stmt = $this->conn->query("SELECT * FROM `{$tbl}`");
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $result = [];
-
+    private function getChiTietXuLyChenhLechMap() {
+        $sql = "
+            SELECT
+                ctx.maBienBanXuLy,
+                ctx.maChiTiet,
+                ctx.maTonKho,
+                COALESCE(tk.maLoTP, tk.maLoNL, '') AS maLo,
+                tk.maViTri,
+                COALESCE(tp.tenTP, nl.tenNL, '') AS tenHang,
+                COALESCE(tp.donViTinh, nl.donViTinh, '') AS donViTinh,
+                ctx.soLuongTheoHeThong,
+                ctx.soLuongThucTe,
+                ctx.soLuongChenhLech,
+                ctx.ghiChu
+            FROM chitietxulychenhlech ctx
+            INNER JOIN tonkho tk ON ctx.maTonKho = tk.maTonKho
+            LEFT JOIN lothanhpham ltp ON tk.maLoTP = ltp.maLoTP
+            LEFT JOIN thanhpham tp ON ltp.maTP = tp.maTP
+            LEFT JOIN longuyenlieu lnl ON tk.maLoNL = lnl.maLoNL
+            LEFT JOIN nguyenlieu nl ON lnl.maNL = nl.maNL
+            ORDER BY ctx.maChiTiet ASC
+        ";
+        $rows = $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $map = [];
         foreach ($rows as $r) {
-            $maHS = trim((string)($r[$colId] ?? ''));
-            if ($maHS === '') continue;
-
-            $trangThai = $colStatus ? trim((string)($r[$colStatus] ?? '')) : '';
-            if (!$this->isAllowedDirectorStatus($trangThai)) continue;
-
-            $maLoNL = $colLoNL ? trim((string)($r[$colLoNL] ?? '')) : '';
-            $maLoTP = $colLoTP ? trim((string)($r[$colLoTP] ?? '')) : '';
-            $maLo = $colLo ? trim((string)($r[$colLo] ?? '')) : ($maLoNL ?: $maLoTP);
-            $maVT = $colViTri ? trim((string)($r[$colViTri] ?? '')) : '';
-            $ngay = $colNgay ? trim((string)($r[$colNgay] ?? '')) : '';
-            $nguyenNhan = $colNguyenNhan ? (string)($r[$colNguyenNhan] ?? '') : '';
-            $phuongAn = $colPhuongAn ? (string)($r[$colPhuongAn] ?? '') : '';
-            $sysQty = $colSys ? (float)($r[$colSys] ?? 0) : 0;
-            $actQty = $colAct ? (float)($r[$colAct] ?? 0) : 0;
-            $diffQty = ($colDiff && $r[$colDiff] !== null && $r[$colDiff] !== '')
-                ? (float)$r[$colDiff]
-                : ($actQty - $sysQty);
-            $lyDoTuChoi = $colReason ? (string)($r[$colReason] ?? '') : '';
-
-            $result[] = [
-                'maHoSo' => $maHS,
-                'loaiPhieu' => 'Biên bản xử lý chênh lệch',
-                'loaiKey' => 'CHENH_LECH',
-                'bangNguon' => $tbl,
-                'maLo' => $maLo,
-                'maLoNL' => $maLoNL,
-                'maLoTP' => $maLoTP,
-                'maViTri' => $maVT,
-                'ngayXuLy' => $ngay,
-                'nguyenNhan' => $nguyenNhan,
-                'phuongAnXuLy' => $phuongAn,
-                'soLuongHeThong' => $sysQty,
-                'soLuongThucTe' => $actQty,
-                'soLuongChenhLech' => $diffQty,
-                'trangThai' => $trangThai,
-                'lyDoTuChoi' => $lyDoTuChoi,
-                'daKhoaXuLy' => $this->isLockedForDecision($trangThai)
-            ];
+            $map[$r['maBienBanXuLy']][] = $r;
         }
-
-        return $result;
+        return $map;
     }
 
-    private function fetchBienBanHangHong() {
-        $tbl = $this->findHangHongTable();
-        if (!$tbl) {
-            return [];
-        }
-
-        $colId = $this->pickColumn($tbl, ['maBienBan', 'maBienBanXuLy', 'maXuLy', 'maPhieu', 'id']);
-        $colLoNL = $this->pickColumn($tbl, ['maLoNL', 'maLoNguyenLieu', 'loNL']);
-        $colLoTP = $this->pickColumn($tbl, ['maLoTP', 'maLoThanhPham', 'loTP']);
-        $colLo = $this->pickColumn($tbl, ['maLo', 'loHang']);
-        $colViTri = $this->pickColumn($tbl, ['maViTri', 'viTri']);
-        $colNgay = $this->pickColumn($tbl, ['ngayLap', 'ngayXuLy', 'ngayTao', 'createdAt']);
-        $colQty = $this->pickColumn($tbl, ['soLuongXuLy', 'soLuongHong', 'soLuong', 'slHong']);
-        $colLyDo = $this->pickColumn($tbl, ['lyDo', 'nguyenNhan', 'moTa', 'ghiChu']);
-        $colPhuongAn = $this->pickColumn($tbl, ['phuongAnXuLy', 'phuongAnDeXuat', 'huongXuLy']);
-        $colStatus = $this->pickColumn($tbl, ['trangThai', 'trangThaiDuyet', 'tinhTrang']);
-        $colReason = $this->pickColumn($tbl, ['lyDoTuChoi', 'ghiChuDuyet']);
-
-        if (!$colId) {
-            return [];
-        }
-
-        $stmt = $this->conn->query("SELECT * FROM `{$tbl}`");
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $result = [];
-
-        foreach ($rows as $r) {
-            $maHS = trim((string)($r[$colId] ?? ''));
-            if ($maHS === '') continue;
-
-            $trangThai = $colStatus ? trim((string)($r[$colStatus] ?? '')) : '';
-            if (!$this->isAllowedDirectorStatus($trangThai)) continue;
-
-            $maLoNL = $colLoNL ? trim((string)($r[$colLoNL] ?? '')) : '';
-            $maLoTP = $colLoTP ? trim((string)($r[$colLoTP] ?? '')) : '';
-            $maLo = $colLo ? trim((string)($r[$colLo] ?? '')) : ($maLoNL ?: $maLoTP);
-            $maVT = $colViTri ? trim((string)($r[$colViTri] ?? '')) : '';
-            $ngay = $colNgay ? trim((string)($r[$colNgay] ?? '')) : '';
-            $slHong = $colQty ? (float)($r[$colQty] ?? 0) : 0;
-            $lyDo = $colLyDo ? (string)($r[$colLyDo] ?? '') : '';
-            $phuongAn = $colPhuongAn ? (string)($r[$colPhuongAn] ?? '') : '';
-            $lyDoTuChoi = $colReason ? (string)($r[$colReason] ?? '') : '';
-
-            $result[] = [
-                'maHoSo' => $maHS,
-                'loaiPhieu' => 'Biên bản xử lý hàng hỏng',
-                'loaiKey' => 'HANG_HONG',
-                'bangNguon' => $tbl,
-                'maLo' => $maLo,
-                'maLoNL' => $maLoNL,
-                'maLoTP' => $maLoTP,
-                'maViTri' => $maVT,
-                'ngayLap' => $ngay,
-                'ngayXuLy' => $ngay,
-                'soLuongHong' => $slHong,
-                'soLuongChenhLech' => $slHong,
-                'nguyenNhan' => $lyDo,
-                'lyDoTieuHuy' => $lyDo,
-                'phuongAnXuLy' => $phuongAn,
-                'trangThai' => $trangThai,
-                'lyDoTuChoi' => $lyDoTuChoi,
-                'daKhoaXuLy' => $this->isLockedForDecision($trangThai)
-            ];
-        }
-
-        return $result;
-    }
-
-    private function fetchDeNghiTieuHuy() {
-        $tbl = $this->findTieuHuyTable();
-        if (!$tbl) {
-            return [];
-        }
-
-        $colId = $this->pickColumn($tbl, ['maDeNghiTieuHuy', 'maDeNghi', 'maPhieuTieuHuy', 'maPhieu', 'id']);
-        $colLoNL = $this->pickColumn($tbl, ['maLoNL', 'maLoNguyenLieu', 'loNL']);
-        $colLoTP = $this->pickColumn($tbl, ['maLoTP', 'maLoThanhPham', 'loTP']);
-        $colLo = $this->pickColumn($tbl, ['maLo', 'loHang']);
-        $colViTri = $this->pickColumn($tbl, ['maViTri', 'viTri']);
-        $colNgay = $this->pickColumn($tbl, ['ngayDeNghi', 'ngayTao', 'ngayLap', 'createdAt']);
-        $colHong = $this->pickColumn($tbl, ['soLuongHong', 'soLuongTieuHuy', 'soLuong', 'slHong']);
-        $colLyDo = $this->pickColumn($tbl, ['lyDoTieuHuy', 'lyDo', 'nguyenNhan', 'moTa']);
-        $colStatus = $this->pickColumn($tbl, ['trangThai', 'trangThaiDuyet', 'tinhTrang']);
-        $colReason = $this->pickColumn($tbl, ['lyDoTuChoi', 'ghiChuDuyet']);
-
-        if (!$colId) {
-            return [];
-        }
-
-        $stmt = $this->conn->query("SELECT * FROM `{$tbl}`");
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $result = [];
-
-        foreach ($rows as $r) {
-            $maHS = trim((string)($r[$colId] ?? ''));
-            if ($maHS === '') continue;
-
-            $trangThai = $colStatus ? trim((string)($r[$colStatus] ?? '')) : '';
-            if (!$this->isAllowedDirectorStatus($trangThai)) continue;
-
-            $maLoNL = $colLoNL ? trim((string)($r[$colLoNL] ?? '')) : '';
-            $maLoTP = $colLoTP ? trim((string)($r[$colLoTP] ?? '')) : '';
-            $maLo = $colLo ? trim((string)($r[$colLo] ?? '')) : ($maLoNL ?: $maLoTP);
-            $maVT = $colViTri ? trim((string)($r[$colViTri] ?? '')) : '';
-            $ngay = $colNgay ? trim((string)($r[$colNgay] ?? '')) : '';
-            $slHong = $colHong ? (float)($r[$colHong] ?? 0) : 0;
-            $lyDo = $colLyDo ? (string)($r[$colLyDo] ?? '') : '';
-            $lyDoTuChoi = $colReason ? (string)($r[$colReason] ?? '') : '';
-
-            $result[] = [
-                'maHoSo' => $maHS,
-                'loaiPhieu' => 'Đề nghị tiêu hủy',
-                'loaiKey' => 'TIEU_HUY',
-                'bangNguon' => $tbl,
-                'maLo' => $maLo,
-                'maLoNL' => $maLoNL,
-                'maLoTP' => $maLoTP,
-                'maViTri' => $maVT,
-                'ngayDeNghi' => $ngay,
-                'soLuongHong' => $slHong,
-                'lyDoTieuHuy' => $lyDo,
-                'trangThai' => $trangThai,
-                'lyDoTuChoi' => $lyDoTuChoi,
-                'daKhoaXuLy' => $this->isLockedForDecision($trangThai)
-            ];
-        }
-
-        return $result;
-    }
-
-    private function findPhieuById($maHoSo, $loaiHint = '') {
+    /**
+     * Phê duyệt hồ sơ (UC 5.4)
+     */
+    public function pheDuyetPhieu($maHoSo, $loaiHint = '', $nguoiDuyet = '') {
         $maHoSo = trim((string)$maHoSo);
+        $nguoiDuyet = trim((string)$nguoiDuyet);
+
         if ($maHoSo === '') {
-            return null;
+            throw new Exception("Thiếu mã hồ sơ cần phê duyệt.");
+        }
+        if ($nguoiDuyet === '') {
+            throw new Exception("Lỗi xác thực: Không xác định được mã Ban Giám đốc phê duyệt!");
         }
 
-        $all = $this->getDanhSachPhieu([
-            'loaiPhieu' => $loaiHint ?: 'ALL',
-            'trangThai' => 'ALL'
-        ]);
-        foreach ($all as $item) {
-            if (strcasecmp((string)$item['maHoSo'], $maHoSo) === 0) {
-                return $item;
-            }
+        $record = $this->findHoSoRecord($maHoSo, $loaiHint);
+        if (!$record) {
+            throw new Exception("Không tìm thấy hồ sơ '{$maHoSo}' trong hệ thống.");
+        }
+        if ($this->isLockedForDecision($record['trangThai'])) {
+            throw new Exception("Hồ sơ '{$maHoSo}' đã ở trạng thái '{$record['trangThai']}' và đã khóa thao tác phê duyệt.");
         }
 
-        if ($loaiHint !== '' && strtoupper($loaiHint) !== 'ALL') {
-            $fallback = $this->getDanhSachPhieu(['loaiPhieu' => 'ALL', 'trangThai' => 'ALL']);
-            foreach ($fallback as $item) {
-                if (strcasecmp((string)$item['maHoSo'], $maHoSo) === 0) {
-                    return $item;
+        try {
+            $this->conn->beginTransaction();
+
+            $source = $record['source'];
+            $maPheDuyet = 'PD' . date('ymdHis') . random_int(10, 99);
+
+            if ($source === 'XLCL') {
+                // 1. Cập nhật biên bản xử lý chênh lệch -> Đã duyệt
+                $stmtUpdXL = $this->conn->prepare("
+                    UPDATE bienbanxulychenhlech
+                    SET trangThai = 'Đã duyệt'
+                    WHERE maBienBanXuLy = ?
+                ");
+                $stmtUpdXL->execute([$maHoSo]);
+
+                // 2. Cập nhật biên bản kiểm kê gốc -> Đã duyệt
+                if (!empty($record['maBienBan'])) {
+                    $stmtUpdBB = $this->conn->prepare("
+                        UPDATE bienbankiemke
+                        SET trangThai = 'Đã duyệt'
+                        WHERE maBienBan = ?
+                    ");
+                    $stmtUpdBB->execute([$record['maBienBan']]);
                 }
+
+                // 3. Cập nhật tồn kho sổ sách theo số lượng thực tế kiểm kê (tonkho.slTon)
+                $this->capNhatTonKhoTheoXuLyChenhLech($maHoSo);
+
+                // 4. Ghi lịch sử vào bảng phieupheduyet
+                $stmtPD = $this->conn->prepare("
+                    INSERT INTO phieupheduyet (
+                        maPheDuyet, loaiPheDuyet, maBienBanXuLy, lanTrinh,
+                        ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                    ) VALUES (?, 'Xử lý chênh lệch', ?, ?, NOW(), ?, 'Đồng ý', NULL)
+                ");
+                $stmtPD->execute([$maPheDuyet, $maHoSo, (int)($record['lanTrinh'] ?? 1), $nguoiDuyet]);
+
+                $this->conn->commit();
+                return [
+                    'success'    => true,
+                    'message'    => 'Phê duyệt thành công và đã cập nhật tồn kho sổ sách',
+                    'maHoSo'     => $maHoSo,
+                    'trangThai'  => 'Đã duyệt',
+                    'maPheDuyet' => $maPheDuyet
+                ];
             }
+
+            if ($source === 'TIEU_HUY') {
+                // Cập nhật đề nghị tiêu hủy -> Đã duyệt (giữ nguyên khóa lô hàng chờ xuất tiêu hủy)
+                $stmtUpdTH = $this->conn->prepare("
+                    UPDATE denghitieuhuy
+                    SET trangThai = 'Đã duyệt'
+                    WHERE maDeNghi = ?
+                ");
+                $stmtUpdTH->execute([$maHoSo]);
+
+                $stmtPD = $this->conn->prepare("
+                    INSERT INTO phieupheduyet (
+                        maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
+                        ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, 1, NOW(), ?, 'Đồng ý', NULL)
+                ");
+                $stmtPD->execute([$maPheDuyet, $maHoSo, $nguoiDuyet]);
+
+                $this->conn->commit();
+                return [
+                    'success'    => true,
+                    'message'    => 'Phê duyệt đề nghị tiêu hủy thành công',
+                    'maHoSo'     => $maHoSo,
+                    'trangThai'  => 'Đã duyệt',
+                    'maPheDuyet' => $maPheDuyet
+                ];
+            }
+
+            // HANG_HONG
+            $stmtUpdHH = $this->conn->prepare("
+                UPDATE bienbanxulyhanghong
+                SET trangThai = 'Đã duyệt'
+                WHERE maBienBan = ?
+            ");
+            $stmtUpdHH->execute([$maHoSo]);
+
+            $stmtPD = $this->conn->prepare("
+                INSERT INTO phieupheduyet (
+                    maPheDuyet, loaiPheDuyet, maBienBanHangHong, lanTrinh,
+                    ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                ) VALUES (?, 'Xử lý hàng hỏng', ?, 1, NOW(), ?, 'Đồng ý', NULL)
+            ");
+            $stmtPD->execute([$maPheDuyet, $maHoSo, $nguoiDuyet]);
+
+            $this->conn->commit();
+            return [
+                'success'    => true,
+                'message'    => 'Phê duyệt biên bản xử lý hàng hỏng thành công',
+                'maHoSo'     => $maHoSo,
+                'trangThai'  => 'Đã duyệt',
+                'maPheDuyet' => $maPheDuyet
+            ];
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw new Exception($e->getMessage());
         }
+    }
+
+    /**
+     * Từ chối hồ sơ (UC 5.4 - Alternative flow 5.1)
+     */
+    public function tuChoiPhieu($maHoSo, $lyDoTuChoi, $loaiHint = '', $nguoiDuyet = '') {
+        $maHoSo = trim((string)$maHoSo);
+        $lyDoTuChoi = trim((string)$lyDoTuChoi);
+        $nguoiDuyet = trim((string)$nguoiDuyet);
+
+        if ($maHoSo === '') {
+            throw new Exception("Thiếu mã hồ sơ cần từ chối.");
+        }
+        if ($lyDoTuChoi === '') {
+            throw new Exception("Vui lòng nhập lý do từ chối.");
+        }
+        if ($nguoiDuyet === '') {
+            throw new Exception("Lỗi xác thực: Không xác định được mã Ban Giám đốc phê duyệt!");
+        }
+
+        $record = $this->findHoSoRecord($maHoSo, $loaiHint);
+        if (!$record) {
+            throw new Exception("Không tìm thấy hồ sơ '{$maHoSo}' trong hệ thống.");
+        }
+        if ($this->isLockedForDecision($record['trangThai'])) {
+            throw new Exception("Hồ sơ '{$maHoSo}' đã ở trạng thái '{$record['trangThai']}' và đã khóa thao tác.");
+        }
+
+        try {
+            $this->conn->beginTransaction();
+
+            $source = $record['source'];
+            $maPheDuyet = 'PD' . date('ymdHis') . random_int(10, 99);
+
+            if ($source === 'XLCL') {
+                $this->conn->prepare("UPDATE bienbanxulychenhlech SET trangThai = 'Từ chối' WHERE maBienBanXuLy = ?")
+                    ->execute([$maHoSo]);
+
+                $this->conn->prepare("
+                    INSERT INTO phieupheduyet (
+                        maPheDuyet, loaiPheDuyet, maBienBanXuLy, lanTrinh,
+                        ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                    ) VALUES (?, 'Xử lý chênh lệch', ?, ?, NOW(), ?, 'Từ chối', ?)
+                ")->execute([$maPheDuyet, $maHoSo, (int)($record['lanTrinh'] ?? 1), $nguoiDuyet, $lyDoTuChoi]);
+            } elseif ($source === 'TIEU_HUY') {
+                $this->conn->prepare("UPDATE denghitieuhuy SET trangThai = 'Từ chối' WHERE maDeNghi = ?")
+                    ->execute([$maHoSo]);
+
+                $this->conn->prepare("
+                    INSERT INTO phieupheduyet (
+                        maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
+                        ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, 1, NOW(), ?, 'Từ chối', ?)
+                ")->execute([$maPheDuyet, $maHoSo, $nguoiDuyet, $lyDoTuChoi]);
+            } else {
+                $this->conn->prepare("UPDATE bienbanxulyhanghong SET trangThai = 'Từ chối' WHERE maBienBan = ?")
+                    ->execute([$maHoSo]);
+
+                $this->conn->prepare("
+                    INSERT INTO phieupheduyet (
+                        maPheDuyet, loaiPheDuyet, maBienBanHangHong, lanTrinh,
+                        ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
+                    ) VALUES (?, 'Xử lý hàng hỏng', ?, 1, NOW(), ?, 'Từ chối', ?)
+                ")->execute([$maPheDuyet, $maHoSo, $nguoiDuyet, $lyDoTuChoi]);
+            }
+
+            $this->conn->commit();
+            return [
+                'success'    => true,
+                'message'    => 'Đã từ chối hồ sơ và gửi thông báo đến Quản lý kho để điều chỉnh',
+                'maHoSo'     => $maHoSo,
+                'trangThai'  => 'Từ chối',
+                'maPheDuyet' => $maPheDuyet
+            ];
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw new Exception($e->getMessage());
+        }
+    }
+
+    private function findHoSoRecord($maHoSo, $loaiHint = '') {
+        $hint = strtoupper(trim((string)$loaiHint));
+
+        if ($hint !== 'TIEU_HUY') {
+            $stmtXL = $this->conn->prepare("SELECT *, 'XLCL' AS source FROM bienbanxulychenhlech WHERE maBienBanXuLy = ? LIMIT 1");
+            $stmtXL->execute([$maHoSo]);
+            $row = $stmtXL->fetch(PDO::FETCH_ASSOC);
+            if ($row) return $row;
+
+            $stmtHH = $this->conn->prepare("SELECT *, 'HANG_HONG' AS source FROM bienbanxulyhanghong WHERE maBienBan = ? LIMIT 1");
+            $stmtHH->execute([$maHoSo]);
+            $row = $stmtHH->fetch(PDO::FETCH_ASSOC);
+            if ($row) return $row;
+        }
+
+        $stmtTH = $this->conn->prepare("SELECT *, 'TIEU_HUY' AS source FROM denghitieuhuy WHERE maDeNghi = ? LIMIT 1");
+        $stmtTH->execute([$maHoSo]);
+        $row = $stmtTH->fetch(PDO::FETCH_ASSOC);
+        if ($row) return $row;
 
         return null;
     }
 
-    public function pheDuyetPhieu($maHoSo, $loaiHint = '', $nguoiDuyet = '') {
-        try {
-            $maHoSo = trim((string)$maHoSo);
-            if ($maHoSo === '') {
-                throw new Exception("Thiếu mã hồ sơ cần phê duyệt.");
-            }
+    /**
+     * Cập nhật lại số lượng tồn kho sổ sách (tonkho.slTon) theo soLuongThucTe đã duyệt
+     */
+    private function capNhatTonKhoTheoXuLyChenhLech($maBienBanXuLy) {
+        $stmt = $this->conn->prepare("
+            SELECT maTonKho, soLuongThucTe
+            FROM chitietxulychenhlech
+            WHERE maBienBanXuLy = ?
+        ");
+        $stmt->execute([$maBienBanXuLy]);
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            $phieu = $this->findPhieuById($maHoSo, $loaiHint);
-            if (!$phieu) {
-                throw new Exception("Không tìm thấy hồ sơ cần phê duyệt.");
-            }
+        $stmtUpdTK = $this->conn->prepare("
+            UPDATE tonkho
+            SET slTon = :slTon, ngayCapNhat = NOW()
+            WHERE maTonKho = :maTonKho
+        ");
 
-            if ($this->isLockedForDecision($phieu['trangThai'] ?? '')) {
-                throw new Exception("Hồ sơ đã ở trạng thái '" . ($phieu['trangThai'] ?? '') . "' và đã bị khóa thao tác phê duyệt.");
-            }
-
-            $maNV = $this->resolveNguoiPheDuyet($nguoiDuyet);
-            $this->conn->beginTransaction();
-
-            $tbl = $phieu['bangNguon'];
-            $colId = $this->pickColumn($tbl, [
-                'maBienBanXuLy', 'maBienBan', 'maDeNghiTieuHuy', 'maDeNghi', 'maXuLy', 'maPhieu', 'id'
+        foreach ($items as $it) {
+            $stmtUpdTK->execute([
+                ':slTon'    => max(0.0, (float)$it['soLuongThucTe']),
+                ':maTonKho' => $it['maTonKho']
             ]);
-            $colStatus = $this->pickColumn($tbl, ['trangThai', 'trangThaiDuyet', 'tinhTrang']);
-            $colNguoiDuyet = $this->pickColumn($tbl, ['nguoiPheDuyet', 'nguoiDuyet', 'maNguoiDuyet', 'maBanGiamDoc']);
-            $colNgayDuyet = $this->pickColumn($tbl, ['ngayDuyet', 'thoiGianDuyet', 'updatedAt']);
-
-            if (!$tbl || !$colId || !$colStatus) {
-                throw new Exception("Không tìm thấy cột cập nhật trạng thái trong bảng {$tbl}.");
-            }
-
-            $savedStatus = $this->updateHoSoStatusWithConstraint(
-                $tbl,
-                $colId,
-                $colStatus,
-                $phieu['maHoSo'],
-                'APPROVE',
-                null,
-                '',
-                $colNguoiDuyet,
-                $maNV,
-                $colNgayDuyet
-            );
-
-            if (in_array($phieu['loaiKey'], ['CHENH_LECH', 'HANG_HONG'], true)) {
-                $this->capNhatTonKhoChenhLech($phieu);
-                $this->ghiLichSu($phieu, 'APPROVE', $savedStatus, $maNV, '');
-                $this->conn->commit();
-
-                return [
-                    'success' => true,
-                    'message' => 'Phê duyệt thành công và đã cập nhật tồn kho sổ sách',
-                    'maHoSo' => $phieu['maHoSo'],
-                    'trangThai' => $savedStatus,
-                    'daKhoaXuLy' => true
-                ];
-            }
-
-            $this->ghiLichSu($phieu, 'APPROVE', $savedStatus, $maNV, '');
-            $this->conn->commit();
-
-            return [
-                'success' => true,
-                'message' => 'Phê duyệt đề nghị tiêu hủy thành công',
-                'maHoSo' => $phieu['maHoSo'],
-                'trangThai' => $savedStatus,
-                'daKhoaXuLy' => true
-            ];
-        } catch (Throwable $e) {
-            if ($this->conn->inTransaction()) {
-                $this->conn->rollBack();
-            }
-            throw new Exception($e->getMessage());
-        }
-    }
-
-    public function tuChoiPhieu($maHoSo, $lyDoTuChoi, $loaiHint = '', $nguoiDuyet = '') {
-        try {
-            $maHoSo = trim((string)$maHoSo);
-            $lyDoTuChoi = trim((string)$lyDoTuChoi);
-
-            if ($maHoSo === '') {
-                throw new Exception("Thiếu mã hồ sơ cần từ chối.");
-            }
-            if ($lyDoTuChoi === '') {
-                throw new Exception("Vui lòng nhập lý do từ chối.");
-            }
-
-            $phieu = $this->findPhieuById($maHoSo, $loaiHint);
-            if (!$phieu) {
-                throw new Exception("Không tìm thấy hồ sơ cần từ chối.");
-            }
-
-            if ($this->isLockedForDecision($phieu['trangThai'] ?? '')) {
-                throw new Exception("Hồ sơ đã ở trạng thái '" . ($phieu['trangThai'] ?? '') . "' và đã bị khóa thao tác.");
-            }
-
-            $maNV = $this->resolveNguoiPheDuyet($nguoiDuyet);
-            $this->conn->beginTransaction();
-
-            $tbl = $phieu['bangNguon'];
-            $colId = $this->pickColumn($tbl, [
-                'maBienBanXuLy', 'maBienBan', 'maDeNghiTieuHuy', 'maDeNghi', 'maXuLy', 'maPhieu', 'id'
-            ]);
-            $colStatus = $this->pickColumn($tbl, ['trangThai', 'trangThaiDuyet', 'tinhTrang']);
-            $colReason = $this->pickColumn($tbl, ['lyDoTuChoi', 'lyDo', 'ghiChuDuyet']);
-            $colNguoiDuyet = $this->pickColumn($tbl, ['nguoiPheDuyet', 'nguoiDuyet', 'maNguoiDuyet', 'maBanGiamDoc']);
-            $colNgayDuyet = $this->pickColumn($tbl, ['ngayDuyet', 'thoiGianDuyet', 'updatedAt']);
-
-            if (!$tbl || !$colId || !$colStatus) {
-                throw new Exception("Không tìm thấy cột cập nhật trạng thái trong bảng {$tbl}.");
-            }
-
-            $savedStatus = $this->updateHoSoStatusWithConstraint(
-                $tbl,
-                $colId,
-                $colStatus,
-                $phieu['maHoSo'],
-                'REJECT',
-                $colReason,
-                $lyDoTuChoi,
-                $colNguoiDuyet,
-                $maNV,
-                $colNgayDuyet
-            );
-
-            $this->ghiLichSu($phieu, 'REJECT', $savedStatus, $maNV, $lyDoTuChoi);
-            $this->guiThongBaoQuanLyKho($phieu, $lyDoTuChoi);
-
-            $this->conn->commit();
-
-            return [
-                'success' => true,
-                'message' => 'Đã từ chối hồ sơ và gửi thông báo đến Quản lý kho',
-                'maHoSo' => $phieu['maHoSo'],
-                'trangThai' => $savedStatus,
-                'daKhoaXuLy' => true
-            ];
-        } catch (Throwable $e) {
-            if ($this->conn->inTransaction()) {
-                $this->conn->rollBack();
-            }
-            throw new Exception($e->getMessage());
-        }
-    }
-
-    private function capNhatTonKhoChenhLech($phieu) {
-        if (!$this->hasTable('tonkho')) {
-            return;
-        }
-
-        $colQty = $this->pickColumn('tonkho', ['soLuongTon', 'soLuong', 'tonKho', 'soLuongTheoSoSach', 'soLuongThucTe']);
-        $colViTri = $this->pickColumn('tonkho', ['maViTri', 'viTri']);
-        $colLoNL = $this->pickColumn('tonkho', ['maLoNL', 'maLoNguyenLieu', 'loNL']);
-        $colLoTP = $this->pickColumn('tonkho', ['maLoTP', 'maLoThanhPham', 'loTP']);
-        $colLo = $this->pickColumn('tonkho', ['maLo', 'loHang']);
-
-        if (!$colQty) {
-            return;
-        }
-
-        $maViTri = trim((string)($phieu['maViTri'] ?? ''));
-        $maLoNL = trim((string)($phieu['maLoNL'] ?? ''));
-        $maLoTP = trim((string)($phieu['maLoTP'] ?? ''));
-        $maLo = trim((string)($phieu['maLo'] ?? ''));
-
-        $where = [];
-        $params = [];
-
-        if ($maViTri !== '' && $colViTri) {
-            $where[] = "`{$colViTri}` = :maViTri";
-            $params[':maViTri'] = $maViTri;
-        }
-
-        if ($maLoNL !== '' && $colLoNL) {
-            $where[] = "`{$colLoNL}` = :maLoNL";
-            $params[':maLoNL'] = $maLoNL;
-        } elseif ($maLoTP !== '' && $colLoTP) {
-            $where[] = "`{$colLoTP}` = :maLoTP";
-            $params[':maLoTP'] = $maLoTP;
-        } elseif ($maLo !== '' && $colLo) {
-            $where[] = "`{$colLo}` = :maLo";
-            $params[':maLo'] = $maLo;
-        }
-
-        if (empty($where)) {
-            return;
-        }
-
-        $actQty = (float)($phieu['soLuongThucTe'] ?? 0);
-        $sysQty = (float)($phieu['soLuongHeThong'] ?? 0);
-        $diffQty = (float)($phieu['soLuongChenhLech'] ?? ($actQty - $sysQty));
-
-        if ($actQty > 0 || ($sysQty === 0 && $diffQty === 0)) {
-            $params[':qty'] = max(0, $actQty);
-            $sql = "UPDATE `tonkho` SET `{$colQty}` = :qty WHERE " . implode(' AND ', $where);
-        } else {
-            $params[':diff'] = $diffQty;
-            $sql = "UPDATE `tonkho` SET `{$colQty}` = GREATEST(0, COALESCE(`{$colQty}`, 0) + :diff) WHERE " . implode(' AND ', $where);
-        }
-
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute($params);
-    }
-
-    private function generateUniqueHistoryId($tbl, $colPk) {
-        for ($i = 0; $i < 15; $i++) {
-            $candidate = 'PD' . substr(date('ymdHis'), -6) . str_pad((string)random_int(0, 999), 3, '0', STR_PAD_LEFT);
-            $stmt = $this->conn->prepare("SELECT COUNT(*) FROM `{$tbl}` WHERE `{$colPk}` = :id");
-            $stmt->execute([':id' => $candidate]);
-            if ((int)$stmt->fetchColumn() === 0) {
-                return $candidate;
-            }
-        }
-        return 'PD' . uniqid();
-    }
-
-    private function ghiLichSu($phieu, $decisionType, $trangThaiMoi, $maNV, $lyDo) {
-        $candidates = ['phieupheduyet', 'lichsupheduyet', 'lich_su_phe_duyet', 'lichsuxuly'];
-        foreach ($candidates as $tbl) {
-            if (!$this->hasTable($tbl)) {
-                continue;
-            }
-
-            $isTieuHuy = (($phieu['loaiKey'] ?? 'CHENH_LECH') === 'TIEU_HUY');
-            $isHangHong = (($phieu['loaiKey'] ?? '') === 'HANG_HONG');
-
-            $colPk = $this->pickColumn($tbl, ['maPhieuDuyet', 'maPhieuPheDuyet', 'maLichSu', 'id']);
-            $colDeNghi = $this->pickColumn($tbl, ['maDeNghi', 'maDeNghiTieuHuy']);
-            $colBienBan = $this->pickColumn($tbl, ['maBienBanXuLy', 'maBienBan', 'maXuLy']);
-            $colHoSo = $this->pickColumn($tbl, ['maHoSo', 'maPhieu', 'maDoiTuong']);
-            $colLoai = $this->pickColumn($tbl, ['loaiPheDuyet', 'loaiPhieu', 'loaiHoSo', 'loai']);
-            $colKetQua = $this->pickColumn($tbl, ['ketQua']);
-            $colLanTrinh = $this->pickColumn($tbl, ['lanTrinh']);
-            $colTT = $this->pickColumn($tbl, ['trangThai', 'hanhDong']);
-            $colLyDo = $this->pickColumn($tbl, ['lyDoTuChoi', 'lyDo', 'ghiChu']);
-            $colNguoi = $this->pickColumn($tbl, ['nguoiPheDuyet', 'nguoiDuyet', 'maNguoiDuyet', 'nguoiThucHien']);
-            $colNgay = $this->pickColumn($tbl, ['ngayDuyet', 'thoiGian', 'ngayTao', 'createdAt']);
-
-            $cols = [];
-            $vals = [];
-            $params = [];
-
-            if ($colPk && !$this->isAutoIncrementColumn($tbl, $colPk)) {
-                $cols[] = "`{$colPk}`";
-                $vals[] = ":maPhieuDuyet";
-                $params[':maPhieuDuyet'] = $this->generateUniqueHistoryId($tbl, $colPk);
-            }
-
-            if ($isTieuHuy && $colDeNghi) {
-                $cols[] = "`{$colDeNghi}`";
-                $vals[] = ":maDeNghi";
-                $params[':maDeNghi'] = $phieu['maHoSo'];
-            } elseif (!$isTieuHuy && $colBienBan) {
-                $cols[] = "`{$colBienBan}`";
-                $vals[] = ":maBienBan";
-                $params[':maBienBan'] = $phieu['maHoSo'];
-            } elseif ($colHoSo) {
-                $cols[] = "`{$colHoSo}`";
-                $vals[] = ":maHoSo";
-                $params[':maHoSo'] = $phieu['maHoSo'];
-            }
-
-            if ($colLoai) {
-                $cols[] = "`{$colLoai}`";
-                $vals[] = ":loaiPheDuyet";
-                if ($isTieuHuy) {
-                    $params[':loaiPheDuyet'] = 'Đề nghị tiêu hủy';
-                } elseif ($isHangHong) {
-                    $params[':loaiPheDuyet'] = 'Xử lý hàng hỏng';
-                } else {
-                    $params[':loaiPheDuyet'] = 'Xử lý chênh lệch';
-                }
-            }
-
-            if ($colLanTrinh) {
-                $cols[] = "`{$colLanTrinh}`";
-                $vals[] = ":lanTrinh";
-                $params[':lanTrinh'] = 1;
-            }
-
-            if ($colKetQua) {
-                $cols[] = "`{$colKetQua}`";
-                $vals[] = ":ketQua";
-                $params[':ketQua'] = ($decisionType === 'APPROVE') ? 'Đồng ý' : 'Từ chối';
-            }
-
-            if ($colTT) {
-                $cols[] = "`{$colTT}`";
-                $vals[] = ":trangThai";
-                $params[':trangThai'] = $trangThaiMoi;
-            }
-
-            if ($colLyDo) {
-                $cols[] = "`{$colLyDo}`";
-                $vals[] = ":lyDo";
-                $params[':lyDo'] = $lyDo;
-            }
-            if ($colNguoi) {
-                $cols[] = "`{$colNguoi}`";
-                $vals[] = ":nguoiPheDuyet";
-                $params[':nguoiPheDuyet'] = $maNV;
-            }
-            if ($colNgay) {
-                $cols[] = "`{$colNgay}`";
-                $vals[] = "NOW()";
-            }
-
-            if (empty($cols)) {
-                continue;
-            }
-
-            try {
-                $sql = "INSERT INTO `{$tbl}` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ")";
-                $stmt = $this->conn->prepare($sql);
-                $stmt->execute($params);
-            } catch (Throwable $e) {
-                // Tránh lỗi 1062 Duplicate entry trên bảng lịch sử làm chặn thao tác duyệt/từ chối chính
-                if (stripos($e->getMessage(), '1062') !== false) {
-                    break;
-                }
-                throw $e;
-            }
-            break;
-        }
-    }
-
-    private function guiThongBaoQuanLyKho($phieu, $lyDoTuChoi) {
-        $candidates = ['thongbao', 'thong_bao', 'notifications'];
-        foreach ($candidates as $tbl) {
-            if (!$this->hasTable($tbl)) {
-                continue;
-            }
-            $colPk = $this->pickColumn($tbl, ['maThongBao', 'id']);
-            $colRole = $this->pickColumn($tbl, ['maVaiTro', 'vaiTro', 'role', 'nguoiNhanRole', 'maNguoiNhan']);
-            $colTitle = $this->pickColumn($tbl, ['tieuDe', 'title', 'loaiThongBao']);
-            $colMsg = $this->pickColumn($tbl, ['noiDung', 'message', 'moTa']);
-            $colRef = $this->pickColumn($tbl, ['maThamChieu', 'maHoSo', 'maLienKet']);
-            $colDate = $this->pickColumn($tbl, ['ngayTao', 'thoiGian', 'createdAt']);
-
-            if (!$colMsg) {
-                continue;
-            }
-
-            $cols = [];
-            $vals = [];
-            $params = [];
-
-            if ($colPk && !$this->isAutoIncrementColumn($tbl, $colPk)) {
-                $cols[] = "`{$colPk}`";
-                $vals[] = ":maThongBao";
-                $params[':maThongBao'] = 'TB' . substr(date('ymdHis'), -6) . random_int(10, 99);
-            }
-
-            $cols[] = "`{$colMsg}`";
-            $vals[] = ":noiDung";
-            $params[':noiDung'] = "Hồ sơ {$phieu['maHoSo']} ({$phieu['loaiPhieu']}) bị Ban giám đốc từ chối. Lý do: {$lyDoTuChoi}";
-
-            if ($colRole) {
-                $cols[] = "`{$colRole}`";
-                $vals[] = ":roleNhan";
-                $params[':roleNhan'] = 'VT02';
-            }
-            if ($colTitle) {
-                $cols[] = "`{$colTitle}`";
-                $vals[] = ":tieuDe";
-                $params[':tieuDe'] = 'Từ chối phê duyệt xử lý';
-            }
-            if ($colRef) {
-                $cols[] = "`{$colRef}`";
-                $vals[] = ":maThamChieu";
-                $params[':maThamChieu'] = $phieu['maHoSo'];
-            }
-            if ($colDate) {
-                $cols[] = "`{$colDate}`";
-                $vals[] = "NOW()";
-            }
-
-            try {
-                $sql = "INSERT INTO `{$tbl}` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ")";
-                $stmt = $this->conn->prepare($sql);
-                $stmt->execute($params);
-            } catch (Throwable $e) {
-                if (stripos($e->getMessage(), '1062') !== false) {
-                    break;
-                }
-                throw $e;
-            }
-            break;
         }
     }
 }

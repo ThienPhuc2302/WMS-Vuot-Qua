@@ -4,131 +4,174 @@
  * CONTROLLER: cPhieuPheDuyet
  * Chức năng: Phê duyệt xử lý sau kiểm kê và tiêu hủy
  * Use Case: UC 5.4 - Phê duyệt xử lý sau kiểm kê và tiêu hủy
- * Phụ trách: Ban giám đốc (Role: VT07 / BanGiamDoc)
+ * Phụ trách: Ban giám đốc (Role: VT06 / BanGiamDoc)
  * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
- * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * Nguyên tắc: Pure MVC - 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class cPhieuPheDuyet {
     private $model;
 
     public function __construct() {
-        // Tự động nhận mPhieuPheDuyet, không cần require!
         $this->model = new mPhieuPheDuyet();
     }
 
-    public function index() {
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN024)
+     */
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
         }
 
-        $action = trim((string)($_REQUEST['action'] ?? ''));
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['pheDuyetPhieu', 'tuChoiPhieu'], true)) {
-            if ($action === 'pheDuyetPhieu') {
-                $this->pheDuyetPhieu();
-            } else {
-                $this->tuChoiPhieu();
-            }
-            return;
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN024'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    /**
+     * Xác thực phương thức POST và CSRF Token
+     */
+    private function verifyPostAndCsrf() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'message' => 'Phương thức yêu cầu không hợp lệ! Chỉ hỗ trợ POST.'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        $clientToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        $sessionToken = $_SESSION['csrf_token'] ?? '';
+        if (empty($clientToken) || empty($sessionToken) || !hash_equals($sessionToken, $clientToken)) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'message' => 'Lỗi bảo mật (CSRF Token không hợp lệ)! Vui lòng tải lại trang.'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+    }
+
+    /**
+     * Điều phối trang chính Phê duyệt xử lý sau kiểm kê và tiêu hủy (GET index)
+     */
+    public function index() {
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            die("Lỗi phân quyền: Vai trò không có quyền truy cập chức năng Phê duyệt kiểm kê & tiêu hủy (CN024)!");
         }
 
         $filters = [
             'loaiPhieu' => $_GET['loaiPhieu'] ?? 'ALL',
             'trangThai' => $_GET['trangThai'] ?? 'ALL',
-            'keyword' => $_GET['keyword'] ?? ''
+            'keyword'   => $_GET['keyword'] ?? ''
         ];
 
-        $danhSachPhieu = [];
-        $thongKe = [
-            'tongHoSo' => 0,
-            'dangChoDuyet' => 0,
-            'bienBanChenhLech' => 0,
-            'deNghiTieuHuy' => 0,
-            'daDuyetTuChoi' => 0
-        ];
-        $errorMessage = '';
-
-        try {
-            $danhSachPhieu = $this->model->getDanhSachPhieu($filters);
-            $thongKe = $this->model->getThongKePhieu();
-        } catch (Throwable $e) {
-            $errorMessage = $e->getMessage();
-            $danhSachPhieu = [];
-        }
+        $danhSachPhieu = $this->model->getDanhSachPhieu($filters);
 
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vPhieuPheDuyet.php';
         include __DIR__ . '/../view/layout/footer.php';
     }
 
-    // === 👉 BẮT ĐẦU VIẾT CÁC HÀM XỬ LÝ NGHIỆP VỤ CỦA BẠN TỪ ĐÂY ===
-
+    /**
+     * AJAX Action: Phê duyệt hồ sơ (UC 5.4)
+     */
     public function pheDuyetPhieu() {
-        if (ob_get_level() > 0) {
-            ob_clean();
-        }
         header('Content-Type: application/json; charset=utf-8');
+        $this->verifyPostAndCsrf();
 
-        $csrf = (string)($_POST['csrf_token'] ?? '');
-        if (!empty($_SESSION['csrf_token']) && !hash_equals($_SESSION['csrf_token'], $csrf)) {
+        if (!$this->checkPermission('duyet')) {
             http_response_code(403);
             echo json_encode([
                 'success' => false,
-                'message' => 'Phiên làm việc không hợp lệ (CSRF token mismatch).'
+                'message' => 'Lỗi phân quyền: Bạn không có quyền phê duyệt hồ sơ!'
             ], JSON_UNESCAPED_UNICODE);
-            exit;
+            exit();
+        }
+
+        $nguoiDuyet = trim((string)($_SESSION['user']['maNV'] ?? ''));
+        if ($nguoiDuyet === '') {
+            http_response_code(401);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Phiên đăng nhập không hợp lệ (thiếu mã nhân viên)!'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
         }
 
         $maHoSo = trim((string)($_POST['maHoSo'] ?? $_POST['maBienBan'] ?? $_POST['maDeNghi'] ?? ''));
         $loaiPhieu = trim((string)($_POST['loaiPhieu'] ?? ''));
-        $nguoiDuyet = trim((string)($_SESSION['maNguoiDung'] ?? $_SESSION['username'] ?? $_SESSION['user_name'] ?? 'Ban giám đốc'));
 
         try {
             $result = $this->model->pheDuyetPhieu($maHoSo, $loaiPhieu, $nguoiDuyet);
             echo json_encode($result, JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
+            http_response_code(400);
             echo json_encode([
                 'success' => false,
                 'message' => $e->getMessage()
             ], JSON_UNESCAPED_UNICODE);
         }
-        exit;
+        exit();
     }
 
+    /**
+     * AJAX Action: Từ chối hồ sơ kèm lý do (UC 5.4)
+     */
     public function tuChoiPhieu() {
-        if (ob_get_level() > 0) {
-            ob_clean();
-        }
         header('Content-Type: application/json; charset=utf-8');
+        $this->verifyPostAndCsrf();
 
-        $csrf = (string)($_POST['csrf_token'] ?? '');
-        if (!empty($_SESSION['csrf_token']) && !hash_equals($_SESSION['csrf_token'], $csrf)) {
+        if (!$this->checkPermission('duyet')) {
             http_response_code(403);
             echo json_encode([
                 'success' => false,
-                'message' => 'Phiên làm việc không hợp lệ (CSRF token mismatch).'
+                'message' => 'Lỗi phân quyền: Bạn không có quyền từ chối hồ sơ!'
             ], JSON_UNESCAPED_UNICODE);
-            exit;
+            exit();
+        }
+
+        $nguoiDuyet = trim((string)($_SESSION['user']['maNV'] ?? ''));
+        if ($nguoiDuyet === '') {
+            http_response_code(401);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Phiên đăng nhập không hợp lệ (thiếu mã nhân viên)!'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
         }
 
         $maHoSo = trim((string)($_POST['maHoSo'] ?? $_POST['maBienBan'] ?? $_POST['maDeNghi'] ?? ''));
         $loaiPhieu = trim((string)($_POST['loaiPhieu'] ?? ''));
         $lyDoTuChoi = trim((string)($_POST['lyDoTuChoi'] ?? ''));
-        $nguoiDuyet = trim((string)($_SESSION['maNguoiDung'] ?? $_SESSION['username'] ?? $_SESSION['user_name'] ?? 'Ban giám đốc'));
 
         try {
             $result = $this->model->tuChoiPhieu($maHoSo, $lyDoTuChoi, $loaiPhieu, $nguoiDuyet);
             echo json_encode($result, JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
+            http_response_code(400);
             echo json_encode([
                 'success' => false,
                 'message' => $e->getMessage()
             ], JSON_UNESCAPED_UNICODE);
         }
-        exit;
+        exit();
     }
 }

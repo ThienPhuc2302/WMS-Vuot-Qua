@@ -6,7 +6,7 @@
  * Use Case: UC 5.1 - Quản lý danh sách kho
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
  * Tài liệu: Module 5 (thi gk/DacTa_Module5.docx)
- * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
+ * Nguyên tắc: Pure MVC - 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class cKho {
@@ -16,91 +16,200 @@ class cKho {
         $this->model = new mKho();
     }
 
-    public function index() {
-        $danhSachKho = [];
-        try {
-            $danhSachKho = $this->model->getDanhSachKho();
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-            $danhSachKho = [];
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN015)
+     */
+    private function checkPermission($requiredCap = 'xem') {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
         }
 
-        include __DIR__ . '/../view/layout/header.php';
-        include __DIR__ . '/../view/vKho.php';
-        include __DIR__ . '/../view/layout/footer.php';
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN015'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'disable') {
+            return !empty($cnPerm['sua']) || !empty($cnPerm['xoa']);
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
-    private function verifyCSRF() {
+    /**
+     * Xác thực phương thức POST và CSRF Token
+     */
+    private function verifyPostAndCsrf() {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
             header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Phương thức yêu cầu không hợp lệ!']);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Phương thức yêu cầu không hợp lệ! Chỉ hỗ trợ POST.'
+            ], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
         $clientToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
         $sessionToken = $_SESSION['csrf_token'] ?? '';
         if (empty($clientToken) || empty($sessionToken) || !hash_equals($sessionToken, $clientToken)) {
+            http_response_code(403);
             header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Lỗi bảo mật (CSRF Token không hợp lệ)! Vui lòng tải lại trang.']);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Lỗi bảo mật (CSRF Token không hợp lệ)! Vui lòng tải lại trang.'
+            ], JSON_UNESCAPED_UNICODE);
             exit();
         }
     }
 
+    /**
+     * Hiển thị giao diện chính Quản lý danh sách kho (GET index)
+     */
+    public function index() {
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            die("Lỗi phân quyền: Vai trò không có quyền truy cập chức năng Quản lý danh sách kho (CN015)!");
+        }
+
+        // Lấy dữ liệu thật 100% từ MySQL - không nuốt lỗi nếu truy vấn thất bại
+        $danhSachKho = $this->model->getDanhSachKho();
+
+        include __DIR__ . '/../view/layout/header.php';
+        include __DIR__ . '/../view/vKho.php';
+        include __DIR__ . '/../view/layout/footer.php';
+    }
+
+    /**
+     * AJAX Action: Lấy danh sách kho mới nhất từ CSDL
+     */
+    public function handleGetWarehouses() {
+        header('Content-Type: application/json; charset=utf-8');
+
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền xem danh sách kho!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        try {
+            $filters = [
+                'keyword'   => trim($_GET['keyword'] ?? ''),
+                'loaiKho'   => trim($_GET['loaiKho'] ?? ''),
+                'trangThai' => trim($_GET['trangThai'] ?? '')
+            ];
+            $danhSachKho = $this->model->getDanhSachKho($filters);
+
+            echo json_encode([
+                'success'    => true,
+                'warehouses' => $danhSachKho
+            ], JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
+        exit();
+    }
+
+    /**
+     * AJAX Action: Thêm kho mới (UC 5.1)
+     */
     public function themKho() {
-        $this->verifyCSRF();
+        header('Content-Type: application/json; charset=utf-8');
+        $this->verifyPostAndCsrf();
+
+        if (!$this->checkPermission('them')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thêm kho mới!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
 
         try {
             $result = $this->model->themKho($_POST);
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-            $msg = $e->getMessage();
-            if (strpos($msg, 'Lỗi truy vấn') === 0) {
-                $msg = 'Không thể lưu thông tin kho do lỗi hệ thống';
-            }
-            $result = ['success' => false, 'message' => $msg];
+            echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
-
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($result);
         exit();
     }
 
+    /**
+     * AJAX Action: Cập nhật thông tin kho (UC 5.1)
+     */
     public function capNhatKho() {
-        $this->verifyCSRF();
+        header('Content-Type: application/json; charset=utf-8');
+        $this->verifyPostAndCsrf();
+
+        if (!$this->checkPermission('sua')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền cập nhật thông tin kho!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
 
         try {
             $result = $this->model->capNhatKho($_POST);
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-            $msg = $e->getMessage();
-            if (strpos($msg, 'Lỗi truy vấn') === 0) {
-                $msg = 'Không thể cập nhật thông tin kho do lỗi hệ thống';
-            }
-            $result = ['success' => false, 'message' => $msg];
+            echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
-
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($result);
         exit();
     }
 
+    /**
+     * AJAX Action: Vô hiệu hóa kho (UC 5.1)
+     */
     public function voHieuHoaKho() {
-        $this->verifyCSRF();
+        header('Content-Type: application/json; charset=utf-8');
+        $this->verifyPostAndCsrf();
+
+        if (!$this->checkPermission('disable')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền vô hiệu hóa kho!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
 
         try {
             $maKho = $_POST['maKho'] ?? '';
             $result = $this->model->voHieuHoaKho($maKho);
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-            $msg = $e->getMessage();
-            if (strpos($msg, 'Lỗi truy vấn') === 0) {
-                $msg = 'Không thể vô hiệu hóa kho do lỗi hệ thống';
-            }
-            $result = ['success' => false, 'message' => $msg];
+            echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
+        exit();
+    }
+
+    /**
+     * AJAX Action: Kích hoạt lại kho sang trạng thái Hoạt động
+     */
+    public function kichHoatLaiKho() {
+        header('Content-Type: application/json; charset=utf-8');
+        $this->verifyPostAndCsrf();
+
+        if (!$this->checkPermission('sua')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền kích hoạt lại kho!'], JSON_UNESCAPED_UNICODE);
+            exit();
         }
 
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($result);
+        try {
+            $maKho = $_POST['maKho'] ?? '';
+            $result = $this->model->kichHoatLaiKho($maKho);
+            echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
         exit();
     }
 }
