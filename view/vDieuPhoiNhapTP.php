@@ -272,15 +272,8 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <div class="text-xs text-slate-500">
-                    <?php if ($tenNguoiDieuPhoi !== '' || $maNguoiDieuPhoi !== ''): ?>
-                        Người điều phối:
-                        <strong class="text-slate-800">
-                            <?= htmlspecialchars(trim($tenNguoiDieuPhoi . ($maNguoiDieuPhoi !== '' ? " ($maNguoiDieuPhoi)" : '')), ENT_QUOTES, 'UTF-8') ?>
-                        </strong>
-                        •
-                    <?php endif; ?>
-                    Trạng thái lệnh sinh ra: <strong class="text-amber-700">Chờ nhập kho</strong>
+                <div id="dpOrderStatusInfo" class="text-xs text-slate-500">
+                    Mã lệnh điều phối: <strong class="text-slate-700">Tự động sinh khi xác nhận</strong> &middot; Trạng thái lệnh sinh ra: <strong class="text-amber-700">Chờ nhập kho</strong>
                 </div>
 
                 <div class="flex items-center gap-2.5">
@@ -576,7 +569,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         }
 
         const isDispatched = (req.trangThai === 'Đã điều phối' || req.trangThai === 'Hoàn tất');
-        lotMeta.innerHTML = `Phiếu đang xử lý: <strong class="text-slate-800">${escapeHtml(req.maPhieuYeuCau)}</strong>`;
+        lotMeta.innerHTML = '';
 
         detailBody.innerHTML = `
             <div class="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">
@@ -693,6 +686,33 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         ghiChuInput.value = req.lyDoGiaiTrinh || '';
         ghiChuInput.disabled = isDispatched || actionableLotCount === 0;
         btnReset.disabled = isDispatched || actionableLotCount === 0;
+
+        const statusInfoEl = document.getElementById('dpOrderStatusInfo');
+        if (statusInfoEl) {
+            const maLenhList = [];
+            const trangThaiLenhList = [];
+            if (Array.isArray(req.dsMaLenhMoi) && req.dsMaLenhMoi.length > 0) {
+                req.dsMaLenhMoi.forEach(m => {
+                    if (m && !maLenhList.includes(m)) maLenhList.push(m);
+                });
+            }
+            dsLo.forEach(lo => {
+                if (lo.maLenhDieuPhoi && !maLenhList.includes(lo.maLenhDieuPhoi)) {
+                    maLenhList.push(lo.maLenhDieuPhoi);
+                }
+                if (lo.trangThaiLenh && !trangThaiLenhList.includes(lo.trangThaiLenh)) {
+                    trangThaiLenhList.push(lo.trangThaiLenh);
+                }
+            });
+
+            if (maLenhList.length > 0) {
+                const statusLabel = trangThaiLenhList.length > 0 ? trangThaiLenhList.join(', ') : 'Chờ nhập kho';
+                const statusCls = statusLabel === 'Hoàn tất nhập kho' ? 'text-emerald-700' : 'text-amber-700';
+                statusInfoEl.innerHTML = `Mã lệnh điều phối: <strong class="text-slate-800">${escapeHtml(maLenhList.join(', '))}</strong> &middot; Trạng thái lệnh: <strong class="${statusCls}">${escapeHtml(statusLabel)}</strong>`;
+            } else {
+                statusInfoEl.innerHTML = `Mã lệnh điều phối: <strong class="text-slate-700">Tự động sinh khi xác nhận</strong> &middot; Trạng thái lệnh sinh ra: <strong class="text-amber-700">Chờ nhập kho</strong>`;
+            }
+        }
 
         if (isDispatched) {
             btnSubmit.disabled = true;

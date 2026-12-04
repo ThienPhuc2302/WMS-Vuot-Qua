@@ -43,14 +43,13 @@
         trend: null,
         warehouse: null,
         fefo: null,
-        risk: null,
-        stockMin: null
+        risk: null
     };
 
     const state = {
         data: null,
         trendMode: 'all',
-        stockMinMode: 'risk',
+        fefoMode: 'all',
         isLoading: false,
         activeController: null,
         drawer: {
@@ -568,35 +567,37 @@
         const kpis = d.kpis || {};
         const comparePrev = Boolean(d.filters && d.filters.comparePrev);
 
-        // 1. DIO
+        // 1. Tổng Nhập – Xuất trong kỳ
         const dio = kpis.dio || {};
         const dioValEl = $('bcKpiDioVal');
         const dioSubEl = $('bcKpiDioSub');
         const dioBadgeEl = $('bcKpiDioBadge');
+        const nxBarNhap = $('bcNxBarNhap');
+        const nxBarXuat = $('bcNxBarXuat');
+
+        const tongNhapKy = toNum(dio.tongNhapKy, 0);
+        const tongXuatKy = toNum(dio.tongXuatKy, 0);
+        const tongLuuChuyen = tongNhapKy + tongXuatKy;
+        const nhapPct = tongLuuChuyen > 0 ? (tongNhapKy / tongLuuChuyen) * 100 : 0;
+        const xuatPct = tongLuuChuyen > 0 ? (tongXuatKy / tongLuuChuyen) * 100 : 0;
 
         if (dioValEl) {
-            dioValEl.textContent = (dio.value !== null && dio.value !== undefined && Number.isFinite(Number(dio.value)))
-                ? `${fmtDec(dio.value, 1)} ngày`
-                : '—';
+            dioValEl.textContent = `${fmtNum(tongNhapKy, 0)} / ${fmtNum(tongXuatKy, 0)}`;
         }
         if (dioBadgeEl) {
-            if (comparePrev && dio.deltaDays !== null && dio.deltaDays !== undefined && Number.isFinite(Number(dio.deltaDays))) {
-                const delta = Number(dio.deltaDays);
-                if (delta < -0.05) {
-                    setBadge(dioBadgeEl, `▼ -${fmtDec(Math.abs(delta), 1)}n`, 'teal');
-                } else if (delta > 0.05) {
-                    setBadge(dioBadgeEl, `▲ +${fmtDec(delta, 1)}n`, 'amber');
-                } else {
-                    setBadge(dioBadgeEl, 'Ổn định', 'slate');
-                }
-            } else {
-                setBadge(dioBadgeEl, `TB ${fmtCompact(dio.xuatTBNgay)}/n`, 'indigo');
-            }
+            setBadge(dioBadgeEl, `TB ${fmtDec(dio.xuatTBNgay, 1)}/n`, 'indigo');
         }
         if (dioSubEl) {
-            dioSubEl.textContent = `Tồn ${fmtCompact(dio.tongTonHienTai)} · Xuất kỳ ${fmtCompact(dio.tongXuatKy)} · Nhập ${fmtCompact(dio.tongNhapKy)}`;
+            dioSubEl.textContent = `Tồn hiện tại: ${fmtCompact(dio.tongTonHienTai)}`;
         }
-        renderSparkline('sparkDio', 'bcSparkDio', dio.sparkline, COLORS.indigo, ' ngày');
+        if (nxBarNhap) {
+            nxBarNhap.style.width = `${nhapPct}%`;
+            nxBarNhap.title = `Nhập kho: ${fmtNum(tongNhapKy, 0)} (${fmtDec(nhapPct, 1)}%)`;
+        }
+        if (nxBarXuat) {
+            nxBarXuat.style.width = `${xuatPct}%`;
+            nxBarXuat.title = `Xuất kho: ${fmtNum(tongXuatKy, 0)} (${fmtDec(xuatPct, 1)}%)`;
+        }
 
         // 2. Shelf Life Health (FEFO)
         const hsd = kpis.shelfLifeHealth || {};
@@ -703,13 +704,29 @@
         if (shrinkSubEl) {
             shrinkSubEl.textContent = `Hỏng ${fmtCompact(shrink.slHong)} · Hủy ${fmtCompact(shrink.slTieuHuy)} · Lệch âm ${fmtCompact(shrink.slLechAmKiemKe)}`;
         }
-        renderSparkline(
-            'sparkShrink',
-            'bcSparkShrink',
-            shrink.sparkline,
-            isOver ? COLORS.rose : COLORS.amber,
-            '%'
-        );
+        const slHong = Math.max(0, toNum(shrink.slHong, 0));
+        const slHuy = Math.max(0, toNum(shrink.slTieuHuy, 0));
+        const slLech = Math.max(0, toNum(shrink.slLechAmKiemKe, 0));
+        const tongHaoHut = slHong + slHuy + slLech;
+        const hongPct = tongHaoHut > 0 ? (slHong / tongHaoHut) * 100 : 0;
+        const huyPct = tongHaoHut > 0 ? (slHuy / tongHaoHut) * 100 : 0;
+        const lechPct = tongHaoHut > 0 ? (slLech / tongHaoHut) * 100 : 0;
+
+        const barHong = $('bcShrinkBarHong');
+        const barHuy = $('bcShrinkBarHuy');
+        const barLech = $('bcShrinkBarLech');
+        if (barHong) {
+            barHong.style.width = `${hongPct}%`;
+            barHong.title = `Hỏng: ${fmtNum(slHong, 0)} (${fmtDec(hongPct, 1)}%)`;
+        }
+        if (barHuy) {
+            barHuy.style.width = `${huyPct}%`;
+            barHuy.title = `Hủy: ${fmtNum(slHuy, 0)} (${fmtDec(huyPct, 1)}%)`;
+        }
+        if (barLech) {
+            barLech.style.width = `${lechPct}%`;
+            barLech.title = `Lệch âm: ${fmtNum(slLech, 0)} (${fmtDec(lechPct, 1)}%)`;
+        }
     }
 
     /* ---------------------------------------------------------------------
@@ -739,65 +756,29 @@
 
         const tf = (state.data && state.data.trendForecast) || {};
         const actual = Array.isArray(tf.series) ? tf.series : [];
-        const forecastRaw = Array.isArray(tf.duBao7Ngay) ? tf.duBao7Ngay : [];
         const mode = state.trendMode;
 
-        const hasForecastForMode = mode === 'all' && forecastRaw.length > 0;
-        const forecast = hasForecastForMode ? forecastRaw : [];
-
-        if (actual.length === 0 && forecast.length === 0) {
+        if (actual.length === 0) {
             setEmptyChart(chart, 'Chưa có dữ liệu nhập – xuất kho trong kỳ đã chọn');
             if (footer) footer.innerHTML = '<span>Không có phát sinh nhập – xuất trong kỳ.</span>';
             return;
         }
 
-        const dates = [
-            ...actual.map((d) => d.ngay),
-            ...forecast.map((d) => d.ngay)
-        ];
+        const dates = actual.map((d) => d.ngay);
 
         const actualMeta = actual.map((d) => {
             if (mode === 'nl') {
-                const nhap = toNum(d.nhapNL, 0);
-                const xuat = toNum(d.xuatNL, 0);
-                return { nhap, xuat, net: nhap - xuat, soPhieuNhap: d.soPhieuNhap, soPhieuXuat: d.soPhieuXuat, isForecast: false };
+                return { nhap: toNum(d.nhapNL, 0), xuat: toNum(d.xuatNL, 0), soPhieuNhap: d.soPhieuNhap, soPhieuXuat: d.soPhieuXuat };
             }
             if (mode === 'tp') {
-                const nhap = toNum(d.nhapTP, 0);
-                const xuat = toNum(d.xuatTP, 0);
-                return { nhap, xuat, net: nhap - xuat, soPhieuNhap: d.soPhieuNhap, soPhieuXuat: d.soPhieuXuat, isForecast: false };
+                return { nhap: toNum(d.nhapTP, 0), xuat: toNum(d.xuatTP, 0), soPhieuNhap: d.soPhieuNhap, soPhieuXuat: d.soPhieuXuat };
             }
-            const nhap = toNum(d.tongNhap, 0);
-            const xuat = toNum(d.tongXuat, 0);
-            const net = d.canCanRong !== undefined && d.canCanRong !== null ? toNum(d.canCanRong, nhap - xuat) : (nhap - xuat);
-            return { nhap, xuat, net, soPhieuNhap: d.soPhieuNhap, soPhieuXuat: d.soPhieuXuat, isForecast: false };
+            return { nhap: toNum(d.tongNhap, 0), xuat: toNum(d.tongXuat, 0), soPhieuNhap: d.soPhieuNhap, soPhieuXuat: d.soPhieuXuat };
         });
 
-        const forecastMeta = forecast.map((d) => ({
-            nhap: toNum(d.duBaoNhap, 0),
-            xuat: toNum(d.duBaoXuat, 0),
-            net: d.duBaoCanCanRong !== undefined && d.duBaoCanCanRong !== null
-                ? toNum(d.duBaoCanCanRong, 0)
-                : (toNum(d.duBaoNhap, 0) - toNum(d.duBaoXuat, 0)),
-            isForecast: true
-        }));
-
-        const actualLen = actual.length;
         const totalLen = dates.length;
-
-        const nhapActualSeries = dates.map((_, i) => (i < actualLen ? actualMeta[i].nhap : null));
-        const xuatActualSeries = dates.map((_, i) => (i < actualLen ? actualMeta[i].xuat : null));
-        const netActualSeries = dates.map((_, i) => (i < actualLen ? actualMeta[i].net : null));
-
-        const nhapForecastSeries = dates.map((_, i) => (i >= actualLen ? forecastMeta[i - actualLen].nhap : null));
-        const xuatForecastSeries = dates.map((_, i) => (i >= actualLen ? forecastMeta[i - actualLen].xuat : null));
-        // Anchor dashed forecast line to last actual point for visual continuity
-        const netForecastSeries = dates.map((_, i) => {
-            if (!hasForecastForMode) return null;
-            if (actualLen > 0 && i === actualLen - 1) return actualMeta[actualLen - 1].net;
-            if (i >= actualLen) return forecastMeta[i - actualLen].net;
-            return null;
-        });
+        const nhapActualSeries = actualMeta.map((m) => m.nhap);
+        const xuatActualSeries = actualMeta.map((m) => m.xuat);
 
         const seriesList = [
             {
@@ -805,7 +786,7 @@
                 type: 'bar',
                 data: nhapActualSeries,
                 barWidth: 'auto',
-                barMaxWidth: 16,
+                barMaxWidth: 18,
                 itemStyle: { color: COLORS.teal, borderRadius: [3, 3, 0, 0] }
             },
             {
@@ -813,79 +794,10 @@
                 type: 'bar',
                 data: xuatActualSeries,
                 barWidth: 'auto',
-                barMaxWidth: 16,
+                barMaxWidth: 18,
                 itemStyle: { color: COLORS.indigo, borderRadius: [3, 3, 0, 0] }
-            },
-            {
-                name: 'Cán cân ròng',
-                type: 'line',
-                data: netActualSeries,
-                smooth: 0.25,
-                symbol: 'circle',
-                symbolSize: 5,
-                lineStyle: { color: COLORS.amber, width: 2.5 },
-                itemStyle: { color: COLORS.amber }
             }
         ];
-
-        if (hasForecastForMode) {
-            seriesList.push(
-                {
-                    name: 'Dự báo Nhập (7n)',
-                    type: 'bar',
-                    data: nhapForecastSeries,
-                    barWidth: 'auto',
-                    barMaxWidth: 16,
-                    itemStyle: {
-                        color: 'rgba(13, 148, 136, 0.20)',
-                        borderColor: COLORS.teal,
-                        borderWidth: 1.5,
-                        borderType: 'dashed',
-                        borderRadius: [3, 3, 0, 0]
-                    }
-                },
-                {
-                    name: 'Dự báo Xuất (7n)',
-                    type: 'bar',
-                    data: xuatForecastSeries,
-                    barWidth: 'auto',
-                    barMaxWidth: 16,
-                    itemStyle: {
-                        color: 'rgba(37, 99, 235, 0.20)',
-                        borderColor: COLORS.indigo,
-                        borderWidth: 1.5,
-                        borderType: 'dashed',
-                        borderRadius: [3, 3, 0, 0]
-                    }
-                },
-                {
-                    name: 'Dự báo ròng (7n)',
-                    type: 'line',
-                    data: netForecastSeries,
-                    smooth: 0.25,
-                    symbol: 'emptyCircle',
-                    symbolSize: 5,
-                    lineStyle: { color: COLORS.slate, width: 2, type: 'dashed' },
-                    itemStyle: { color: COLORS.slate },
-                    markArea: {
-                        silent: true,
-                        itemStyle: { color: 'rgba(148, 163, 184, 0.11)' },
-                        label: {
-                            show: true,
-                            position: 'insideTop',
-                            color: COLORS.slate,
-                            fontSize: 10,
-                            fontWeight: 600,
-                            formatter: 'Dự báo 7 ngày'
-                        },
-                        data: [[
-                            { xAxis: forecast[0].ngay },
-                            { xAxis: forecast[forecast.length - 1].ngay }
-                        ]]
-                    }
-                }
-            );
-        }
 
         const startZoomPct = totalLen > 45 ? Math.round(((totalLen - 45) / totalLen) * 100) : 0;
 
@@ -901,7 +813,7 @@
             },
             tooltip: {
                 trigger: 'axis',
-                axisPointer: { type: 'cross', label: { backgroundColor: '#334155' } },
+                axisPointer: { type: 'shadow' },
                 backgroundColor: 'rgba(15, 23, 42, 0.94)',
                 borderWidth: 0,
                 padding: [8, 10],
@@ -911,23 +823,7 @@
                     if (list.length === 0) return '';
                     const idx = list[0].dataIndex;
                     const dateStr = dates[idx];
-                    const isForecast = idx >= actualLen;
-
-                    if (isForecast) {
-                        const fm = forecastMeta[idx - actualLen];
-                        const netSign = fm.net > 0 ? '+' : '';
-                        const netCol = fm.net >= 0 ? '#5EEAD4' : '#FDA4AF';
-                        return `
-                            <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(fmtDateVN(dateStr))} <span style="color:#CBD5E1;font-weight:500;">(Dự báo hồi quy)</span></div>
-                            <div><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${COLORS.teal};margin-right:6px;"></span>Dự báo Nhập: <b>${fmtNum(fm.nhap, 0)}</b></div>
-                            <div><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${COLORS.indigo};margin-right:6px;"></span>Dự báo Xuất: <b>${fmtNum(fm.xuat, 0)}</b></div>
-                            <div style="margin-top:3px;border-top:1px solid rgba(255,255,255,0.12);padding-top:3px;">Cán cân dự báo: <b style="color:${netCol};">${netSign}${fmtNum(fm.net, 0)}</b></div>
-                        `;
-                    }
-
                     const am = actualMeta[idx];
-                    const netSign = am.net > 0 ? '+' : '';
-                    const netCol = am.net >= 0 ? '#5EEAD4' : '#FDA4AF';
                     const docInfo = (am.soPhieuNhap !== undefined || am.soPhieuXuat !== undefined)
                         ? `<div style="margin-top:4px;font-size:11px;color:#CBD5E1;">Chứng từ: ${fmtNum(am.soPhieuNhap)} phiếu nhập · ${fmtNum(am.soPhieuXuat)} phiếu xuất</div>`
                         : '';
@@ -935,7 +831,6 @@
                         <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(fmtDateVN(dateStr))}</div>
                         <div><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${COLORS.teal};margin-right:6px;"></span>Nhập kho: <b>${fmtNum(am.nhap, 0)}</b></div>
                         <div><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${COLORS.indigo};margin-right:6px;"></span>Xuất kho: <b>${fmtNum(am.xuat, 0)}</b></div>
-                        <div style="margin-top:3px;border-top:1px solid rgba(255,255,255,0.12);padding-top:3px;">Cán cân ròng: <b style="color:${netCol};">${netSign}${fmtNum(am.net, 0)}</b></div>
                         ${docInfo}
                     `;
                 }
@@ -953,6 +848,7 @@
             },
             yAxis: {
                 type: 'value',
+                min: 0,
                 splitLine: { lineStyle: { color: '#F1F5F9', type: 'dashed' } },
                 axisLabel: {
                     color: COLORS.textMuted,
@@ -981,13 +877,13 @@
         if (footer) {
             const sumNhap = actualMeta.reduce((acc, r) => acc + r.nhap, 0);
             const sumXuat = actualMeta.reduce((acc, r) => acc + r.xuat, 0);
-            const modeLabel = mode === 'nl' ? 'Nguyên liệu' : (mode === 'tp' ? 'Thành phẩm' : 'Tất cả (kèm dự báo 7 ngày)');
-            const avgText = mode === 'all'
-                ? ` · TB/ngày: Nhập ${fmtCompact(tf.avgNhap)} | Xuất ${fmtCompact(tf.avgXuat)}`
-                : ' · Dự báo 7 ngày hiển thị ở chế độ Tất cả';
+            const avgNhapMode = actual.length > 0 ? sumNhap / actual.length : 0;
+            const avgXuatMode = actual.length > 0 ? sumXuat / actual.length : 0;
+            const modeLabel = mode === 'nl' ? 'Nguyên liệu' : (mode === 'tp' ? 'Thành phẩm' : 'Tất cả');
+            const avgText = ` · TB/ngày: Nhập ${fmtCompact(avgNhapMode)} | Xuất ${fmtCompact(avgXuatMode)}`;
             footer.innerHTML = `
                 <span>Chế độ: <strong class="text-slate-700">${escapeHtml(modeLabel)}</strong>${escapeHtml(avgText)}</span>
-                <span>Tổng kỳ: <strong class="text-teal-700">+${fmtCompact(sumNhap)}</strong> / <strong class="text-indigo-700">-${fmtCompact(sumXuat)}</strong></span>
+                <span>Tổng kỳ: Nhập <strong class="text-teal-700">${fmtCompact(sumNhap)}</strong> / Xuất <strong class="text-indigo-700">${fmtCompact(sumXuat)}</strong></span>
             `;
         }
     }
@@ -995,17 +891,6 @@
     /* ---------------------------------------------------------------------
      * Chart 2: Warehouse Capacity Pressure (Horizontal Bar + Cross-Filter)
      * ------------------------------------------------------------------ */
-
-    function formatWarehouseForecast(item) {
-        const pct = toNum(item.tyLeLapDay, 0);
-        const days = item.duBaoSoNgayCham90;
-        if (days !== null && days !== undefined && Number.isFinite(Number(days)) && Number(days) > 0) {
-            return `~${Math.round(Number(days))}n chạm 90%`;
-        }
-        if (pct >= 90) return 'Đã chạm ngưỡng 90%';
-        if (item.trangThaiDuBao) return String(item.trangThaiDuBao);
-        return toNum(item.tocDoTangRongNgay, 0) <= 0 ? 'Đang giải phóng' : 'Ổn định';
-    }
 
     function renderChartWarehouse() {
         const chart = getChart('warehouse', 'bcChartWarehouse');
@@ -1027,10 +912,16 @@
             const baseColor = pct >= 85 ? COLORS.rose : (pct >= 70 ? COLORS.amber : COLORS.indigo);
             const isSelected = activeKho !== 'ALL' && activeKho === w.maKho;
             const isDimmed = activeKho !== 'ALL' && activeKho !== w.maKho;
+            const isInside = pct >= 55;
 
             return {
                 value: pct,
                 raw: w,
+                label: {
+                    position: isInside ? 'insideRight' : 'right',
+                    color: isInside ? '#FFFFFF' : COLORS.textDark,
+                    fontWeight: isInside ? 600 : 500
+                },
                 itemStyle: {
                     color: baseColor,
                     borderRadius: [0, 4, 4, 0],
@@ -1043,7 +934,7 @@
 
         chart.setOption({
             animationDuration: 350,
-            grid: { left: 16, right: 105, top: 30, bottom: 16, containLabel: true },
+            grid: { left: 16, right: 36, top: 30, bottom: 16, containLabel: true },
             tooltip: {
                 trigger: 'axis',
                 axisPointer: { type: 'shadow' },
@@ -1056,14 +947,11 @@
                     const p = Array.isArray(params) ? params[0] : params;
                     const w = p && p.data && p.data.raw;
                     if (!w) return '';
-                    const net = toNum(w.tocDoTangRongNgay, 0);
-                    const netSign = net > 0 ? '+' : '';
                     return `
                         <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(w.tenKho)} (${escapeHtml(w.maKho)})</div>
                         <div style="font-size:11px;color:#CBD5E1;margin-bottom:4px;">${escapeHtml(w.loaiKho)} · ${escapeHtml(w.trangThai)}</div>
                         <div>Lấp đầy: <b>${fmtDec(w.tyLeLapDay, 1)}%</b> (${fmtNum(w.sucChuaHienTai)} / ${fmtNum(w.sucChuaToiDa)})</div>
                         <div>Nhập TB: <b>${fmtDec(w.nhapTBNgay, 1)}</b>/n · Xuất TB: <b>${fmtDec(w.xuatTBNgay, 1)}</b>/n</div>
-                        <div>Tăng ròng: <b>${netSign}${fmtDec(net, 1)}</b>/n · Dự báo: <b>${escapeHtml(formatWarehouseForecast(w))}</b></div>
                         <div style="margin-top:5px;font-size:11px;color:#93C5FD;">Nhấp để ${activeKho === w.maKho ? 'bỏ lọc kho này' : 'lọc chéo toàn Dashboard theo kho'}</div>
                     `;
                 }
@@ -1104,15 +992,10 @@
                         const w = p.data && p.data.raw;
                         if (!w) return '';
                         const pctText = `${fmtDec(w.tyLeLapDay, 1)}%`;
-                        const days = w.duBaoSoNgayCham90;
-                        if (days !== null && days !== undefined && Number.isFinite(Number(days)) && Number(days) > 0) {
-                            return `${pctText} (~${Math.round(Number(days))}n)`;
+                        if (w.trangThai && w.trangThai !== 'Hoạt động') {
+                            return `${pctText} (${w.trangThai})`;
                         }
-                        if (toNum(w.tyLeLapDay, 0) >= 90) {
-                            return `${pctText} (≥90%)`;
-                        }
-                        const status = w.trangThaiDuBao ? String(w.trangThaiDuBao) : (toNum(w.tocDoTangRongNgay, 0) <= 0 ? 'Đang giải phóng' : 'Ổn định');
-                        return `${pctText} (${status})`;
+                        return pctText;
                     }
                 },
                 markLine: {
@@ -1156,71 +1039,92 @@
     }
 
     /* ---------------------------------------------------------------------
-     * Chart 3: FEFO Aging 100% Stacked Bar + Drill-Through
+     * Chart 3: FEFO Aging Donut Chart + Drill-Through
      * ------------------------------------------------------------------ */
 
+    function updateFefoModeButtons() {
+        document.querySelectorAll('.bc-fefo-mode[data-mode]').forEach((btn) => {
+            const mode = btn.getAttribute('data-mode');
+            const active = mode === state.fefoMode;
+            btn.classList.remove('bg-white', 'text-indigo-600', 'border-indigo-600', 'border-slate-200');
+            btn.classList.toggle('bg-indigo-600', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('font-semibold', active);
+            btn.classList.toggle('shadow-sm', active);
+            btn.classList.toggle('bg-transparent', !active);
+            btn.classList.toggle('text-slate-600', !active);
+            btn.classList.toggle('font-medium', !active);
+        });
+    }
+
     function renderChartFefo() {
+        updateFefoModeButtons();
         const chart = getChart('fefo', 'bcChartFefo');
         if (!chart) return;
 
         const fefo = (state.data && state.data.fefoAging) || {};
         const nl = fefo.NguyenLieu || {};
         const tp = fefo.ThanhPham || {};
-        const totalAll = toNum(nl.tongSL, 0) + toNum(tp.tongSL, 0);
+        const mode = state.fefoMode;
+        const buckets = ['quaHan', 'khanCap14', 'canHan30', 'anToan'];
 
-        if (totalAll <= 0) {
+        const modeLabel = mode === 'nl' ? 'Nguyên liệu' : (mode === 'tp' ? 'Thành phẩm' : 'Tất cả');
+        const modeLoaiFilter = mode === 'nl' ? 'Nguyên liệu' : (mode === 'tp' ? 'Thành phẩm' : 'ALL');
+
+        let totalSL = 0;
+        let totalLots = 0;
+        const pieData = buckets.map((bKey) => {
+            const meta = FEFO_META[bKey];
+            const nlB = (nl && nl[bKey]) || { sl: 0, soLo: 0 };
+            const tpB = (tp && tp[bKey]) || { sl: 0, soLo: 0 };
+            let sl = 0;
+            let soLo = 0;
+            if (mode === 'nl') {
+                sl = toNum(nlB.sl, 0);
+                soLo = toNum(nlB.soLo, 0);
+            } else if (mode === 'tp') {
+                sl = toNum(tpB.sl, 0);
+                soLo = toNum(tpB.soLo, 0);
+            } else {
+                sl = toNum(nlB.sl, 0) + toNum(tpB.sl, 0);
+                soLo = toNum(nlB.soLo, 0) + toNum(tpB.soLo, 0);
+            }
+            totalSL += sl;
+            totalLots += soLo;
+            return {
+                name: meta.label,
+                value: sl,
+                sl,
+                soLo,
+                nhomHSD: bKey,
+                bucketLabel: meta.label,
+                loaiHangFilter: modeLoaiFilter,
+                loaiHangLabel: modeLabel,
+                itemStyle: { color: meta.color },
+                label: { show: sl > 0 },
+                labelLine: { show: sl > 0 }
+            };
+        });
+
+        if (totalSL <= 0) {
             setEmptyChart(chart, 'Không có lô tồn kho có hạn sử dụng');
             return;
         }
 
-        const groups = [
-            { key: 'NguyenLieu', label: 'Nguyên liệu', obj: nl },
-            { key: 'ThanhPham', label: 'Thành phẩm', obj: tp }
-        ];
-        const buckets = ['quaHan', 'khanCap14', 'canHan30', 'anToan'];
-
-        const seriesList = buckets.map((bKey) => {
-            const meta = FEFO_META[bKey];
-            return {
-                name: meta.label,
-                type: 'bar',
-                stack: 'fefo100',
-                barMaxWidth: 58,
-                cursor: 'pointer',
-                itemStyle: { color: meta.color },
-                label: {
-                    show: true,
-                    position: 'inside',
-                    color: '#FFFFFF',
-                    fontSize: 11,
-                    fontWeight: 600,
-                    formatter: (p) => {
-                        const val = toNum(p.value, 0);
-                        return val >= 7 ? `${fmtDec(val, 1)}%` : '';
-                    }
-                },
-                data: groups.map((g) => {
-                    const bucket = (g.obj && g.obj[bKey]) || { sl: 0, pct: 0, soLo: 0 };
-                    return {
-                        value: Math.min(100, Math.max(0, toNum(bucket.pct, 0))),
-                        sl: toNum(bucket.sl, 0),
-                        soLo: toNum(bucket.soLo, 0),
-                        tongSL: toNum(g.obj && g.obj.tongSL, 0),
-                        loaiHang: g.label,
-                        nhomHSD: bKey,
-                        bucketLabel: meta.label
-                    };
-                })
-            };
+        pieData.forEach((item) => {
+            item.tongSL = totalSL;
+            item.pct = totalSL > 0 ? (item.sl / totalSL) * 100 : 0;
         });
 
         chart.setOption({
             animationDuration: 350,
-            grid: { left: 12, right: 16, top: 24, bottom: 52, containLabel: true },
             legend: {
                 bottom: 0,
-                itemWidth: 11,
-                itemHeight: 8,
+                left: 'center',
+                icon: 'roundRect',
+                itemWidth: 10,
+                itemHeight: 10,
+                itemGap: 12,
                 textStyle: { fontSize: 11, color: COLORS.textMuted }
             },
             tooltip: {
@@ -1233,36 +1137,74 @@
                 formatter: (p) => {
                     const d = p.data || {};
                     return `
-                        <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(d.loaiHang)} — ${escapeHtml(d.bucketLabel)}</div>
-                        <div>Tỷ trọng: <b>${fmtDec(d.value, 1)}%</b></div>
+                        <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(d.loaiHangLabel)} — ${escapeHtml(d.bucketLabel)}</div>
+                        <div>Tỷ trọng: <b>${fmtDec(d.pct, 1)}%</b></div>
                         <div>Số lượng tồn: <b>${fmtNum(d.sl)}</b> / ${fmtNum(d.tongSL)}</div>
                         <div>Số lô hàng: <b>${fmtNum(d.soLo)} lô</b></div>
                         <div style="margin-top:5px;font-size:11px;color:#93C5FD;">Nhấp để xem chi tiết các lô</div>
                     `;
                 }
             },
-            xAxis: {
-                type: 'category',
-                data: groups.map((g) => g.label),
-                axisLine: { lineStyle: { color: COLORS.gridBorder } },
-                axisTick: { show: false },
-                axisLabel: { color: COLORS.textDark, fontSize: 12, fontWeight: 600 }
-            },
-            yAxis: {
-                type: 'value',
-                min: 0,
-                max: 100,
-                splitLine: { lineStyle: { color: '#F1F5F9', type: 'dashed' } },
-                axisLabel: { color: COLORS.textMuted, fontSize: 10, formatter: '{value}%' }
-            },
-            series: seriesList
+            graphic: [{
+                type: 'group',
+                left: 'center',
+                top: '39%',
+                children: [
+                    {
+                        type: 'text',
+                        left: 'center',
+                        top: 0,
+                        style: {
+                            text: `${fmtNum(totalLots)} lô`,
+                            fill: COLORS.textDark,
+                            font: '700 20px Inter, system-ui, -apple-system, sans-serif',
+                            textAlign: 'center'
+                        }
+                    },
+                    {
+                        type: 'text',
+                        left: 'center',
+                        top: 25,
+                        style: {
+                            text: 'Tổng lô tồn',
+                            fill: COLORS.textMuted,
+                            font: '500 11px Inter, system-ui, -apple-system, sans-serif',
+                            textAlign: 'center'
+                        }
+                    }
+                ]
+            }],
+            series: [{
+                name: 'Phân bổ hạn sử dụng',
+                type: 'pie',
+                radius: ['52%', '76%'],
+                center: ['50%', '45%'],
+                avoidLabelOverlap: true,
+                cursor: 'pointer',
+                itemStyle: {
+                    borderRadius: 6,
+                    borderColor: '#FFFFFF',
+                    borderWidth: 2
+                },
+                label: {
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: COLORS.textDark,
+                    formatter: (p) => (p.percent > 0 ? `${fmtDec(p.percent, 1)}%` : '')
+                },
+                labelLine: {
+                    length: 10,
+                    length2: 8
+                },
+                data: pieData
+            }]
         }, true);
 
         chart.off('click');
         chart.on('click', (params) => {
             const d = params && params.data;
-            if (!d || !d.loaiHang || !d.nhomHSD) return;
-            openFefoDrawer(d.loaiHang, d.nhomHSD, d.bucketLabel);
+            if (!d || !d.nhomHSD) return;
+            openFefoDrawer(d.loaiHangFilter || 'ALL', d.nhomHSD, d.bucketLabel);
         });
     }
 
@@ -1371,148 +1313,61 @@
     }
 
     /* ---------------------------------------------------------------------
-     * Chart 5: Cảnh báo Tồn kho so với Định mức Tối thiểu (Horizontal Bar)
+     * Top Exported Items Table (Merged TP + NL, 3 compact columns)
      * ------------------------------------------------------------------ */
 
-    function updateStockMinModeButtons() {
-        document.querySelectorAll('.bc-stock-min-mode[data-mode]').forEach((btn) => {
-            const mode = btn.getAttribute('data-mode');
-            const active = mode === state.stockMinMode;
-            btn.classList.remove('bg-white', 'text-indigo-600', 'border-indigo-600', 'border-slate-200');
-            btn.classList.toggle('bg-indigo-600', active);
-            btn.classList.toggle('text-white', active);
-            btn.classList.toggle('font-semibold', active);
-            btn.classList.toggle('shadow-sm', active);
-            btn.classList.toggle('bg-transparent', !active);
-            btn.classList.toggle('text-slate-600', !active);
-            btn.classList.toggle('font-medium', !active);
-        });
-    }
-
-    function renderChartStockMin() {
-        updateStockMinModeButtons();
-        const tbody = $('bcStockMinTableBody');
-        const footer = $('bcStockMinFooter');
-        const colDiff = $('bcStockMinColDiff');
+    function renderTopExportTable() {
+        const tbody = $('bcTopExportTableBody');
+        const footer = $('bcTopExportFooter');
         if (!tbody) return;
 
-        const rawItems = Array.isArray(state.data && state.data.inventoryMatrix) ? state.data.inventoryMatrix : [];
-        const validItems = rawItems
-            .filter((i) => toNum(i.dinhMucMin, 0) > 0)
-            .map((i) => {
-                const ton = Math.max(0, toNum(i.tonHienTai, 0));
-                const min = toNum(i.dinhMucMin, 0);
-                const tyLeMin = (ton / min) * 100;
-                return Object.assign({}, i, {
-                    tonHienTai: ton,
-                    dinhMucMin: min,
-                    tyLeMin: tyLeMin
-                });
-            });
+        const items = Array.isArray(state.data && state.data.topExportItems)
+            ? state.data.topExportItems
+            : [];
 
-        if (validItems.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="py-12 text-center text-slate-400">Chưa có mặt hàng nào được thiết lập định mức tối thiểu (Min &gt; 0)</td></tr>';
-            if (footer) footer.innerHTML = '<span>Chưa có dữ liệu định mức Min.</span>';
+        if (items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" class="py-12 text-center text-slate-400">Chưa có dữ liệu xuất kho trong kỳ đã chọn</td></tr>';
+            if (footer) {
+                footer.innerHTML = '<span>Phát sinh xuất: <strong class="text-slate-700">0 mặt hàng</strong></span>';
+            }
             return;
         }
 
-        const isRiskMode = state.stockMinMode === 'risk';
-        if (colDiff) {
-            colDiff.textContent = isRiskMode ? 'Chênh lệch' : 'Tồn dư / Tỷ lệ';
-        }
+        const maxExport = Math.max(...items.map((i) => toNum(i.tongXuat, 0)), 1);
 
-        let fullItems = [];
-        if (isRiskMode) {
-            fullItems = validItems
-                .filter((i) => i.tonHienTai < i.dinhMucMin)
-                .map((i) => Object.assign({}, i, { thieuHut: i.dinhMucMin - i.tonHienTai }))
-                .sort((a, b) => b.thieuHut - a.thieuHut);
-        } else {
-            fullItems = validItems
-                .filter((i) => i.tonHienTai >= i.dinhMucMin)
-                .sort((a, b) => b.tyLeMin - a.tyLeMin);
-        }
-        const displayItems = fullItems.slice(0, 8);
+        tbody.innerHTML = items.map((item) => {
+            const tongXuat = toNum(item.tongXuat, 0);
+            const soPhieu = toNum(item.soPhieu, 0);
+            const tonHienTai = toNum(item.tonHienTai, 0);
+            const barPct = Math.min(100, Math.max(4, (tongXuat / maxExport) * 100));
+            const isNL = item.loai === 'Nguyên liệu';
+            const barColor = isNL ? 'bg-teal-600' : 'bg-indigo-600';
+            const dvt = item.donViTinh ? ` <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(item.donViTinh)}</span>` : '';
 
-        if (displayItems.length === 0) {
-            const emptyMsg = isRiskMode
-                ? 'Không có mặt hàng nào dưới định mức tối thiểu (Min)'
-                : 'Không có mặt hàng nào tồn vượt định mức tối thiểu (Min)';
-            tbody.innerHTML = `<tr><td colspan="4" class="py-12 text-center text-slate-400">${emptyMsg}</td></tr>`;
-        } else {
-            tbody.innerHTML = displayItems.map((item) => {
-                const pct = item.tyLeMin;
-                const barPct = item.tonHienTai <= 0 ? 0 : Math.min(100, Math.max(4, pct));
-                const barColor = pct < 100 ? 'bg-rose-500' : (pct <= 130 ? 'bg-emerald-500' : 'bg-sky-500');
-
-                let diffHtml = '';
-                if (isRiskMode) {
-                    const thieu = Math.max(0, item.dinhMucMin - item.tonHienTai);
-                    diffHtml = `<span class="font-bold text-rose-700 tabular-nums">-${fmtNum(thieu)}</span>`;
-                } else {
-                    const du = item.tonHienTai - item.dinhMucMin;
-                    diffHtml = `
-                        <div class="font-bold text-sky-700 tabular-nums">+${fmtNum(du)}</div>
-                        <div class="text-[10px] text-slate-400 tabular-nums">${fmtNum(Math.round(pct))}%</div>
-                    `;
-                }
-
-                let dotColor = 'bg-sky-500';
-                let statusText = 'Tồn cao';
-                if (item.tonHienTai <= 0) {
-                    dotColor = 'bg-rose-500';
-                    statusText = 'Hết hàng';
-                } else if (item.tonHienTai < item.dinhMucMin) {
-                    dotColor = 'bg-amber-500';
-                    statusText = 'Dưới Min';
-                } else if (pct <= 130) {
-                    dotColor = 'bg-emerald-500';
-                    statusText = 'An toàn';
-                }
-
-                const badgeHtml = `
-                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
-                        <span class="w-2 h-2 rounded-full ${dotColor}"></span>
-                        <span>${statusText}</span>
-                    </span>
-                `;
-
-                const dvt = item.donViTinh ? ` <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(item.donViTinh)}</span>` : '';
-
-                return `
-                    <tr class="hover:bg-slate-50 transition-colors">
-                        <td class="py-2 px-2.5 align-middle">
-                            <div class="font-semibold text-slate-800 leading-snug">${escapeHtml(item.ten || item.ma)}</div>
-                            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(item.ma)} · ${escapeHtml(item.loai || '')}</div>
-                        </td>
-                        <td class="py-2 px-2.5 align-middle">
-                            <div class="text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">${fmtNum(item.tonHienTai)} / ${fmtNum(item.dinhMucMin)}${dvt}</div>
-                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5">
-                                <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${barPct.toFixed(1)}%"></div>
-                            </div>
-                        </td>
-                        <td class="py-2 px-2.5 text-right align-middle whitespace-nowrap">${diffHtml}</td>
-                        <td class="py-2 px-2.5 text-right align-middle whitespace-nowrap">${badgeHtml}</td>
-                    </tr>
-                `;
-            }).join('');
-        }
+            return `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="py-2 px-2 align-middle">
+                        <div class="font-semibold text-slate-800 leading-snug">${escapeHtml(item.ten || item.ma)}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(item.ma)} · ${escapeHtml(item.loai || '')}</div>
+                    </td>
+                    <td class="py-2 px-2 align-middle">
+                        <div class="flex items-baseline justify-between gap-1.5 whitespace-nowrap">
+                            <span class="text-xs font-semibold text-slate-800 tabular-nums">${fmtNum(tongXuat, 0)}${dvt}</span>
+                            <span class="text-[10px] text-slate-400 tabular-nums">${fmtNum(soPhieu, 0)} phiếu</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5">
+                            <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${barPct.toFixed(1)}%"></div>
+                        </div>
+                    </td>
+                    <td class="py-2 px-2 text-right align-middle whitespace-nowrap">
+                        <span class="font-medium text-slate-700 tabular-nums">${fmtNum(tonHienTai, 0)}</span>${dvt}
+                    </td>
+                </tr>
+            `;
+        }).join('');
 
         if (footer) {
-            const belowMinCount = validItems.filter((i) => i.tyLeMin < 100).length;
-            const nearMinCount = validItems.filter((i) => i.tyLeMin >= 100 && i.tyLeMin <= 130).length;
-            footer.innerHTML = `
-                <span>Dưới Min (&lt;100%): <strong class="${belowMinCount > 0 ? 'text-rose-600' : 'text-teal-700'}">${belowMinCount} mặt hàng</strong> · Cận ngưỡng (100–130%): <strong class="text-amber-600">${nearMinCount}</strong></span>
-                <button type="button" id="bcBtnStockMinViewAll"
-                    class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline inline-flex items-center gap-1 cursor-pointer no-print">
-                    <span>Xem tất cả (${fullItems.length})</span>
-                    <span aria-hidden="true">&rarr;</span>
-                </button>
-            `;
-            const btnViewAll = $('bcBtnStockMinViewAll');
-            if (btnViewAll) {
-                btnViewAll.addEventListener('click', () => openStockMinDrawer(state.stockMinMode));
-            }
+            footer.innerHTML = `<span>Phát sinh xuất: <strong class="text-slate-700">${fmtNum(items.length)} mặt hàng</strong></span>`;
         }
     }
 
@@ -1522,14 +1377,15 @@
 
     function openFefoDrawer(loaiHang, nhomHSD, bucketLabel) {
         const all = Array.isArray(state.data && state.data.dsLoCanHan) ? state.data.dsLoCanHan : [];
-        const rows = all.filter((r) => r.loaiHang === loaiHang && r.nhomHSD === nhomHSD);
+        const rows = all.filter((r) => (loaiHang === 'ALL' || r.loaiHang === loaiHang) && r.nhomHSD === nhomHSD);
+        const scopeText = loaiHang === 'ALL' ? 'Tất cả' : loaiHang;
 
         state.drawer = {
             open: true,
             type: 'fefo',
-            title: `Chi tiết lô hàng — ${loaiHang}`,
+            title: `Chi tiết lô hàng — ${scopeText}`,
             subtitle: `Danh sách lô thuộc nhóm ${bucketLabel} theo điều kiện lọc hiện tại`,
-            badge: `${loaiHang} · ${bucketLabel}`,
+            badge: `${scopeText} · ${bucketLabel}`,
             rows,
             filteredRows: rows.slice(),
             search: '',
@@ -1555,44 +1411,6 @@
             title: `Hồ sơ rủi ro — ${groupLabel}${filterSuffix}`,
             subtitle: `Nhóm ${groupLabel}${filterSuffix}`,
             badge: `${groupLabel}${filterSuffix}`,
-            rows,
-            filteredRows: rows.slice(),
-            search: '',
-            page: 1,
-            pageSize: 10
-        };
-        openDrawerUI();
-    }
-
-    function openStockMinDrawer(mode) {
-        const rawItems = Array.isArray(state.data && state.data.inventoryMatrix) ? state.data.inventoryMatrix : [];
-        const validItems = rawItems
-            .filter((i) => toNum(i.dinhMucMin, 0) > 0)
-            .map((i) => {
-                const ton = Math.max(0, toNum(i.tonHienTai, 0));
-                const min = toNum(i.dinhMucMin, 0);
-                return Object.assign({}, i, {
-                    tonHienTai: ton,
-                    dinhMucMin: min,
-                    tyLeMin: (ton / min) * 100,
-                    thieuHut: min - ton
-                });
-            });
-
-        const isRisk = mode === 'risk';
-        const rows = isRisk
-            ? validItems.filter((i) => i.tonHienTai < i.dinhMucMin).sort((a, b) => b.thieuHut - a.thieuHut)
-            : validItems.filter((i) => i.tonHienTai >= i.dinhMucMin).sort((a, b) => b.tyLeMin - a.tyLeMin);
-
-        state.drawer = {
-            open: true,
-            type: 'stock_min',
-            stockMinMode: mode,
-            title: isRisk ? 'Danh sách cảnh báo thiếu hụt tồn kho' : 'Danh sách mặt hàng tồn đạt / vượt định mức',
-            subtitle: isRisk
-                ? 'Toàn bộ mặt hàng có tồn hiện tại dưới định mức tối thiểu (Min)'
-                : 'Toàn bộ mặt hàng có tồn hiện tại đạt hoặc vượt định mức tối thiểu (Min)',
-            badge: isRisk ? 'Nguy cơ đứt hàng' : 'Tồn dư cao nhất',
             rows,
             filteredRows: rows.slice(),
             search: '',
@@ -1664,11 +1482,6 @@
                 [r.loaiHang, r.maLo, r.maMatHang, r.tenMatHang, r.tenKho, r.maViTri, r.mucDoCanhBao]
                     .some((v) => String(v ?? '').toLowerCase().includes(q))
             );
-        } else if (state.drawer.type === 'stock_min') {
-            state.drawer.filteredRows = rows.filter((r) =>
-                [r.ma, r.ten, r.loai, r.donViTinh]
-                    .some((v) => String(v ?? '').toLowerCase().includes(q))
-            );
         } else {
             state.drawer.filteredRows = rows.filter((r) =>
                 [r.nhomSuCo, r.maChungTu, r.tenKho, r.viTri, r.noiDung, r.nguoiLap, r.trangThai]
@@ -1687,8 +1500,6 @@
         if (!thead || !tbody) return;
 
         const isFefo = state.drawer.type === 'fefo';
-        const isStockMin = state.drawer.type === 'stock_min';
-        const isStockMinRisk = state.drawer.stockMinMode === 'risk';
         if (isFefo) {
             thead.innerHTML = `
                 <tr>
@@ -1698,16 +1509,6 @@
                     <th class="py-2.5 px-3 text-right">SL tồn</th>
                     <th class="py-2.5 px-3">HSD</th>
                     <th class="py-2.5 px-3 text-center">Còn lại</th>
-                </tr>
-            `;
-        } else if (isStockMin) {
-            thead.innerHTML = `
-                <tr>
-                    <th class="py-2.5 px-3">Mặt hàng</th>
-                    <th class="py-2.5 px-3 w-[190px]">Tồn / Định mức</th>
-                    <th class="py-2.5 px-3 text-right">${isStockMinRisk ? 'Chênh lệch' : 'Tồn dư / Tỷ lệ'}</th>
-                    <th class="py-2.5 px-3 text-right">Xuất kỳ / Dự kiến hết</th>
-                    <th class="py-2.5 px-3 text-right">Mức độ</th>
                 </tr>
             `;
         } else {
@@ -1736,66 +1537,11 @@
         if (pageRows.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="${isFefo ? 6 : (isStockMin ? 5 : 7)}" class="py-10 px-4 text-center text-xs text-slate-500">
+                    <td colspan="${isFefo ? 6 : 7}" class="py-10 px-4 text-center text-xs text-slate-500">
                         Không có dữ liệu chi tiết phù hợp với điều kiện lọc hoặc tìm kiếm hiện tại.
                     </td>
                 </tr>
             `;
-        } else if (isStockMin) {
-            tbody.innerHTML = pageRows.map((item) => {
-                const pct = item.tyLeMin;
-                const barPct = item.tonHienTai <= 0 ? 0 : Math.min(100, Math.max(4, pct));
-                const barColor = pct < 100 ? 'bg-rose-500' : (pct <= 130 ? 'bg-emerald-500' : 'bg-sky-500');
-                const dvt = item.donViTinh ? ` <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(item.donViTinh)}</span>` : '';
-
-                const diffHtml = isStockMinRisk
-                    ? `<span class="font-bold text-rose-700 tabular-nums">-${fmtNum(Math.max(0, item.dinhMucMin - item.tonHienTai))}</span>`
-                    : `<div class="font-bold text-sky-700 tabular-nums">+${fmtNum(item.tonHienTai - item.dinhMucMin)}</div>
-                       <div class="text-[10px] text-slate-400 tabular-nums">${fmtNum(Math.round(pct))}%</div>`;
-
-                const daysLeft = item.soNgayDuKienHet !== null && item.soNgayDuKienHet !== undefined
-                    ? `${Math.round(Number(item.soNgayDuKienHet))} ngày`
-                    : 'Chưa có xuất';
-
-                let dotColor = 'bg-sky-500';
-                let statusText = 'Tồn cao';
-                if (item.tonHienTai <= 0) {
-                    dotColor = 'bg-rose-500';
-                    statusText = 'Hết hàng';
-                } else if (item.tonHienTai < item.dinhMucMin) {
-                    dotColor = 'bg-amber-500';
-                    statusText = 'Dưới Min';
-                } else if (pct <= 130) {
-                    dotColor = 'bg-emerald-500';
-                    statusText = 'An toàn';
-                }
-
-                return `
-                    <tr class="hover:bg-slate-50/80 transition-colors">
-                        <td class="py-2.5 px-3">
-                            <div class="text-xs font-semibold text-slate-900">${escapeHtml(item.ten || item.ma)}</div>
-                            <div class="text-[11px] text-slate-400">${escapeHtml(item.ma)} · ${escapeHtml(item.loai || '')}</div>
-                        </td>
-                        <td class="py-2.5 px-3">
-                            <div class="text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">${fmtNum(item.tonHienTai)} / ${fmtNum(item.dinhMucMin)}${dvt}</div>
-                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5">
-                                <div class="h-full ${barColor} rounded-full" style="width: ${barPct.toFixed(1)}%"></div>
-                            </div>
-                        </td>
-                        <td class="py-2.5 px-3 text-right whitespace-nowrap">${diffHtml}</td>
-                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                            <div class="text-xs font-medium text-slate-700 tabular-nums">${fmtNum(item.tongXuatKy)}</div>
-                            <div class="text-[11px] text-slate-400">${escapeHtml(daysLeft)}</div>
-                        </td>
-                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                                <span class="w-2 h-2 rounded-full ${dotColor}"></span>
-                                <span>${statusText}</span>
-                            </span>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
         } else if (isFefo) {
             tbody.innerHTML = pageRows.map((r) => {
                 const days = toNum(r.soNgayConLai, 0);
@@ -1909,16 +1655,315 @@
      * Orchestration & Event Binding
      * ------------------------------------------------------------------ */
 
+    /* ---------------------------------------------------------------------
+     * Corporate A4 Print Report Renderer (Hidden on Web, Shown on Print)
+     * ------------------------------------------------------------------ */
+
+    function renderPrintReport() {
+        const container = $('bcPrintReportArea');
+        const d = state.data;
+        if (!container || !d) return;
+
+        const f = d.filters || {};
+        const kpis = d.kpis || {};
+        const dio = kpis.dio || {};
+        const hsd = kpis.shelfLifeHealth || {};
+        const qc = kpis.qcPassRate || {};
+        const shrink = kpis.shrinkageRate || {};
+
+        const scopeLabel = f.tenKhoDangChon || (f.maKho === 'ALL' ? 'Tất cả các kho' : f.maKho) || 'Tất cả các kho';
+        const periodLabel = `${fmtDateVN(f.tuNgay)} – ${fmtDateVN(f.denNgay)}${f.soNgayKy ? ` (${f.soNgayKy} ngày)` : ''}`;
+        const now = new Date();
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const exportTime = `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+        const userName = String(window.BC_CURRENT_USER_NAME || '');
+
+        const warehouses = Array.isArray(d.warehousePressure) ? d.warehousePressure : [];
+        let sumCapCur = 0;
+        let sumCapMax = 0;
+        const warehouseRowsHtml = warehouses.map((w, idx) => {
+            const cur = toNum(w.sucChuaHienTai, 0);
+            const max = toNum(w.sucChuaToiDa, 0);
+            sumCapCur += cur;
+            sumCapMax += max;
+            return `
+                <tr>
+                    <td style="text-align:center;">${idx + 1}</td>
+                    <td>${escapeHtml(w.maKho)}</td>
+                    <td><strong>${escapeHtml(w.tenKho)}</strong></td>
+                    <td>${escapeHtml(w.loaiKho)}</td>
+                    <td style="text-align:center;">${escapeHtml(w.trangThai)}</td>
+                    <td style="text-align:right;">${fmtNum(cur, 0)}</td>
+                    <td style="text-align:right;">${fmtNum(max, 0)}</td>
+                    <td style="text-align:right;"><strong>${fmtDec(w.tyLeLapDay, 1)}%</strong></td>
+                </tr>
+            `;
+        }).join('');
+        const overallCapPct = sumCapMax > 0 ? (sumCapCur / sumCapMax) * 100 : 0;
+
+        const topItems = Array.isArray(d.topExportItems) ? d.topExportItems : [];
+        let sumTopPhieu = 0;
+        const topRowsHtml = topItems.length > 0
+            ? topItems.map((it, idx) => {
+                const phieu = toNum(it.soPhieu, 0);
+                sumTopPhieu += phieu;
+                return `
+                    <tr>
+                        <td style="text-align:center;">${idx + 1}</td>
+                        <td>${escapeHtml(it.ma)}</td>
+                        <td><strong>${escapeHtml(it.ten)}</strong></td>
+                        <td>${escapeHtml(it.loai)}</td>
+                        <td style="text-align:center;">${escapeHtml(it.donViTinh)}</td>
+                        <td style="text-align:right;"><strong>${fmtNum(it.tongXuat, 0)}</strong></td>
+                        <td style="text-align:right;">${fmtNum(phieu, 0)}</td>
+                        <td style="text-align:right;">${fmtNum(it.tonHienTai, 0)}</td>
+                    </tr>
+                `;
+            }).join('')
+            : `<tr><td colspan="8" style="text-align:center;font-style:italic;">Không có phát sinh xuất kho hoàn tất trong kỳ.</td></tr>`;
+
+        const allLots = Array.isArray(d.dsLoCanHan) ? d.dsLoCanHan : [];
+        const nearLots = allLots.filter((lo) => toNum(lo.soNgayConLai, 999) <= 30);
+        let sumLotTon = 0;
+        const fefoSectionHtml = nearLots.length > 0 ? `
+            <div class="bc-erp-section">
+                <div class="bc-erp-section-title">III. Danh sách lô hàng cận hạn / quá hạn (&le; 30 ngày)</div>
+                <table class="bc-erp-table">
+                    <thead>
+                        <tr>
+                            <th style="width:34px;">STT</th>
+                            <th style="width:85px;">Loại hàng</th>
+                            <th style="width:125px;">Mã lô</th>
+                            <th>Tên mặt hàng</th>
+                            <th style="width:48px;">ĐVT</th>
+                            <th style="width:165px;">Kho / Vị trí</th>
+                            <th style="width:72px;">SL tồn</th>
+                            <th style="width:78px;">Hạn sử dụng</th>
+                            <th style="width:72px;">Còn lại</th>
+                            <th style="width:95px;">Mức cảnh báo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${nearLots.map((lo, idx) => {
+                            const sl = toNum(lo.slTon, 0);
+                            const days = toNum(lo.soNgayConLai, 0);
+                            sumLotTon += sl;
+                            return `
+                                <tr>
+                                    <td style="text-align:center;">${idx + 1}</td>
+                                    <td>${escapeHtml(lo.loaiHang)}</td>
+                                    <td>${escapeHtml(lo.maLo)}</td>
+                                    <td><strong>${escapeHtml(lo.tenMatHang)}</strong></td>
+                                    <td style="text-align:center;">${escapeHtml(lo.donViTinh)}</td>
+                                    <td>${escapeHtml(lo.tenKho)} (${escapeHtml(lo.maViTri)})</td>
+                                    <td style="text-align:right;">${fmtNum(sl, 0)}</td>
+                                    <td style="text-align:center;">${escapeHtml(fmtDateVN(lo.hanSuDung))}</td>
+                                    <td style="text-align:center;">${days <= 0 ? `Quá ${Math.abs(days)}n` : `${days} ngày`}</td>
+                                    <td style="text-align:center;">${escapeHtml(lo.mucDoCanhBao)}</td>
+                                </tr>
+                            `;
+                        }).join('')}
+                        <tr style="font-weight:700;background-color:#f8fafc;">
+                            <td colspan="6" style="text-align:right;">TỔNG CỘNG (${fmtNum(nearLots.length)} lô)</td>
+                            <td style="text-align:right;">${fmtNum(sumLotTon, 0)}</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        ` : '';
+
+        const risks = Array.isArray(d.dsRuiRoChenhLech) ? d.dsRuiRoChenhLech : [];
+        let sumRiskQty = 0;
+        const riskRowsHtml = risks.length > 0
+            ? risks.map((rr, idx) => {
+                const sl = toNum(rr.soLuongAnhHuong, 0);
+                sumRiskQty += sl;
+                return `
+                    <tr>
+                        <td style="text-align:center;">${idx + 1}</td>
+                        <td>${escapeHtml(rr.nhomSuCo)}</td>
+                        <td>${escapeHtml(rr.maChungTu)}</td>
+                        <td style="text-align:center;">${escapeHtml(fmtDateTimeVN(rr.ngayGhiNhan))}</td>
+                        <td>${escapeHtml(rr.tenKho)}</td>
+                        <td style="text-align:right;">${fmtNum(sl, 0)}</td>
+                        <td style="text-align:center;">${escapeHtml(rr.donViTinh)}</td>
+                        <td>${escapeHtml(rr.noiDung)}</td>
+                        <td>${escapeHtml(rr.nguoiLap)}</td>
+                        <td style="text-align:center;">${escapeHtml(rr.trangThai)}</td>
+                    </tr>
+                `;
+            }).join('')
+            : `<tr><td colspan="10" style="text-align:center;font-style:italic;">Không phát sinh hồ sơ sự cố trong kỳ.</td></tr>`;
+
+        const totalLots = toNum(qc.totalLots, 0);
+        const qcValText = totalLots > 0 ? `${fmtDec(qc.passRate, 1)}%` : '—';
+        const shrinkValText = (shrink.rate !== null && shrink.rate !== undefined && Number.isFinite(Number(shrink.rate)))
+            ? `${fmtDec(shrink.rate, 2)}%`
+            : '—';
+
+        container.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1e293b;padding-bottom:7px;">
+                <div>
+                    <div style="font-weight:700;font-size:13px;text-transform:uppercase;">CÔNG TY CỔ PHẦN BÁNH QUY VƯỢT QUA</div>
+                    <div style="font-size:11px;">Nhà máy sản xuất bánh quy — Bộ phận Quản lý Kho vận</div>
+                    <div style="font-size:10px;color:#334155;">Địa chỉ: KCN Tân Bình, TP. Hồ Chí Minh</div>
+                </div>
+                <div style="text-align:right;font-size:11px;line-height:1.4;">
+                    <div>Phạm vi kho: <strong>${escapeHtml(scopeLabel)}</strong></div>
+                    <div>Kỳ báo cáo: <strong>${escapeHtml(periodLabel)}</strong></div>
+                    <div>Ngày giờ xuất: <strong>${escapeHtml(exportTime)}</strong></div>
+                </div>
+            </div>
+
+            <div style="text-align:center;margin:10px 0 8px 0;">
+                <div style="font-size:16px;font-weight:700;letter-spacing:0.3px;">BÁO CÁO THỐNG KÊ TỔNG HỢP KHO VẬN</div>
+            </div>
+
+            <table class="bc-erp-table" style="margin-bottom:10px;">
+                <tbody>
+                    <tr>
+                        <td style="width:25%;padding:6px 8px;">
+                            <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#334155;">Tổng Nhập – Xuất trong kỳ</div>
+                            <div style="font-size:14px;font-weight:700;margin:2px 0;">${fmtNum(dio.tongNhapKy, 0)} / ${fmtNum(dio.tongXuatKy, 0)}</div>
+                            <div style="font-size:10px;">Tồn hiện tại: ${fmtNum(dio.tongTonHienTai, 0)} · TB xuất ${fmtDec(dio.xuatTBNgay, 1)}/n</div>
+                        </td>
+                        <td style="width:25%;padding:6px 8px;">
+                            <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#334155;">Tỷ lệ tồn an toàn HSD</div>
+                            <div style="font-size:14px;font-weight:700;margin:2px 0;">${toNum(hsd.tongSlTon, 0) > 0 ? `${fmtDec(hsd.safePercent, 1)}%` : '—'}</div>
+                            <div style="font-size:10px;">An toàn: ${fmtNum(hsd.slAnToan, 0)} · Rủi ro: ${fmtNum(hsd.slRuiRo, 0)}</div>
+                        </td>
+                        <td style="width:25%;padding:6px 8px;">
+                            <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#334155;">Tỷ lệ đạt QC</div>
+                            <div style="font-size:14px;font-weight:700;margin:2px 0;">${qcValText}</div>
+                            <div style="font-size:10px;">Đạt ${fmtNum(qc.passedLots, 0)}/${fmtNum(totalLots, 0)} lô · NCC ${toNum(qc.nccTotal, 0) > 0 ? fmtDec(qc.nccPassRate, 1) + '%' : '—'} · SX ${toNum(qc.sxTotal, 0) > 0 ? fmtDec(qc.sxPassRate, 1) + '%' : '—'}</div>
+                        </td>
+                        <td style="width:25%;padding:6px 8px;">
+                            <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#334155;">Tỷ lệ hao hụt</div>
+                            <div style="font-size:14px;font-weight:700;margin:2px 0;">${shrinkValText}</div>
+                            <div style="font-size:10px;">Hỏng: ${fmtNum(shrink.slHong, 0)} · Hủy: ${fmtNum(shrink.slTieuHuy, 0)} · Lệch âm: ${fmtNum(shrink.slLechAmKiemKe, 0)}</div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="bc-erp-section">
+                <div class="bc-erp-section-title">I. Tình trạng sử dụng sức chứa các kho</div>
+                <table class="bc-erp-table">
+                    <thead>
+                        <tr>
+                            <th style="width:34px;">STT</th>
+                            <th style="width:90px;">Mã kho</th>
+                            <th>Tên kho</th>
+                            <th style="width:110px;">Loại kho</th>
+                            <th style="width:85px;">Trạng thái</th>
+                            <th style="width:95px;">Sức chứa hiện tại</th>
+                            <th style="width:95px;">Sức chứa tối đa</th>
+                            <th style="width:80px;">Tỷ lệ lấp đầy</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${warehouseRowsHtml}
+                        <tr style="font-weight:700;background-color:#f8fafc;">
+                            <td colspan="5" style="text-align:right;">TỔNG CỘNG (${fmtNum(warehouses.length)} kho)</td>
+                            <td style="text-align:right;">${fmtNum(sumCapCur, 0)}</td>
+                            <td style="text-align:right;">${fmtNum(sumCapMax, 0)}</td>
+                            <td style="text-align:right;">${fmtDec(overallCapPct, 1)}%</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="bc-erp-section">
+                <div class="bc-erp-section-title">II. Top mặt hàng xuất kho nhiều nhất trong kỳ</div>
+                <table class="bc-erp-table">
+                    <thead>
+                        <tr>
+                            <th style="width:34px;">STT</th>
+                            <th style="width:80px;">Mã hàng</th>
+                            <th>Tên mặt hàng</th>
+                            <th style="width:95px;">Nhóm hàng</th>
+                            <th style="width:55px;">ĐVT</th>
+                            <th style="width:85px;">SL đã xuất</th>
+                            <th style="width:70px;">Số phiếu</th>
+                            <th style="width:85px;">Tồn hiện tại</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${topRowsHtml}
+                        <tr style="font-weight:700;background-color:#f8fafc;">
+                            <td colspan="6" style="text-align:right;">TỔNG CỘNG (${fmtNum(topItems.length)} mặt hàng phát sinh xuất)</td>
+                            <td style="text-align:right;">${fmtNum(sumTopPhieu, 0)}</td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            ${fefoSectionHtml}
+
+            <div class="bc-erp-section">
+                <div class="bc-erp-section-title">${nearLots.length > 0 ? 'IV' : 'III'}. Tổng hợp hồ sơ sự cố &amp; xử lý</div>
+                <table class="bc-erp-table">
+                    <thead>
+                        <tr>
+                            <th style="width:34px;">STT</th>
+                            <th style="width:110px;">Nhóm sự cố</th>
+                            <th style="width:105px;">Mã chứng từ</th>
+                            <th style="width:92px;">Ngày ghi nhận</th>
+                            <th style="width:120px;">Kho</th>
+                            <th style="width:70px;">SL ảnh hưởng</th>
+                            <th style="width:45px;">ĐVT</th>
+                            <th>Nội dung / Lý do</th>
+                            <th style="width:95px;">Người lập</th>
+                            <th style="width:80px;">Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${riskRowsHtml}
+                        <tr style="font-weight:700;background-color:#f8fafc;">
+                            <td colspan="5" style="text-align:right;">TỔNG CỘNG (${fmtNum(risks.length)} hồ sơ)</td>
+                            <td style="text-align:right;">${fmtNum(sumRiskQty, 0)}</td>
+                            <td colspan="4"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="bc-erp-sign">
+                <div style="text-align:right;font-style:italic;font-size:11px;margin-bottom:8px;">
+                    Ngày ${now.getDate()} tháng ${now.getMonth() + 1} năm ${now.getFullYear()}
+                </div>
+                <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11.5px;">
+                    <tr>
+                        <td style="width:50%;vertical-align:top;">
+                            <div style="font-weight:700;">Người lập biểu</div>
+                            <div style="font-style:italic;font-size:10.5px;">(Ký, họ tên)</div>
+                            <div style="height:68px;"></div>
+                            <div style="font-weight:700;">${escapeHtml(userName)}</div>
+                        </td>
+                        <td style="width:50%;vertical-align:top;">
+                            <div style="font-weight:700;">Ban giám đốc</div>
+                            <div style="font-style:italic;font-size:10.5px;">(Ký, họ tên, đóng dấu)</div>
+                            <div style="height:68px;"></div>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        `;
+    }
+
     function renderAll() {
         if (!state.data) return;
         syncSlicerUI();
         renderSmartNarrative();
         renderKPIs();
-        renderChartStockMin();
+        renderTopExportTable();
         renderChartWarehouse();
         renderChartFefo();
         renderChartRisk();
         renderChartTrend();
+        renderPrintReport();
     }
 
     function bindEvents() {
@@ -1993,13 +2038,13 @@
             });
         });
 
-        // Stock-vs-Min mode switcher (risk / over) - instant local re-render
-        document.querySelectorAll('.bc-stock-min-mode[data-mode]').forEach((btn) => {
+        // FEFO Donut mode switcher (all / nl / tp) - instant local re-render
+        document.querySelectorAll('.bc-fefo-mode[data-mode]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const mode = btn.getAttribute('data-mode');
-                if (!mode || !['risk', 'over'].includes(mode)) return;
-                state.stockMinMode = mode;
-                renderChartStockMin();
+                if (!mode || !['all', 'nl', 'tp'].includes(mode)) return;
+                state.fefoMode = mode;
+                renderChartFefo();
             });
         });
 
@@ -2007,10 +2052,11 @@
         const btnPrint = $('bcBtnPrint');
         if (btnPrint) {
             btnPrint.addEventListener('click', () => {
-                resizeAllCharts();
-                setTimeout(() => window.print(), 80);
+                renderPrintReport();
+                setTimeout(() => window.print(), 60);
             });
         }
+        window.addEventListener('beforeprint', renderPrintReport);
 
         // Export Excel (Header button + Drawer button)
         const triggerExport = () => {

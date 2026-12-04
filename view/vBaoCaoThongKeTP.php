@@ -53,67 +53,119 @@ $jsonReportData = json_encode(
     }
     @media print {
         @page {
-            size: A4 landscape;
-            margin: 8mm 10mm;
+            size: A4 portrait;
+            margin: 0;
         }
         html, body {
             height: auto !important;
             overflow: visible !important;
+            display: block !important;
             background: #ffffff !important;
+            color: #000000 !important;
         }
-        body * {
-            visibility: hidden;
-        }
-        #bcPrintableArea, #bcPrintableArea * {
-            visibility: visible;
-        }
-        #bcPrintableArea {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            max-width: none !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-        }
+        body > header,
+        #leftSidebar,
+        #sidebarBackdrop,
+        footer,
+        #printModal,
+        #toastContainer,
         .no-print {
             display: none !important;
         }
-        .print-only {
+        div:has(> #mainWorkspace),
+        div:has(> div > #mainWorkspace),
+        #mainWorkspace {
             display: block !important;
+            height: auto !important;
+            overflow: visible !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: #ffffff !important;
         }
-        section, .bc-card {
-            box-shadow: none !important;
-            border-color: #cbd5e1 !important;
+        #bcPrintReportArea {
+            display: block !important;
+            position: static !important;
+            width: 100% !important;
+            padding: 10mm 12mm !important;
+            box-sizing: border-box !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 11.5px;
+            line-height: 1.4;
+        }
+        .bc-erp-section {
+            margin-top: 12px;
+        }
+        .bc-erp-section-title {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+            color: #000000;
+        }
+        .bc-erp-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .bc-erp-table thead {
+            display: table-header-group;
+        }
+        .bc-erp-table tr {
             break-inside: avoid;
             page-break-inside: avoid;
+        }
+        .bc-erp-table th,
+        .bc-erp-table td {
+            border: 1px solid #333333;
+            padding: 4px 6px;
+            font-size: 10.5px;
+            color: #000000;
+            vertical-align: middle;
+        }
+        .bc-erp-table th {
+            background-color: #f1f5f9 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            font-weight: 700;
+            text-align: center;
+        }
+        .bc-erp-sign {
+            break-inside: avoid;
+            page-break-inside: avoid;
+            margin-top: 18px;
         }
     }
 </style>
 
-<div id="bcPrintableArea" class="max-w-[1440px] mx-auto bg-transparent border-0 shadow-none space-y-4 pb-2">
+<div id="bcPrintableArea" class="max-w-[1440px] mx-auto bg-transparent border-0 shadow-none space-y-4 pb-2 no-print">
 
     <!-- ==================== PRINT-ONLY HEADER (A4 LANDSCAPE) ==================== -->
     <div class="print-only border-b-2 border-slate-800 pb-2.5 mb-3">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                    CÔNG TY BÁNH QUY VƯỢT QUA &mdash; BISCUITWMS
+                <div class="text-xs font-bold uppercase tracking-wide text-slate-900">
+                    CÔNG TY CỔ PHẦN BÁNH QUY VƯỢT QUA
                 </div>
-                <h1 class="text-lg font-bold text-slate-900 mt-0.5">
-                    BÁO CÁO ĐIỀU HÀNH CHUỖI CUNG ỨNG &amp; KHO VẬN
-                </h1>
+                <div class="text-[11px] text-slate-700">
+                    Nhà máy sản xuất bánh quy &mdash; Bộ phận Quản lý Kho vận
+                </div>
+                <div class="text-[10px] text-slate-500">
+                    Địa chỉ: KCN Tân Bình, TP. Hồ Chí Minh
+                </div>
             </div>
-            <div class="text-right text-[11px] text-slate-600 leading-relaxed">
-                <div>Người xem báo cáo: <strong class="text-slate-900"><?= htmlspecialchars((string)($currentUser['hoTen'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></div>
-                <div id="bcPrintMeta" class="mt-0.5"></div>
+            <div class="text-right text-[11px] text-slate-700 leading-relaxed">
+                <div id="bcPrintMeta" class="font-medium text-slate-900"></div>
+                <div>Ngày giờ xuất: <strong><?= date('d/m/Y H:i') ?></strong></div>
             </div>
         </div>
+        <h1 class="text-center text-base font-bold text-slate-900 mt-2.5 uppercase tracking-wide">
+            BÁO CÁO THỐNG KÊ TỔNG HỢP KHO VẬN
+        </h1>
     </div>
 
     <!-- ==================== HEADER TRANG & HÀNH ĐỘNG ==================== -->
-    <header class="flex flex-wrap items-center justify-between gap-3">
+    <header class="flex flex-wrap items-center justify-between gap-3 no-print">
         <div>
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1 no-print">
                 <span>Báo cáo &amp; Thống kê</span>
@@ -121,7 +173,7 @@ $jsonReportData = json_encode(
                 <span class="text-slate-800 font-semibold">Báo cáo thống kê</span>
             </nav>
             <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Báo cáo điều hành chuỗi cung ứng &amp; kho vận
+                Báo cáo thống kê tổng hợp
             </h1>
         </div>
 
@@ -141,12 +193,12 @@ $jsonReportData = json_encode(
 
     <!-- ==================== SLICER BAR (GỌN 1 HÀNG) ==================== -->
     <section class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 no-print">
-        <form id="bcFilterForm" class="flex flex-wrap xl:flex-nowrap justify-between items-center gap-2.5">
+        <form id="bcFilterForm" class="flex flex-wrap xl:flex-nowrap justify-between items-center gap-3">
             <!-- Cụm 1: Kho -->
-            <div class="flex items-center gap-1.5 w-full sm:w-auto">
+            <div class="flex items-center gap-2 w-full sm:w-auto xl:flex-1 xl:min-w-[280px] xl:max-w-[380px]">
                 <label for="bcFilterKho" class="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">Kho:</label>
                 <select id="bcFilterKho" name="maKho"
-                    class="w-full sm:w-[190px] xl:w-[205px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600">
+                    class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600">
                     <option value="ALL" <?= (($filters['maKho'] ?? 'ALL') === 'ALL') ? 'selected' : '' ?>>Toàn nhà máy</option>
                     <?php foreach ($dsKho as $kho):
                         $maKhoOption   = (string)($kho['maKho'] ?? '');
@@ -230,7 +282,7 @@ $jsonReportData = json_encode(
             </div>
             <div class="min-w-0 flex-1">
                 <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                    Nhận định điều hành tự động
+                    Tóm tắt nhanh trong kỳ
                 </div>
                 <ul id="bcSmartNarrativeList" class="mt-1 space-y-1 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
                     <li class="text-slate-400 italic">Đang tổng hợp nhận định từ dữ liệu thực tế...</li>
@@ -241,17 +293,26 @@ $jsonReportData = json_encode(
 
     <!-- ==================== TẦNG 1: 4 THẺ KPI CHIẾN LƯỢC & DỰ BÁO ==================== -->
     <section id="bcKpiGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <!-- Thẻ 1: SỐ NGÀY CUNG ỨNG (DIO) -->
+        <!-- Thẻ 1: TỔNG NHẬP – XUẤT TRONG KỲ -->
         <article class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between bc-card">
             <div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate min-w-0">SỐ NGÀY CUNG ỨNG (DIO)</span>
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate min-w-0">TỔNG NHẬP &ndash; XUẤT TRONG KỲ</span>
                     <span id="bcKpiDioBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">&mdash;</span>
                 </div>
                 <div id="bcKpiDioVal" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">&mdash;</div>
                 <div id="bcKpiDioSub" class="mt-1 text-xs text-slate-500 truncate">Đang tính toán...</div>
             </div>
-            <div id="bcSparkDio" class="h-10 w-full mt-2"></div>
+            <div class="mt-3 pt-1">
+                <div class="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                    <div id="bcNxBarNhap" class="h-full bg-teal-600 transition-all duration-300" style="width: 0%"></div>
+                    <div id="bcNxBarXuat" class="h-full bg-blue-600 transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[10px] text-slate-500 mt-1.5">
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-teal-600"></span>Nhập kho</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-600"></span>Xuất kho</span>
+                </div>
+            </div>
         </article>
 
         <!-- Thẻ 2: TỶ LỆ TỒN AN TOÀN HSD -->
@@ -299,7 +360,18 @@ $jsonReportData = json_encode(
                 <div id="bcKpiShrinkVal" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">&mdash;</div>
                 <div id="bcKpiShrinkSub" class="mt-1 text-xs text-slate-500 truncate">Đang tính toán...</div>
             </div>
-            <div id="bcSparkShrink" class="h-10 w-full mt-2"></div>
+            <div class="mt-3 pt-1">
+                <div class="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                    <div id="bcShrinkBarHong" class="h-full bg-amber-500 transition-all duration-300" style="width: 0%"></div>
+                    <div id="bcShrinkBarHuy" class="h-full bg-rose-600 transition-all duration-300" style="width: 0%"></div>
+                    <div id="bcShrinkBarLech" class="h-full bg-slate-600 transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[10px] text-slate-500 mt-1.5">
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Hỏng</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-600"></span>Hủy</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-600"></span>Lệch âm</span>
+                </div>
+            </div>
         </article>
     </section>
 
@@ -309,8 +381,8 @@ $jsonReportData = json_encode(
             <div>
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900">Động lực Nhập &ndash; Xuất &amp; Dự báo 7 ngày tới</h2>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Nhịp lưu chuyển thực tế kết hợp đường dự báo xu hướng</p>
+                        <h2 class="text-sm font-bold text-slate-900">Thống kê Nhập &ndash; Xuất kho</h2>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Sản lượng nhập kho và xuất kho thực tế theo thời gian</p>
                     </div>
                     <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 no-print" role="group" aria-label="Chế độ hiển thị dòng chảy">
                         <button type="button" data-mode="all"
@@ -329,48 +401,12 @@ $jsonReportData = json_encode(
 
     <!-- ==================== TẦNG 2: 2 BIỂU ĐỒ CHỦ LỰC ==================== -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Trái (7 cột): Cảnh báo Tồn kho so với Định mức Tối thiểu -->
+        <!-- Trái (7 cột): Tình trạng sử dụng sức chứa kho -->
         <article class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between bc-card">
             <div>
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900">Cảnh báo Tồn kho so với Định mức Tối thiểu</h2>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Tỷ lệ tồn thực tế so với ngưỡng an toàn Min của từng mặt hàng</p>
-                    </div>
-                    <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 no-print" role="group" aria-label="Chế độ xem định mức tồn">
-                        <button type="button" data-mode="risk"
-                            class="bc-stock-min-mode px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-colors cursor-pointer">Nguy cơ đứt hàng</button>
-                        <button type="button" data-mode="over"
-                            class="bc-stock-min-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Tồn dư cao nhất</button>
-                    </div>
-                </div>
-                <div class="w-full h-[340px] mt-2 overflow-y-auto pr-0.5">
-                    <table class="w-full text-left border-collapse">
-                        <thead class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200">
-                            <tr class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                <th class="py-2 px-2.5">Mặt hàng</th>
-                                <th class="py-2 px-2.5 w-[160px]">Tồn / Định mức</th>
-                                <th id="bcStockMinColDiff" class="py-2 px-2.5 text-right whitespace-nowrap">Chênh lệch</th>
-                                <th class="py-2 px-2.5 text-right whitespace-nowrap">Mức độ</th>
-                            </tr>
-                        </thead>
-                        <tbody id="bcStockMinTableBody" class="divide-y divide-slate-100 text-xs">
-                            <tr>
-                                <td colspan="4" class="py-10 text-center text-slate-400">Đang tải dữ liệu định mức...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div id="bcStockMinFooter" class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"></div>
-        </article>
-
-        <!-- Phải (5 cột): Áp lực Sức chứa & Dự báo ngày chạm trần -->
-        <article class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between bc-card">
-            <div>
-                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">Áp lực Sức chứa &amp; Dự báo ngày chạm trần</h2>
+                        <h2 class="text-sm font-bold text-slate-900">Tình trạng sử dụng sức chứa kho</h2>
                         <p class="text-[11px] text-slate-500 mt-0.5">Click vào kho để lọc chéo</p>
                     </div>
                 </div>
@@ -378,15 +414,54 @@ $jsonReportData = json_encode(
             </div>
             <div id="bcWarehouseFooter" class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"></div>
         </article>
+
+        <!-- Phải (5 cột): Top mặt hàng xuất kho nhiều nhất -->
+        <article class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between bc-card">
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">Top mặt hàng xuất kho nhiều nhất</h2>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Sản lượng xuất kho thực tế theo mặt hàng trong kỳ</p>
+                    </div>
+                </div>
+                <div class="w-full h-[340px] mt-2 overflow-y-auto pr-0.5">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200">
+                            <tr class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th class="py-2 px-2">Mặt hàng</th>
+                                <th class="py-2 px-2 w-[135px]">Đã xuất</th>
+                                <th class="py-2 px-2 text-right whitespace-nowrap">Tồn</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bcTopExportTableBody" class="divide-y divide-slate-100 text-xs">
+                            <tr>
+                                <td colspan="3" class="py-10 text-center text-slate-400">Đang tải dữ liệu xuất kho...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div id="bcTopExportFooter" class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"></div>
+        </article>
     </section>
 
     <!-- ==================== TẦNG 3: PHÂN BỔ HẠN SỬ DỤNG & NGUỒN RỦI RO (6 - 6) ==================== -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <!-- Cột 1 (6 cột): Phân bổ hạn sử dụng -->
         <article class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 bc-card">
-            <div class="pb-2.5 border-b border-slate-100">
-                <h2 class="text-sm font-bold text-slate-900">Phân bổ hạn sử dụng</h2>
-                <p class="text-[11px] text-slate-500 mt-0.5">Click lát cắt để xem lô chi tiết</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">Phân bổ hạn sử dụng</h2>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Click lát cắt để xem lô chi tiết</p>
+                </div>
+                <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 no-print" role="group" aria-label="Nhóm phân bổ hạn sử dụng">
+                    <button type="button" data-mode="all"
+                        class="bc-fefo-mode px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-colors cursor-pointer">Tất cả</button>
+                    <button type="button" data-mode="nl"
+                        class="bc-fefo-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Nguyên liệu</button>
+                    <button type="button" data-mode="tp"
+                        class="bc-fefo-mode px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer">Thành phẩm</button>
+                </div>
             </div>
             <div id="bcChartFefo" class="w-full h-[300px] mt-2"></div>
         </article>
@@ -394,7 +469,7 @@ $jsonReportData = json_encode(
         <!-- Cột 2 (6 cột): Tương quan Nguồn rủi ro (Pareto) -->
         <article class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 bc-card">
             <div class="pb-2.5 border-b border-slate-100">
-                <h2 class="text-sm font-bold text-slate-900">Tương quan Nguồn rủi ro (Pareto)</h2>
+                <h2 class="text-sm font-bold text-slate-900">Tổng hợp Hồ sơ sự cố &amp; Xử lý</h2>
                 <p class="text-[11px] text-slate-500 mt-0.5">Click thanh để xem hồ sơ</p>
             </div>
             <div id="bcChartRisk" class="w-full h-[300px] mt-2"></div>
@@ -402,6 +477,9 @@ $jsonReportData = json_encode(
     </section>
 
 </div>
+
+<!-- ==================== CORPORATE PRINT REPORT (PRINT ONLY) ==================== -->
+<div id="bcPrintReportArea" class="hidden"></div>
 
 <!-- ==================== CENTER DRILL-DOWN MODAL (NO PRINT) ==================== -->
 <div id="bcDrillDrawer" class="fixed inset-0 z-50 hidden no-print flex items-center justify-center p-4" aria-hidden="true">
@@ -460,6 +538,7 @@ $jsonReportData = json_encode(
 
 <script>
     window.BC_INITIAL_DATA = <?= $jsonReportData ?>;
+    window.BC_CURRENT_USER_NAME = <?= json_encode((string)($currentUser['hoTen'] ?? ''), JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 <script src="assets/js/baocao_bi.js?v=<?= time() ?>"></script>
