@@ -8,15 +8,15 @@
 -- Tương thích: MySQL 8.0+ / MariaDB 10.4+ (UTF8MB4)
 -- =====================================================================
 
-SET FOREIGN_KEY_CHECKS = 0;
-SET NAMES utf8mb4;
-SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
+-- SET FOREIGN_KEY_CHECKS = 0;
+-- SET NAMES utf8mb4;
+-- SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
 
-DROP DATABASE IF EXISTS quanlykho_vuotqua;
-CREATE DATABASE quanlykho_vuotqua
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-USE quanlykho_vuotqua;
+-- DROP DATABASE IF EXISTS quanlykho_vuotqua;
+-- CREATE DATABASE quanlykho_vuotqua
+--   DEFAULT CHARACTER SET utf8mb4
+--   COLLATE utf8mb4_unicode_ci;
+-- USE quanlykho_vuotqua;
 
 -- =====================================================================
 -- PHẦN 1: NGƯỜI DÙNG & PHÂN QUYỀN RBAC - 6 VAI TRÒ (5 BẢNG: 01 -> 05)

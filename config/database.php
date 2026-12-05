@@ -7,10 +7,10 @@ class Database {
     private static $instance = null;
     private $conn = null;
 
-    private $host = "localhost";
-    private $db_name = "quanlykho_vuotqua";
-    private $username = "root";
-    private $password = "";
+    private $host = "sv66.dataonline.vn";
+    private $db_name = "thumuaxe_wms";
+    private $username = "thumuaxe_wms";
+    private $password = "XfKvd93GgZbhVqkUJCk4";
 
     // Ngăn chặn việc khởi tạo đối tượng trực tiếp từ bên ngoài bằng "new Database()"
     private function __construct() {
