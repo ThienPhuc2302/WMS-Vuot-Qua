@@ -276,6 +276,28 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                 </div>
 
                 <div class="sm:col-span-2">
+                    <label for="fieldNguoiQuanLy" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Người phụ trách kho <span class="text-red-500">*</span>
+                    </label>
+                    <select id="fieldNguoiQuanLy"
+                        class="w-full h-10 px-3.5 py-2 border border-slate-300 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:border-amberbrand-500">
+                        <option value="">-- Chọn người phụ trách kho --</option>
+                        <?php foreach (($danhSachQuanLy ?? []) as $ql):
+                            $assignedMa = trim((string)($ql['assignedMaKho'] ?? ''));
+                            $assignedTen = trim((string)($ql['assignedTenKho'] ?? ''));
+                            $baseLabel = $ql['hoTen'] . ' (' . $ql['maNV'] . ')';
+                        ?>
+                            <option value="<?= htmlspecialchars($ql['maNV'], ENT_QUOTES, 'UTF-8') ?>"
+                                data-assigned-kho="<?= htmlspecialchars($assignedMa, ENT_QUOTES, 'UTF-8') ?>"
+                                data-base-label="<?= htmlspecialchars($baseLabel, ENT_QUOTES, 'UTF-8') ?>"
+                                data-assigned-label="<?= htmlspecialchars($assignedTen !== '' ? ($assignedTen . ' - ' . $assignedMa) : $assignedMa, ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars($baseLabel, ENT_QUOTES, 'UTF-8') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="sm:col-span-2">
                     <label for="fieldDiaChi" class="block text-xs font-semibold text-slate-700 mb-1.5">
                         Địa chỉ kho
                     </label>
@@ -808,13 +830,21 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                                 ${hasGoods ? '<i class="fa-solid fa-lock text-[11px] text-amber-600" title="Kho đang chứa hàng, khóa thay đổi Điều kiện bảo quản"></i>' : ''}
                             </span>
                         </div>
-                        <div class="pt-0.5">
-                            <span class="text-xs font-medium text-slate-600 block">Địa chỉ kho</span>
-                            <p class="text-sm font-medium text-slate-700 mt-1 leading-relaxed">${escapeHtml(k.diaChi || 'Chưa cập nhật địa chỉ')}</p>
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-600 block">Người phụ trách kho</span>
+                            <span class="text-sm font-semibold text-slate-800 mt-1 block">
+                                ${k.tenNguoiQuanLy
+                                    ? `${escapeHtml(k.tenNguoiQuanLy)} <span class="text-xs font-normal text-slate-500">(${escapeHtml(k.nguoiQuanLy)})</span>`
+                                    : '<span class="text-slate-400 font-normal italic">Chưa phân công</span>'}
+                            </span>
                         </div>
-                        <div class="pt-0.5">
+                        <div class="pb-3 border-b border-slate-100">
                             <span class="text-xs font-medium text-slate-600 block">Trạng thái vận hành</span>
                             <div class="mt-1.5">${renderKhoStatusDot(k.trangThai)}</div>
+                        </div>
+                        <div class="sm:col-span-2 pt-0.5">
+                            <span class="text-xs font-medium text-slate-600 block">Địa chỉ kho</span>
+                            <p class="text-sm font-medium text-slate-700 mt-1 leading-relaxed">${escapeHtml(k.diaChi || 'Chưa cập nhật địa chỉ')}</p>
                         </div>
                     </div>
                 </div>
@@ -953,7 +983,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
     // ==================== 7. LUỒNG THÊM MỚI & CẬP NHẬT KHO (UC 5.1) ====================
     function clearKhoFormValidationStyles() {
         document.getElementById('khoFormErrorBanner')?.classList.add('hidden');
-        ['fieldMaKho', 'fieldTenKho', 'fieldLoaiKho', 'fieldDieuKienBaoQuan', 'fieldSucChuaToiDa', 'fieldDiaChi'].forEach(id => {
+        ['fieldMaKho', 'fieldTenKho', 'fieldLoaiKho', 'fieldDieuKienBaoQuan', 'fieldNguoiQuanLy', 'fieldSucChuaToiDa', 'fieldDiaChi'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.classList.remove('border-red-500', 'bg-red-50/40');
         });
@@ -968,6 +998,22 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         invalidFieldIds.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.classList.add('border-red-500', 'bg-red-50/40');
+        });
+    }
+
+    function refreshNguoiPhuTrachOptions(currentEditingMaKho = null) {
+        const sel = document.getElementById('fieldNguoiQuanLy');
+        if (!sel) return;
+        Array.from(sel.options).forEach(opt => {
+            if (!opt.value) return;
+            const assignedKho = opt.getAttribute('data-assigned-kho') || '';
+            const baseLabel = opt.getAttribute('data-base-label') || opt.textContent;
+            const assignedLabel = opt.getAttribute('data-assigned-label') || assignedKho;
+            const isTakenByOther = (assignedKho !== '' && assignedKho !== (currentEditingMaKho || ''));
+            opt.disabled = isTakenByOther;
+            opt.textContent = isTakenByOther
+                ? `${baseLabel} — Đã phụ trách ${assignedLabel}`
+                : baseLabel;
         });
     }
 
@@ -986,6 +1032,8 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         fieldMa.placeholder = '-- Chọn loại kho để tạo mã --';
 
         document.getElementById('fieldTenKho').value = '';
+        refreshNguoiPhuTrachOptions(null);
+        document.getElementById('fieldNguoiQuanLy').value = '';
         document.getElementById('fieldSucChuaToiDa').value = '';
         document.getElementById('fieldDiaChi').value = '';
         document.getElementById('btnApplyKhoNameSuggestion')?.classList.add('hidden');
@@ -1023,6 +1071,8 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         fieldMa.readOnly = true;
 
         document.getElementById('fieldTenKho').value = k.tenKho || '';
+        refreshNguoiPhuTrachOptions(k.maKho);
+        document.getElementById('fieldNguoiQuanLy').value = k.nguoiQuanLy || '';
         document.getElementById('fieldSucChuaToiDa').value = k.sucChuaToiDa ?? '';
         document.getElementById('fieldDiaChi').value = k.diaChi || '';
         document.getElementById('btnApplyKhoNameSuggestion')?.classList.add('hidden');
@@ -1061,6 +1111,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         const tenKho = document.getElementById('fieldTenKho').value.trim();
         const loaiKho = document.getElementById('fieldLoaiKho').value.trim();
         const dieuKienBaoQuan = document.getElementById('fieldDieuKienBaoQuan').value.trim();
+        const nguoiQuanLy = document.getElementById('fieldNguoiQuanLy').value.trim();
         const diaChi = document.getElementById('fieldDiaChi').value.trim();
         const sucChuaRaw = document.getElementById('fieldSucChuaToiDa').value.trim();
 
@@ -1069,6 +1120,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         if (!dieuKienBaoQuan) missingFields.push('fieldDieuKienBaoQuan');
         if (editingMaKho !== null && !maKho) missingFields.push('fieldMaKho');
         if (!tenKho) missingFields.push('fieldTenKho');
+        if (!nguoiQuanLy) missingFields.push('fieldNguoiQuanLy');
         if (sucChuaRaw === '') missingFields.push('fieldSucChuaToiDa');
 
         if (missingFields.length > 0) {
@@ -1106,6 +1158,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         body.append('tenKho', tenKho);
         body.append('loaiKho', loaiKho);
         body.append('dieuKienBaoQuan', dieuKienBaoQuan);
+        body.append('nguoiQuanLy', nguoiQuanLy);
         body.append('diaChi', diaChi);
         body.append('sucChuaToiDa', String(sucChuaToiDa));
         body.append('csrf_token', window.csrfToken || '');

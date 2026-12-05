@@ -662,9 +662,16 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
                         </div>
 
                         <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70 mb-4">
-                            <span class="text-xs font-medium text-slate-600 block">
-                                ${item.loaiKey === 'TIEU_HUY' ? 'Số lượng đề nghị tiêu hủy' : 'Tổng chênh lệch ghi nhận'}
-                            </span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-medium text-slate-600 block">
+                                    ${item.loaiKey === 'TIEU_HUY' ? 'Số lượng đề nghị tiêu hủy' : 'Tổng chênh lệch ghi nhận'}
+                                </span>
+                                ${item.loaiKey === 'TIEU_HUY' ? (
+                                    String(item.trangThai || '').trim() === 'Từ chối'
+                                        ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"><i class="fa-solid fa-lock-open text-[10px]"></i> Đã mở khóa</span>'
+                                        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100/80 text-amber-800 border border-amber-300 whitespace-nowrap"><i class="fa-solid fa-lock text-[10px]"></i> Đang khóa</span>'
+                                ) : ''}
+                            </div>
                             <div class="mt-1 text-2xl font-bold tabular-nums ${diffQty < 0 || item.loaiKey === 'TIEU_HUY' ? 'text-rose-700' : 'text-blue-700'}">
                                 ${item.loaiKey === 'TIEU_HUY'
                                     ? hongQty.toLocaleString('vi-VN')

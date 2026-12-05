@@ -82,6 +82,7 @@ class cKho {
 
         // Lấy dữ liệu thật 100% từ MySQL - không nuốt lỗi nếu truy vấn thất bại
         $danhSachKho = $this->model->getDanhSachKho();
+        $danhSachQuanLy = $this->model->getDanhSachQuanLyKho();
 
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vKho.php';

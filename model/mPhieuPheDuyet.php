@@ -419,12 +419,45 @@ class mPhieuPheDuyet {
                 $this->conn->prepare("UPDATE denghitieuhuy SET trangThai = 'Từ chối' WHERE maDeNghi = ?")
                     ->execute([$maHoSo]);
 
+                // Giải phóng lượng hàng đã khóa trên tonkho của đề nghị tiêu hủy bị bác bỏ
+                $maTonKho = trim((string)($record['maTonKho'] ?? ''));
+                $soLuongHuy = max(0.0, (float)($record['soLuong'] ?? 0));
+                if ($maTonKho !== '' && $soLuongHuy > 0) {
+                    $stmtTK = $this->conn->prepare("SELECT COALESCE(soLuongTamGiu, 0) AS soLuongTamGiu FROM tonkho WHERE maTonKho = ? LIMIT 1");
+                    $stmtTK->execute([$maTonKho]);
+                    $curTamGiu = $stmtTK->fetchColumn();
+                    if ($curTamGiu !== false) {
+                        $newTamGiu = max(0.0, (float)$curTamGiu - $soLuongHuy);
+
+                        $stmtOtherTH = $this->conn->prepare("
+                            SELECT COUNT(*) FROM denghitieuhuy
+                            WHERE maTonKho = ? AND maDeNghi <> ? AND trangThai IN ('Nháp', 'Chờ duyệt', 'Đã duyệt')
+                        ");
+                        $stmtOtherTH->execute([$maTonKho, $maHoSo]);
+                        $hasOtherPendingTH = ((int)$stmtOtherTH->fetchColumn() > 0);
+
+                        if ($hasOtherPendingTH) {
+                            $newTrangThaiTK = 'Chờ hủy';
+                        } elseif ($newTamGiu > 0) {
+                            $newTrangThaiTK = 'Đang giữ';
+                        } else {
+                            $newTrangThaiTK = 'Khả dụng';
+                        }
+
+                        $this->conn->prepare("
+                            UPDATE tonkho
+                            SET soLuongTamGiu = ?, trangThai = ?, ngayCapNhat = NOW()
+                            WHERE maTonKho = ?
+                        ")->execute([$newTamGiu, $newTrangThaiTK, $maTonKho]);
+                    }
+                }
+
                 $this->conn->prepare("
                     INSERT INTO phieupheduyet (
                         maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
                         ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
-                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, 1, NOW(), ?, 'Từ chối', ?)
-                ")->execute([$maPheDuyet, $maHoSo, $nguoiDuyet, $lyDoTuChoi]);
+                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, ?, NOW(), ?, 'Từ chối', ?)
+                ")->execute([$maPheDuyet, $maHoSo, (int)($record['lanTrinh'] ?? 1), $nguoiDuyet, $lyDoTuChoi]);
             } else {
                 $this->conn->prepare("UPDATE bienbanxulyhanghong SET trangThai = 'Từ chối' WHERE maBienBan = ?")
                     ->execute([$maHoSo]);
@@ -438,9 +471,12 @@ class mPhieuPheDuyet {
             }
 
             $this->conn->commit();
+            $msg = ($source === 'TIEU_HUY')
+                ? 'Đã từ chối đề nghị tiêu hủy và giải phóng khóa tồn kho để Quản lý kho xử lý theo phương án khác.'
+                : 'Đã từ chối hồ sơ và gửi thông báo đến Quản lý kho để điều chỉnh';
             return [
                 'success'    => true,
-                'message'    => 'Đã từ chối hồ sơ và gửi thông báo đến Quản lý kho để điều chỉnh',
+                'message'    => $msg,
                 'maHoSo'     => $maHoSo,
                 'trangThai'  => 'Từ chối',
                 'maPheDuyet' => $maPheDuyet
