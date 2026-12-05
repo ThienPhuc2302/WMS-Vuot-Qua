@@ -504,7 +504,10 @@ class mXuLyChenhLech {
                 $maChiTiet = trim((string)($item['maChiTiet'] ?? ''));
                 $maTonKho  = (string)($item['_maTonKhoResolved'] ?? '');
                 $soSach    = max(0.0, (float)($item['soLuongTheoSoSach'] ?? 0));
-                $thucTe    = max(0.0, (float)($item['soLuongThucTe'] ?? 0));
+                $thucTeRaw = isset($item['soLuongThucTe'])
+                    ? (float)$item['soLuongThucTe']
+                    : ((float)($item['slTot'] ?? 0) + (float)($item['slHong'] ?? 0));
+                $thucTe    = max(0.0, $thucTeRaw);
                 $nguyenNhan = trim((string)($item['nguyenNhan'] ?? ''));
                 $phuongAn   = trim((string)($item['phuongAn'] ?? ''));
                 $giaiTrinh  = trim((string)($item['giaiTrinh'] ?? ''));

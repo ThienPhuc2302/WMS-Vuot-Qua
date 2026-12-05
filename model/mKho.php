@@ -382,7 +382,7 @@ class mKho {
             throw new Exception("Không tìm thấy kho '{$maKho}' trong hệ thống!");
         }
 
-        if ($kho['trangThai'] === 'Tạm đóng') {
+        if ($kho['trangThai'] === 'Ngừng hoạt động') {
             throw new Exception("Kho '{$kho['tenKho']}' ({$maKho}) hiện đã ở trạng thái Ngừng hoạt động.");
         }
 
@@ -452,7 +452,7 @@ class mKho {
     }
 
     /**
-     * Vô hiệu hóa kho -> chuyển trạng thái sang 'Tạm đóng' (khớp chk_kho_tt trong quanlykho.sql)
+     * Vô hiệu hóa kho -> chuyển trạng thái sang 'Ngừng hoạt động' (khớp chk_kho_tt trong quanlykho.sql)
      */
     public function voHieuHoaKho($maKho) {
         $maKho = strtoupper(trim((string)$maKho));
@@ -464,7 +464,7 @@ class mKho {
 
         $stmt = $this->conn->prepare("
             UPDATE kho
-            SET trangThai = 'Tạm đóng'
+            SET trangThai = 'Ngừng hoạt động'
             WHERE maKho = :maKho
         ");
         $stmt->execute([':maKho' => $maKho]);
@@ -473,7 +473,7 @@ class mKho {
             'success'   => true,
             'message'   => "Vô hiệu hóa kho '{$maKho}' thành công (Trạng thái: Ngừng hoạt động).",
             'maKho'     => $maKho,
-            'trangThai' => 'Tạm đóng'
+            'trangThai' => 'Ngừng hoạt động'
         ];
     }
 

@@ -838,6 +838,9 @@ $formatDateVN = function ($dateStr) {
             tenHang: row.tenHang || '',
             donViTinh: row.donViTinh || '',
             soLuongTheoSoSach: Number(row.soLuongTheoSoSach) || 0,
+            soLuongThucTe: (row.soLuongThucTe !== undefined && row.soLuongThucTe !== null)
+                ? Number(row.soLuongThucTe)
+                : ((Number(row.soLuongTotThucTe) || 0) + (Number(row.soLuongHongThucTe) || 0)),
             slTot: (row.soLuongTotThucTe !== undefined && row.soLuongTotThucTe !== null) ? Number(row.soLuongTotThucTe) : (Number(row.soLuongThucTe) || 0),
             slHong: (row.soLuongHongThucTe !== undefined && row.soLuongHongThucTe !== null) ? Number(row.soLuongHongThucTe) : 0,
             soLuongChenhLech: Number(row.soLuongChenhLech) || 0,
