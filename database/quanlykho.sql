@@ -6,6 +6,13 @@
 -- Ghi chú   : Đầu vào PhieuYeuCauNhap, PhieuYeuCauXuat, YeuCauXuatBoSung
 --             được tiếp nhận từ file Excel qua UC 1.1 (Quản lý kho).
 -- Tương thích: MySQL 8.0+ / MariaDB 10.4+ (UTF8MB4)
+-- CƠ SỞ DỮ LIỆU CHUẨN: HỆ THỐNG QUẢN LÝ KHO NHÀ MÁY BÁNH QUY (NHÓM VƯỢT QUA)
+-- Database  : quanlykho_vuotqua
+-- Quy mô    : Đầy đủ 42 Bảng (gồm bảng chitietphieunhap) + Dữ liệu kiểm thử 6 phân hệ + 9 Views
+-- Vai trò   : Đúng 6 vai trò theo Use Case Diagram (VT01..VT06)
+-- Ghi chú   : Đầu vào PhieuYeuCauNhap, PhieuYeuCauXuat, YeuCauXuatBoSung
+--             được tiếp nhận từ file Excel qua UC 1.1 (Quản lý kho).
+-- Tương thích: MySQL 8.0+ / MariaDB 10.4+ (utf8mb4)
 -- =====================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
