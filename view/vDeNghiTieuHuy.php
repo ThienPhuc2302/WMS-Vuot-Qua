@@ -26,7 +26,7 @@ $toHist = (int)($toHist ?? 0);
 
 $trangThaiHist = $trangThaiHist ?? '';
 $kwHist = $kwHist ?? '';
-$danhSachTrangThai = $danhSachTrangThai ?? ['Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã tiêu hủy', 'Nháp'];
+$danhSachTrangThai = $danhSachTrangThai ?? [];
 
 $buildPageUrl = function (array $overrides = []) use (
     $activeTab, $keyword, $maKhoFilter, $pgStock, $limitStock,
@@ -51,6 +51,7 @@ $buildPageUrl = function (array $overrides = []) use (
     $params = ['page' => 'vDeNghiTieuHuy'];
     if (!empty($state['action'])) $params['action'] = $state['action'];
     if (!empty($state['tk'])) $params['tk'] = $state['tk'];
+    if (!empty($state['dn'])) $params['dn'] = $state['dn'];
     $params['tab'] = $state['tab'];
     if ($state['keyword'] !== '') $params['keyword'] = $state['keyword'];
     if ($state['maKho'] !== '') $params['maKho'] = $state['maKho'];
@@ -195,9 +196,6 @@ $renderPagination = function (
                 <h2 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
                     DANH SÁCH LÔ <?= mb_strtoupper($tenLoaiTab, 'UTF-8') ?> ĐANG TỒN TRONG KHO
                 </h2>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">
-                    <?= $totalStock ?> vị trí
-                </span>
             </div>
 
             <!-- Bộ lọc Kho & Tìm kiếm -->
@@ -317,9 +315,6 @@ $renderPagination = function (
                 <h3 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
                     ĐỀ NGHỊ TIÊU HỦY & BIÊN BẢN XỬ LÝ HÀNG HỎNG ĐÃ LẬP (<?= mb_strtoupper($tenLoaiTab, 'UTF-8') ?>)
                 </h3>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">
-                    <?= $totalHist ?> đề nghị
-                </span>
             </div>
 
             <!-- Bộ lọc trạng thái & Tìm kiếm lịch sử -->
@@ -376,19 +371,31 @@ $renderPagination = function (
                     <?php else: ?>
                         <?php foreach ($danhSachDeNghi as $dn):
                             $tt = $dn['trangThai'] ?? '';
+                            $isRejected = ($tt === 'Từ chối');
+                            $editUrl = $isRejected ? $buildPageUrl(['action' => 'edit', 'dn' => $dn['maDeNghi']]) : '';
                             if ($tt === 'Chờ duyệt' || $tt === 'Chờ phê duyệt') {
                                 $badgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
                             } elseif ($tt === 'Đã duyệt' || $tt === 'Đã tiêu hủy') {
                                 $badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                            } elseif ($tt === 'Từ chối') {
+                            } elseif ($isRejected) {
                                 $badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
                             } else {
                                 $badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
                             }
                         ?>
-                            <tr class="hover:bg-slate-50/80 transition-colors">
-                                <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                                    <?= htmlspecialchars($dn['maDeNghi']) ?>
+                            <tr <?= $isRejected ? 'onclick="window.location.href=\'' . htmlspecialchars($editUrl, ENT_QUOTES, 'UTF-8') . '\'" title="Bấm để xem lý do từ chối và chỉnh sửa gửi lại"' : '' ?>
+                                class="<?= $isRejected ? 'cursor-pointer hover:bg-rose-50/60' : 'hover:bg-slate-50/80' ?> transition-colors">
+                                <td class="py-2.5 px-4 font-mono font-semibold whitespace-nowrap <?= $isRejected ? 'text-rose-700' : 'text-slate-900' ?>">
+                                    <?php if ($isRejected): ?>
+                                        <a href="<?= htmlspecialchars($editUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                            onclick="event.stopPropagation()"
+                                            class="inline-flex items-center gap-1.5 text-rose-700 hover:text-rose-900 hover:underline">
+                                            <span><?= htmlspecialchars($dn['maDeNghi']) ?></span>
+                                            <i class="fa-solid fa-pen-to-square text-[11px]" title="Chỉnh sửa & gửi lại"></i>
+                                        </a>
+                                    <?php else: ?>
+                                        <?= htmlspecialchars($dn['maDeNghi']) ?>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="py-2.5 px-3 font-mono whitespace-nowrap <?= !empty($dn['maBienBan']) ? 'text-slate-700' : 'text-slate-400 font-sans italic' ?>">
                                     <?= htmlspecialchars(!empty($dn['maBienBan']) ? $dn['maBienBan'] : 'Chưa có') ?>
@@ -401,11 +408,17 @@ $renderPagination = function (
                                 </td>
                                 <td class="py-2.5 px-3 text-slate-700 max-w-[280px]" title="<?= htmlspecialchars($dn['lyDo'] ?? '') ?>">
                                     <div class="truncate"><?= htmlspecialchars($dn['lyDo'] ?? '') ?></div>
+                                    <?php if ($isRejected && !empty($dn['lyDoTuChoi'])): ?>
+                                        <div class="truncate text-[11px] text-rose-600 mt-0.5" title="Lý do từ chối: <?= htmlspecialchars($dn['lyDoTuChoi']) ?>">
+                                            <i class="fa-solid fa-circle-exclamation mr-1"></i>Từ chối: <?= htmlspecialchars($dn['lyDoTuChoi']) ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                     <?php if (!empty($dn['minhChung'])): ?>
                                         <a href="index.php?page=vDeNghiTieuHuy&action=viewMinhChung&file=<?= urlencode(basename($dn['minhChung'])) ?>"
                                             target="_blank" rel="noopener"
+                                            onclick="event.stopPropagation()"
                                             class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium transition">
                                             <i class="fa-regular fa-file-lines text-slate-500"></i>
                                             <span>Xem</span>
@@ -418,8 +431,9 @@ $renderPagination = function (
                                     <?= htmlspecialchars($dn['nguoiDeNghi'] ?? '') ?>
                                 </td>
                                 <td class="py-2.5 px-4 text-center whitespace-nowrap">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border <?= $badgeClass ?>">
-                                        <?= htmlspecialchars($tt) ?>
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border <?= $badgeClass ?>"
+                                        <?= $isRejected && !empty($dn['lyDoTuChoi']) ? 'title="Lý do từ chối: ' . htmlspecialchars($dn['lyDoTuChoi'], ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
+                                        <span><?= htmlspecialchars($tt) ?></span>
                                     </span>
                                 </td>
                             </tr>

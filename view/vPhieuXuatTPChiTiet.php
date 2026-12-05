@@ -57,31 +57,6 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                     <h2 class="text-base font-bold text-slate-900">
                         Lệnh điều phối: <span class="font-mono text-slate-900"><?= htmlspecialchars($chiTietLenh['maLenh']) ?></span>
                     </h2>
-                    <?php if ($isChoXuat): ?>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                            Chờ xuất
-                        </span>
-                    <?php else: ?>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Đã hoàn tất
-                        </span>
-                    <?php endif; ?>
-                </div>
-
-                <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
-                    <?php if ($isChoXuat): ?>
-                        <button type="button" id="btnToggleExportForm" onclick="openExportFormSection()"
-                            class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition active:scale-95 cursor-pointer">
-                            <i class="fa-solid fa-file-export"></i>
-                            <span>Lập phiếu xuất kho</span>
-                        </button>
-                    <?php else: ?>
-                        <button type="button" onclick="openPrintModal('<?= htmlspecialchars($chiTietLenh['maLenh'], ENT_QUOTES, 'UTF-8') ?>')"
-                            class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-2 shadow-xs transition cursor-pointer">
-                            <i class="fa-solid fa-print text-amber-600"></i>
-                            <span>In phiếu xuất kho</span>
-                        </button>
-                    <?php endif; ?>
                 </div>
             </div>
 
@@ -164,7 +139,7 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
         </div>
 
         <!-- KHỐI 2: FORM LẬP PHIẾU XUẤT KHO THÀNH PHẨM -->
-        <div id="exportSlipFormSection" class="<?= ($openFormMode || !$isChoXuat || !$isDuTonToanBo) ? '' : 'hidden' ?> bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-all">
+        <div id="exportSlipFormSection" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-all">
             <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
                 <div class="flex items-center gap-2.5">
                     <i class="fa-solid fa-file-invoice text-amber-600 text-lg"></i>
@@ -359,7 +334,7 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
         <div class="p-6 text-center space-y-2.5">
             <h3 class="text-base font-bold text-slate-900">Xác nhận hủy lập phiếu xuất kho?</h3>
             <p class="text-xs text-slate-600 leading-relaxed">
-                Hệ thống sẽ đóng biểu mẫu phiếu xuất kho, không lưu dữ liệu và giữ nguyên trạng thái lệnh <strong id="cancelModalMaLenh" class="font-mono text-slate-900"></strong> là <strong>"Chờ xuất"</strong>.
+                Hệ thống sẽ không lưu dữ liệu, giữ nguyên trạng thái lệnh <strong id="cancelModalMaLenh" class="font-mono text-slate-900"></strong> là <strong>"Chờ xuất"</strong> và quay lại danh sách.
             </p>
         </div>
         <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
@@ -377,18 +352,6 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
 
 <script>
 const backToListUrl = <?= json_encode($backUrl, JSON_UNESCAPED_UNICODE) ?>;
-
-function openExportFormSection() {
-    const section = document.getElementById('exportSlipFormSection');
-    if (section) {
-        section.classList.remove('hidden');
-        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        const firstInput = section.querySelector('.input-thuc-xuat:not([disabled])');
-        if (firstInput) {
-            setTimeout(() => firstInput.focus(), 300);
-        }
-    }
-}
 
 function escapeHtmlPrintTP(val) {
     return String(val ?? '')
@@ -520,15 +483,7 @@ function closeCancelModal() {
 function confirmCancelExportAction() {
     closeCancelModal();
     hideValidationError();
-    resetQuantitiesToAllocated();
-    const section = document.getElementById('exportSlipFormSection');
-    if (section) {
-        section.classList.add('hidden');
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (typeof showToast === 'function') {
-        showToast('Đã hủy lập phiếu xuất kho. Lệnh điều phối vẫn ở trạng thái "Chờ xuất".', 'info');
-    }
+    window.location.href = backToListUrl;
 }
 
 function submitConfirmExport() {

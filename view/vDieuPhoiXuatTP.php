@@ -86,9 +86,6 @@ $buildDetailUrl = function ($maPYC) use ($keyword, $trangThaiFilter, $currentPag
                 <h2 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
                     DANH SÁCH PHIẾU YÊU CẦU XUẤT THÀNH PHẨM
                 </h2>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">
-                    <?= $totalRecords ?> phiếu
-                </span>
             </div>
             
             <!-- Bộ lọc & Thanh tìm kiếm -->

@@ -57,8 +57,8 @@ class cDeNghiTieuHuy {
         }
         $pgStock = max(1, (int)($_GET['pgStock'] ?? 1));
 
-        // Bộ lọc & Phân trang Bảng 2: Lịch sử đề nghị tiêu hủy
-        $danhSachTrangThai = ['Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã tiêu hủy', 'Nháp'];
+        // Bộ lọc & Phân trang Bảng 2: Lịch sử đề nghị tiêu hủy (lấy danh sách trạng thái trực tiếp từ CSDL)
+        $danhSachTrangThai = $this->model->getDanhSachTrangThaiDeNghi($activeTab);
         $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
         if ($trangThaiHist !== '' && !in_array($trangThaiHist, $danhSachTrangThai, true)) {
             $trangThaiHist = '';
@@ -160,6 +160,71 @@ class cDeNghiTieuHuy {
     }
 
     /**
+     * Hiển thị trang riêng: Xem chi tiết & chỉnh sửa gửi lại Đề nghị tiêu hủy bị từ chối
+     */
+    public function edit() {
+        if (!$this->checkPermission()) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
+        $maDeNghi = trim($_GET['dn'] ?? '');
+        $rawTab = strtoupper(trim($_GET['tab'] ?? 'TP'));
+        $activeTab = ($rawTab === 'NL') ? 'NL' : 'TP';
+        $keyword = trim($_GET['keyword'] ?? '');
+        $maKhoFilter = trim($_GET['maKho'] ?? '');
+        $allowedLimits = [10, 20, 50];
+        $pgStock = max(1, (int)($_GET['pgStock'] ?? 1));
+        $rawLimitStock = (int)($_GET['limitStock'] ?? 10);
+        $limitStock = in_array($rawLimitStock, $allowedLimits, true) ? $rawLimitStock : 10;
+        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
+        $kwHist = trim($_GET['kwHist'] ?? '');
+        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
+        $rawLimitHist = (int)($_GET['limitHist'] ?? 10);
+        $limitHist = in_array($rawLimitHist, $allowedLimits, true) ? $rawLimitHist : 10;
+
+        $backParams = ['page' => 'vDeNghiTieuHuy', 'tab' => $activeTab];
+        if ($keyword !== '') $backParams['keyword'] = $keyword;
+        if ($maKhoFilter !== '') $backParams['maKho'] = $maKhoFilter;
+        if ($pgStock > 1) $backParams['pgStock'] = $pgStock;
+        if ($limitStock !== 10) $backParams['limitStock'] = $limitStock;
+        if ($trangThaiHist !== '') $backParams['trangThaiHist'] = $trangThaiHist;
+        if ($kwHist !== '') $backParams['kwHist'] = $kwHist;
+        if ($pgHist > 1) $backParams['pgHist'] = $pgHist;
+        if ($limitHist !== 10) $backParams['limitHist'] = $limitHist;
+        $backUrl = 'index.php?' . http_build_query($backParams);
+
+        $isEditMode = true;
+        $proposalDetail = null;
+        $selectedItem = null;
+        $errorCreate = null;
+
+        if ($maDeNghi === '') {
+            $errorCreate = 'Không xác định được mã đề nghị tiêu hủy cần xem và chỉnh sửa.';
+        } else {
+            try {
+                $proposalDetail = $this->model->getChiTietDeNghiById($maDeNghi);
+                if (!$proposalDetail) {
+                    $errorCreate = "Không tìm thấy đề nghị tiêu hủy '{$maDeNghi}' trong hệ thống.";
+                } elseif (empty($proposalDetail['tonKho'])) {
+                    $errorCreate = "Không tìm thấy thông tin tồn kho gắn với đề nghị '{$maDeNghi}'.";
+                } else {
+                    $selectedItem = $proposalDetail['tonKho'];
+                    if (!empty($proposalDetail['loaiHang'])) {
+                        $activeTab = ($proposalDetail['loaiHang'] === 'NL') ? 'NL' : 'TP';
+                    }
+                }
+            } catch (Exception $e) {
+                $errorCreate = $e->getMessage();
+            }
+        }
+
+        include __DIR__ . '/../view/layout/header.php';
+        include __DIR__ . '/../view/vDeNghiTieuHuyLapDeXuat.php';
+        include __DIR__ . '/../view/layout/footer.php';
+    }
+
+    /**
      * AJAX Action: Lấy thông tin mới nhất của một dòng tồn kho (Lô – Vị trí) để điền vào form lập đề xuất
      */
     public function handleGetStockDetail() {
@@ -235,6 +300,52 @@ class cDeNghiTieuHuy {
 
         $result = $this->model->trinhPheDuyetVaKhoaHang(
             $maTonKho,
+            $soLuongHong,
+            $lyDo,
+            $phuongAnXuLy,
+            $maNV,
+            $fileMinhChung,
+            $initialAvailable
+        );
+
+        echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        exit();
+    }
+
+    /**
+     * AJAX Action: Cập nhật, khóa lại tồn kho và trình duyệt lại Đề nghị tiêu hủy bị từ chối
+     */
+    public function handleResubmitProposal() {
+        header('Content-Type: application/json; charset=utf-8');
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Phương thức yêu cầu không hợp lệ!'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        if (!$this->checkPermission()) {
+            http_response_code(403);
+            echo json_encode([
+                'success'   => false,
+                'errorCode' => 'FORBIDDEN_ROLE',
+                'message'   => 'Lỗi phân quyền (403): Chỉ Quản lý kho mới có quyền chỉnh sửa và gửi lại đề nghị xử lý hàng hư hỏng!'
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        $maNV = $_SESSION['user']['maNV'] ?? '';
+        $maDeNghi = $_POST['maDeNghi'] ?? '';
+        $soLuongHong = $_POST['soLuongHong'] ?? '';
+        $lyDo = $_POST['lyDo'] ?? '';
+        $phuongAnXuLy = $_POST['phuongAnXuLy'] ?? '';
+        $initialAvailable = $_POST['slKhaDungBanDau'] ?? null;
+        $fileMinhChung = $_FILES['minhChung'] ?? null;
+
+        $result = $this->model->capNhatVaTrinhLaiDeNghi(
+            $maDeNghi,
             $soLuongHong,
             $lyDo,
             $phuongAnXuLy,

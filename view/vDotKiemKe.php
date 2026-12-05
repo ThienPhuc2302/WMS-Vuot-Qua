@@ -11,6 +11,7 @@
  */
 $hasKhoHoatDong = !empty($danhSachKhoHoatDong);
 $hasThanhVienKK = !empty($danhSachThanhVienKK);
+$tongThanhVienKK = count($danhSachThanhVienKK ?? []);
 $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
 ?>
 <div class="max-w-7xl mx-auto space-y-5 pb-6">
@@ -27,9 +28,14 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
             </p>
         </div>
 
-        <div class="flex items-center gap-2.5 self-start sm:self-auto">
+        <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+            <a href="index.php?page=vDotKiemKe&action=danhSach"
+                class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition whitespace-nowrap">
+                <i class="fa-solid fa-clock-rotate-left text-slate-500"></i>
+                <span>Xem lịch sử</span>
+            </a>
             <button type="button" onclick="window.location.href='index.php?page=vDotKiemKe'"
-                class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer whitespace-nowrap">
                 <i class="fa-solid fa-rotate text-slate-500"></i>
                 <span>Làm mới</span>
             </button>
@@ -65,7 +71,6 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                     LẬP KẾ HOẠCH ĐỢT KIỂM KÊ MỚI
                 </h2>
             </div>
-            <span class="text-xs text-slate-500">Trạng thái khi ban hành: <strong class="text-amber-700">Đang thực hiện</strong></span>
         </div>
 
         <!-- Hộp hiển thị lỗi validate -->
@@ -89,7 +94,7 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                     </label>
                     <input type="text" id="inputTenDot" name="tenDotKiemKe" maxlength="100"
                         oninput="clearFieldError(this)"
-                        placeholder="Ví dụ: Kiểm kê định kỳ Kho Thành Phẩm Bánh Quy 1 (Tháng 11/2026)"
+                        placeholder="Tự động tạo: Kiểm kê định kỳ &lt;Tên kho&gt; (<?= date('m/Y') ?>)"
                         class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
                 </div>
 
@@ -132,13 +137,14 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                     <label for="selectMaKho" class="block text-slate-700 font-semibold mb-1.5 text-xs">
                         Kho thực hiện kiểm kê <span class="text-rose-600">(*)</span>
                     </label>
-                    <select id="selectMaKho" name="maKho" onchange="clearFieldError(this); refreshSuggestedCode();"
+                    <select id="selectMaKho" name="maKho" onchange="clearFieldError(this); refreshSuggestedCode(); updateAutoTenDotKiemKe();"
                         <?= !$hasKhoHoatDong ? 'disabled' : '' ?>
                         class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
                         <option value="">-- Chọn kho hoạt động --</option>
                         <?php foreach (($danhSachKhoHoatDong ?? []) as $kho): ?>
                             <option value="<?= htmlspecialchars($kho['maKho']) ?>"
-                                data-loaikho="<?= htmlspecialchars($kho['loaiKho']) ?>">
+                                data-loaikho="<?= htmlspecialchars($kho['loaiKho']) ?>"
+                                data-tenkho="<?= htmlspecialchars($kho['tenKho']) ?>">
                                 <?= htmlspecialchars($kho['tenKho']) ?> (<?= htmlspecialchars($kho['loaiKho']) ?>)
                             </option>
                         <?php endforeach; ?>
@@ -151,7 +157,8 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                         Ngày bắt đầu <span class="text-rose-600">(*)</span>
                     </label>
                     <input type="date" id="inputNgayBatDau" name="ngayBatDau" value="<?= date('Y-m-d') ?>"
-                        onchange="clearFieldError(this); refreshSuggestedCode();"
+                        onchange="clearFieldError(this); refreshSuggestedCode(); updateAutoTenDotKiemKe();"
+                        oninput="updateAutoTenDotKiemKe();"
                         class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
                 </div>
 
@@ -164,21 +171,59 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                         class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
                 </div>
 
-                <!-- 5. Thành viên Nhóm kiểm kê được phân công -->
+                <!-- 5. Phân công thành viên Nhóm kiểm kê -->
                 <div class="lg:col-span-12">
-                    <label for="selectThanhVienKK" class="block text-slate-700 font-semibold mb-1.5 text-xs">
-                        Phân công thành viên Nhóm kiểm kê (Vai trò VT05 đang hoạt động) <span class="text-rose-600">(*)</span>
-                    </label>
-                    <select id="selectThanhVienKK" name="maTaiKhoan" onchange="clearFieldError(this)"
-                        <?= !$hasThanhVienKK ? 'disabled' : '' ?>
-                        class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
-                        <option value="">-- Chọn tài khoản Nhóm kiểm kê phụ trách đợt kiểm kê --</option>
-                        <?php foreach (($danhSachThanhVienKK ?? []) as $tv): ?>
-                            <option value="<?= htmlspecialchars($tv['maTaiKhoan']) ?>">
-                                <?= htmlspecialchars($tv['hoTen']) ?> — Tài khoản: <?= htmlspecialchars($tv['tenDangNhap']) ?> (<?= htmlspecialchars($tv['maNV']) ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label for="inputSoLuongThanhVien" class="block text-slate-800 font-bold text-xs">
+                                Phân công thành viên Nhóm kiểm kê <span class="text-rose-600">(*)</span>
+                            </label>
+                            <span class="inline-flex items-center gap-1.5 text-xs text-slate-600 bg-white px-2.5 py-1 rounded-md border border-slate-200">
+                                <i class="fa-solid fa-users text-amber-600"></i>
+                                <span>Tổng nhân viên kiểm kê khả dụng: <strong class="text-slate-900"><?= $tongThanhVienKK ?></strong></span>
+                            </span>
+                        </div>
+
+                        <!-- Nhập số lượng thành viên -->
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label for="inputSoLuongThanhVien" class="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                Nhập số lượng thành viên:
+                            </label>
+                            <input type="number" id="inputSoLuongThanhVien" name="soLuongThanhVien"
+                                min="1" max="<?= $tongThanhVienKK ?>" step="1"
+                                value="<?= $hasThanhVienKK ? '1' : '' ?>"
+                                <?= !$hasThanhVienKK ? 'disabled' : '' ?>
+                                oninput="handleSoLuongChange()"
+                                placeholder="1 - <?= $tongThanhVienKK ?>"
+                                class="w-36 px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+
+                        <p id="soLuongThanhVienError" class="hidden text-xs font-medium text-rose-600 flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <span id="soLuongThanhVienErrorText"></span>
+                        </p>
+
+                        <!-- Bảng phân công thành viên -->
+                        <div id="phanCongTableContainer" class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead class="bg-slate-100/90 border-b border-slate-200 text-xs font-bold text-slate-700 uppercase">
+                                    <tr>
+                                        <th class="py-2.5 px-3 text-center w-16 border-r border-slate-200">STT</th>
+                                        <th class="py-2.5 px-3 w-72 border-r border-slate-200">Mã NV</th>
+                                        <th class="py-2.5 px-3 border-r border-slate-200">Tên thành viên</th>
+                                        <th class="py-2.5 px-3 w-48">Vai trò</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="phanCongTableBody" class="divide-y divide-slate-200">
+                                    <tr>
+                                        <td colspan="4" class="py-6 px-4 text-center text-xs text-slate-400 italic">
+                                            Nhập số lượng thành viên để tạo bảng phân công.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -205,139 +250,6 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
             </div>
         </form>
     </div>
-
-    <!-- =================================================================== -->
-    <!-- KHỐI 2: DANH SÁCH ĐỢT KIỂM KÊ ĐÃ BAN HÀNH                           -->
-    <!-- =================================================================== -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
-                <h2 class="text-base font-bold text-slate-900 uppercase tracking-tight">
-                    DANH SÁCH KẾ HOẠCH ĐỢT KIỂM KÊ
-                </h2>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                    <?= count($danhSachDotKiemKe ?? []) ?> đợt
-                </span>
-            </div>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse erp-table text-sm">
-                <thead>
-                    <tr>
-                        <th class="py-3.5 px-6">Mã đợt kiểm kê</th>
-                        <th class="py-3.5 px-4">Tên đợt kiểm kê</th>
-                        <th class="py-3.5 px-4">Kho kiểm kê</th>
-                        <th class="py-3.5 px-4">Thời gian</th>
-                        <th class="py-3.5 px-4">Người kiểm kê phân công</th>
-                        <th class="py-3.5 px-4 text-right">Dòng chốt sổ sách</th>
-                        <th class="py-3.5 px-6 text-center">Trạng thái</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    <?php if (empty($danhSachDotKiemKe)): ?>
-                        <tr>
-                            <td colspan="7" class="py-8 text-center text-slate-400 text-sm">
-                                Chưa có đợt kiểm kê nào được ban hành trong hệ thống.
-                            </td>
-                        </tr>
-                    <?php else: ?>
-                        <?php foreach ($danhSachDotKiemKe as $dot):
-                            $isSelected = ($dot['maDotKiemKe'] === ($selectedMaDot ?? ''));
-                            $isDangThucHien = ($dot['trangThai'] === 'Đang thực hiện');
-                        ?>
-                            <tr onclick="window.location.href='index.php?page=vDotKiemKe&dot=<?= urlencode($dot['maDotKiemKe']) ?>'"
-                                class="cursor-pointer transition-colors <?= $isSelected ? 'bg-amber-50/80 font-semibold ring-1 ring-inset ring-amber-300' : 'hover:bg-slate-50' ?>">
-                                <td class="py-3.5 px-6 font-mono font-bold text-slate-900">
-                                    <?= htmlspecialchars($dot['maDotKiemKe']) ?>
-                                </td>
-                                <td class="py-3.5 px-4 text-slate-900 whitespace-normal max-w-xs">
-                                    <?= htmlspecialchars($dot['tenDotKiemKe']) ?>
-                                </td>
-                                <td class="py-3.5 px-4 text-slate-800">
-                                    <?= htmlspecialchars($dot['tenKho'] ?? $dot['maKho']) ?>
-                                </td>
-                                <td class="py-3.5 px-4 text-slate-700">
-                                    <?= date('d/m/Y', strtotime($dot['ngayBatDau'])) ?>
-                                    <?= !empty($dot['ngayKetThuc']) ? (' – ' . date('d/m/Y', strtotime($dot['ngayKetThuc']))) : '' ?>
-                                </td>
-                                <td class="py-3.5 px-4 text-slate-800">
-                                    <?= !empty($dot['tenNguoiKiemKe']) ? htmlspecialchars($dot['tenNguoiKiemKe']) : '<span class="text-slate-400 italic">Chưa gắn</span>' ?>
-                                </td>
-                                <td class="py-3.5 px-4 text-right font-bold text-slate-900">
-                                    <?= (int)($dot['soDongSnapshot'] ?? 0) ?> vị trí
-                                </td>
-                                <td class="py-3.5 px-6 text-center">
-                                    <span class="inline-flex items-center gap-2 text-xs font-semibold text-slate-800">
-                                        <span class="w-2.5 h-2.5 rounded-full <?= $isDangThucHien ? 'bg-amber-500' : 'bg-emerald-500' ?>"></span>
-                                        <span><?= htmlspecialchars($dot['trangThai']) ?></span>
-                                    </span>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <!-- =================================================================== -->
-    <!-- KHỐI 3: SNAPSHOT SỐ LIỆU TỒN KHO SỔ SÁCH ĐÃ CHỐT (MỤC 7.2)          -->
-    <!-- =================================================================== -->
-    <?php if (!empty($chiTietDot)): ?>
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/60">
-                <div class="flex items-center gap-2.5">
-                    <i class="fa-solid fa-database text-amber-600 text-base"></i>
-                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">
-                        SỐ LIỆU TỒN KHO SỔ SÁCH ĐÃ CHỐT: <span class="font-mono text-amber-800"><?= htmlspecialchars($chiTietDot['maDotKiemKe']) ?></span>
-                    </h3>
-                </div>
-                <div class="text-xs text-slate-600">
-                    Biên bản: <strong class="font-mono text-slate-900"><?= htmlspecialchars($chiTietDot['maBienBan'] ?? 'Chưa khởi tạo') ?></strong>
-                    • Kho: <strong><?= htmlspecialchars($chiTietDot['tenKho'] ?? $chiTietDot['maKho']) ?></strong>
-                </div>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse erp-table text-sm">
-                    <thead>
-                        <tr>
-                            <th class="py-3 px-6">Mã chi tiết</th>
-                            <th class="py-3 px-4">Mã lô</th>
-                            <th class="py-3 px-4">Tên hàng hóa</th>
-                            <th class="py-3 px-4">Vị trí kệ</th>
-                            <th class="py-3 px-4 text-right">SL sổ sách đã chốt</th>
-                            <th class="py-3 px-6">Tình trạng chốt</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        <?php if (empty($chiTietDot['snapshot'])): ?>
-                            <tr>
-                                <td colspan="6" class="py-6 text-center text-slate-400 text-xs">
-                                    Không có dòng tồn kho sổ sách nào được chốt cho đợt kiểm kê này.
-                                </td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($chiTietDot['snapshot'] as $sp): ?>
-                                <tr class="hover:bg-slate-50">
-                                    <td class="py-3 px-6 font-mono text-slate-700"><?= htmlspecialchars($sp['maChiTiet']) ?></td>
-                                    <td class="py-3 px-4 font-mono font-semibold text-slate-900"><?= htmlspecialchars($sp['maLo']) ?></td>
-                                    <td class="py-3 px-4 text-slate-900 font-medium whitespace-normal max-w-xs"><?= htmlspecialchars($sp['tenMatHang']) ?></td>
-                                    <td class="py-3 px-4 font-mono font-semibold text-slate-800"><?= htmlspecialchars($sp['maViTri']) ?></td>
-                                    <td class="py-3 px-4 text-right font-bold text-amber-800">
-                                        <?= number_format((float)$sp['soLuongTheoSoSach'], 0) ?> <?= htmlspecialchars($sp['donViTinh']) ?>
-                                    </td>
-                                    <td class="py-3 px-6 text-slate-600 text-xs"><?= htmlspecialchars($sp['tinhTrang']) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    <?php endif; ?>
 </div>
 
 <!-- ==================== MODAL XÁC NHẬN HỦY THAO TÁC (MỤC 9) ==================== -->
@@ -365,8 +277,556 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
     </div>
 </div>
 
+<!-- Portal Dropdown cho Combobox Mã NV (tránh bị cắt bởi overflow) -->
+<div id="nvComboboxDropdown" class="fixed z-[9999] hidden bg-white border border-slate-300 rounded-lg shadow-xl max-h-60 overflow-y-auto py-1 text-sm"></div>
+
 <!-- ==================== JAVASCRIPT XỬ LÝ NGHIỆP VỤ UC 4.5 ==================== -->
 <script>
+const DANH_SACH_NV_KIEM_KE = <?= json_encode(array_values($danhSachThanhVienKK ?? []), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+const TONG_NV_KIEM_KE = DANH_SACH_NV_KIEM_KE.length;
+
+let phanCongRows = [];
+let activeComboRowIndex = null;
+let activeComboHighlightIndex = 0;
+let activeComboOptions = [];
+let phanCongTableVersion = 0;
+
+function normalizeSearchStr(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .trim();
+}
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatNvDisplay(nv) {
+    return `${nv.hoTen} _ (${nv.maNV})`;
+}
+
+function showSoLuongError(msg) {
+    const input = document.getElementById('inputSoLuongThanhVien');
+    const errEl = document.getElementById('soLuongThanhVienError');
+    const errText = document.getElementById('soLuongThanhVienErrorText');
+    if (input) {
+        input.classList.add('border-rose-500', 'ring-2', 'ring-rose-200', 'bg-rose-50');
+    }
+    if (errEl && errText) {
+        errText.textContent = msg;
+        errEl.classList.remove('hidden');
+    }
+}
+
+function hideSoLuongError() {
+    const input = document.getElementById('inputSoLuongThanhVien');
+    const errEl = document.getElementById('soLuongThanhVienError');
+    if (input) {
+        input.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200', 'bg-rose-50');
+    }
+    if (errEl) {
+        errEl.classList.add('hidden');
+    }
+}
+
+function handleSoLuongChange() {
+    closeNvCombobox();
+    hidePlanError();
+    const input = document.getElementById('inputSoLuongThanhVien');
+    if (!input) return;
+
+    const raw = input.value.trim();
+    if (raw === '') {
+        hideSoLuongError();
+        phanCongRows = [];
+        renderPhanCongTable();
+        return;
+    }
+
+    if (!/^\d+$/.test(raw)) {
+        showSoLuongError('Số lượng thành viên phải là số nguyên dương!');
+        phanCongRows = [];
+        renderPhanCongTable();
+        return;
+    }
+
+    const sl = parseInt(raw, 10);
+    if (sl < 1 || sl > TONG_NV_KIEM_KE) {
+        showSoLuongError(`Số lượng thành viên phải >= 1 và không vượt quá tổng nhân viên kiểm kê (${TONG_NV_KIEM_KE})!`);
+        phanCongRows = [];
+        renderPhanCongTable();
+        return;
+    }
+
+    hideSoLuongError();
+
+    // Giữ lại các dòng đã nhập trước đó khi tăng/giảm số lượng
+    if (phanCongRows.length < sl) {
+        while (phanCongRows.length < sl) {
+            phanCongRows.push({
+                maNV: '',
+                hoTen: '',
+                vaiTroTrongNhom: phanCongRows.length === 0 ? 'Trưởng nhóm' : 'Thành viên',
+                inputText: ''
+            });
+        }
+    } else if (phanCongRows.length > sl) {
+        phanCongRows = phanCongRows.slice(0, sl);
+    }
+
+    // Đảm bảo luôn có đúng 1 Trưởng nhóm ở dòng đầu tiên
+    if (phanCongRows.length > 0 && !phanCongRows.some(r => r.vaiTroTrongNhom === 'Trưởng nhóm')) {
+        phanCongRows[0].vaiTroTrongNhom = 'Trưởng nhóm';
+    }
+
+    renderPhanCongTable();
+}
+
+function renderPhanCongTable(highlightTop = false) {
+    phanCongTableVersion++;
+    const tbody = document.getElementById('phanCongTableBody');
+    if (!tbody) return;
+
+    if (!phanCongRows.length) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="4" class="py-6 px-4 text-center text-xs text-slate-400 italic">
+                    Nhập số lượng thành viên để tạo bảng phân công.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = phanCongRows.map((row, idx) => {
+        const isLeader = row.vaiTroTrongNhom === 'Trưởng nhóm';
+        const rowBg = (highlightTop && idx === 0)
+            ? 'bg-slate-100 transition-colors duration-500'
+            : 'bg-white';
+        const sttBadge = `<span class="text-slate-900 font-semibold text-xs">${idx + 1}</span>`;
+        const tenHtml = row.hoTen
+            ? `<span class="text-slate-900 font-medium">${escapeHtml(row.hoTen)}</span>`
+            : `<span class="text-slate-400 italic text-xs">-- Tự động hiển thị theo Mã NV --</span>`;
+
+        return `
+            <tr data-row-idx="${idx}" class="${rowBg}">
+                <td class="py-2.5 px-3 text-center border-r border-slate-200 align-middle">
+                    ${sttBadge}
+                </td>
+                <td class="py-2 px-3 border-r border-slate-200 align-middle">
+                    <div class="relative flex items-center">
+                        <input type="text"
+                            id="comboInput_${idx}"
+                            data-row-idx="${idx}"
+                            autocomplete="off"
+                            value="${escapeHtml(row.inputText)}"
+                            placeholder="Chọn hoặc nhập mã / tên NV..."
+                            onfocus="openNvCombobox(${idx}, false)"
+                            oninput="onNvComboInput(${idx}, this.value)"
+                            onkeydown="onNvComboKeydown(event, ${idx})"
+                            onblur="onNvComboBlur(${idx})"
+                            class="w-full pl-3 pr-14 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-xs font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-slate-400">
+                        ${row.inputText ? `
+                            <button type="button"
+                                tabindex="-1"
+                                title="Xóa lựa chọn"
+                                onmousedown="event.preventDefault(); clearNvRow(${idx});"
+                                class="absolute right-7 text-slate-400 hover:text-rose-600 px-1 py-1 cursor-pointer">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        ` : ''}
+                        <button type="button"
+                            tabindex="-1"
+                            title="Mở danh sách nhân viên"
+                            onmousedown="event.preventDefault(); toggleNvCombobox(${idx});"
+                            class="absolute right-1.5 text-slate-400 hover:text-slate-700 px-1.5 py-1 cursor-pointer">
+                            <i class="fa-solid fa-chevron-down text-[11px]"></i>
+                        </button>
+                    </div>
+                </td>
+                <td id="tenThanhVienCell_${idx}" class="py-2.5 px-3 border-r border-slate-200 align-middle">
+                    ${tenHtml}
+                </td>
+                <td class="py-2 px-3 align-middle">
+                    <select id="vaiTroSelect_${idx}"
+                        onchange="handleRoleChange(${idx}, this.value)"
+                        class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-slate-400 cursor-pointer">
+                        <option value="Trưởng nhóm" ${isLeader ? 'selected' : ''}>Trưởng nhóm</option>
+                        <option value="Thành viên" ${!isLeader ? 'selected' : ''}>Thành viên</option>
+                    </select>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (highlightTop) {
+        setTimeout(() => {
+            const firstTr = tbody.querySelector('tr[data-row-idx="0"]');
+            if (firstTr) {
+                firstTr.classList.remove('bg-slate-100');
+                firstTr.classList.add('bg-white');
+            }
+        }, 700);
+    }
+}
+
+function getSelectedMaNVsExcept(excludeIdx) {
+    const set = new Set();
+    phanCongRows.forEach((r, i) => {
+        if (i !== excludeIdx && r.maNV) {
+            set.add(r.maNV.toUpperCase());
+        }
+    });
+    return set;
+}
+
+function getFilteredAvailableNv(rowIdx, filterQuery) {
+    const usedByOthers = getSelectedMaNVsExcept(rowIdx);
+    const q = normalizeSearchStr(filterQuery);
+    return DANH_SACH_NV_KIEM_KE.filter(nv => {
+        if (usedByOthers.has(nv.maNV.toUpperCase())) return false;
+        if (!q) return true;
+        const maNorm = normalizeSearchStr(nv.maNV);
+        const tenNorm = normalizeSearchStr(nv.hoTen);
+        const fullNorm = normalizeSearchStr(formatNvDisplay(nv));
+        return maNorm.includes(q) || tenNorm.includes(q) || fullNorm.includes(q);
+    });
+}
+
+function positionNvCombobox(rowIdx) {
+    const input = document.getElementById(`comboInput_${rowIdx}`);
+    const dropdown = document.getElementById('nvComboboxDropdown');
+    if (!input || !dropdown) return;
+
+    const rect = input.getBoundingClientRect();
+    const dropWidth = Math.max(rect.width, 280);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const estHeight = Math.min(240, dropdown.scrollHeight || 200);
+
+    dropdown.style.width = `${dropWidth}px`;
+    dropdown.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - dropWidth - 8))}px`;
+
+    if (spaceBelow < estHeight + 12 && rect.top > estHeight + 12) {
+        dropdown.style.top = `${rect.top - estHeight - 4}px`;
+    } else {
+        dropdown.style.top = `${rect.bottom + 4}px`;
+    }
+}
+
+function renderNvComboboxDropdown(rowIdx, filterQuery) {
+    const dropdown = document.getElementById('nvComboboxDropdown');
+    if (!dropdown) return;
+
+    const usedByOthers = getSelectedMaNVsExcept(rowIdx);
+    const options = getFilteredAvailableNv(rowIdx, filterQuery);
+    activeComboOptions = options;
+    if (activeComboHighlightIndex >= options.length) {
+        activeComboHighlightIndex = 0;
+    }
+
+    const q = normalizeSearchStr(filterQuery);
+    const duplicateMatch = q
+        ? DANH_SACH_NV_KIEM_KE.find(nv =>
+            usedByOthers.has(nv.maNV.toUpperCase()) &&
+            (normalizeSearchStr(nv.maNV) === q || normalizeSearchStr(nv.hoTen).includes(q))
+        )
+        : null;
+
+    if (!options.length) {
+        if (duplicateMatch) {
+            dropdown.innerHTML = `
+                <div class="px-3 py-2.5 text-xs text-rose-600 font-medium flex items-center gap-1.5">
+                    <i class="fa-solid fa-ban"></i>
+                    <span>${escapeHtml(formatNvDisplay(duplicateMatch))} đã được chọn ở dòng khác!</span>
+                </div>
+            `;
+        } else {
+            dropdown.innerHTML = `
+                <div class="px-3 py-2.5 text-xs text-slate-400 italic">
+                    Không tìm thấy nhân viên kiểm kê khả dụng phù hợp.
+                </div>
+            `;
+        }
+    } else {
+        const currentMaNV = (phanCongRows[rowIdx]?.maNV || '').toUpperCase();
+        dropdown.innerHTML = options.map((nv, optIdx) => {
+            const isSelected = nv.maNV.toUpperCase() === currentMaNV;
+            const isHighlighted = optIdx === activeComboHighlightIndex;
+            const cls = isHighlighted
+                ? 'bg-amber-50 text-amber-900'
+                : (isSelected ? 'bg-slate-50 text-slate-900' : 'text-slate-700 hover:bg-amber-50/70');
+            return `
+                <div onmousedown="event.preventDefault(); selectNvForRow(${rowIdx}, '${escapeHtml(nv.maNV)}');"
+                    onmouseenter="activeComboHighlightIndex = ${optIdx};"
+                    class="px-3 py-2 cursor-pointer flex items-center justify-between gap-2 text-xs ${cls}">
+                    <span class="font-medium">${escapeHtml(formatNvDisplay(nv))}</span>
+                    ${isSelected ? '<i class="fa-solid fa-check text-amber-600 text-[11px]"></i>' : ''}
+                </div>
+            `;
+        }).join('');
+    }
+
+    dropdown.classList.remove('hidden');
+    positionNvCombobox(rowIdx);
+}
+
+function openNvCombobox(rowIdx, useCurrentTextAsFilter = false) {
+    activeComboRowIndex = rowIdx;
+    activeComboHighlightIndex = 0;
+    const input = document.getElementById(`comboInput_${rowIdx}`);
+    if (input) clearFieldError(input);
+    const filterText = useCurrentTextAsFilter ? (phanCongRows[rowIdx]?.inputText || '') : '';
+    renderNvComboboxDropdown(rowIdx, filterText);
+}
+
+function toggleNvCombobox(rowIdx) {
+    const dropdown = document.getElementById('nvComboboxDropdown');
+    const isOpenForSame = activeComboRowIndex === rowIdx && dropdown && !dropdown.classList.contains('hidden');
+    if (isOpenForSame) {
+        closeNvCombobox();
+    } else {
+        const input = document.getElementById(`comboInput_${rowIdx}`);
+        if (input) input.focus();
+        openNvCombobox(rowIdx, false);
+    }
+}
+
+function closeNvCombobox() {
+    const dropdown = document.getElementById('nvComboboxDropdown');
+    if (dropdown) dropdown.classList.add('hidden');
+    activeComboRowIndex = null;
+    activeComboOptions = [];
+}
+
+function updateTenThanhVienCell(rowIdx) {
+    const cell = document.getElementById(`tenThanhVienCell_${rowIdx}`);
+    const row = phanCongRows[rowIdx];
+    if (!cell || !row) return;
+    cell.innerHTML = row.hoTen
+        ? `<span class="text-slate-900 font-medium">${escapeHtml(row.hoTen)}</span>`
+        : `<span class="text-slate-400 italic text-xs">-- Tự động hiển thị theo Mã NV --</span>`;
+}
+
+function onNvComboInput(rowIdx, val) {
+    const row = phanCongRows[rowIdx];
+    if (!row) return;
+
+    row.inputText = val;
+    const trimmedUpper = val.trim().toUpperCase();
+    const usedByOthers = getSelectedMaNVsExcept(rowIdx);
+
+    // Nếu người dùng gõ chính xác Mã NV khả dụng -> cập nhật Tên thành viên ngay lập tức
+    const exactMatch = DANH_SACH_NV_KIEM_KE.find(nv => nv.maNV.toUpperCase() === trimmedUpper);
+    if (exactMatch && !usedByOthers.has(exactMatch.maNV.toUpperCase())) {
+        row.maNV = exactMatch.maNV;
+        row.hoTen = exactMatch.hoTen;
+    } else {
+        row.maNV = '';
+        row.hoTen = '';
+    }
+    updateTenThanhVienCell(rowIdx);
+
+    activeComboRowIndex = rowIdx;
+    activeComboHighlightIndex = 0;
+    renderNvComboboxDropdown(rowIdx, val);
+}
+
+function selectNvForRow(rowIdx, maNV) {
+    const row = phanCongRows[rowIdx];
+    if (!row) return;
+
+    const usedByOthers = getSelectedMaNVsExcept(rowIdx);
+    if (usedByOthers.has(String(maNV).toUpperCase())) {
+        if (typeof showToast === 'function') {
+            showToast(`Nhân viên ${maNV} đã được chọn ở dòng khác!`, 'error');
+        }
+        return;
+    }
+
+    const nv = DANH_SACH_NV_KIEM_KE.find(item => item.maNV.toUpperCase() === String(maNV).toUpperCase());
+    if (!nv) return;
+
+    row.maNV = nv.maNV;
+    row.hoTen = nv.hoTen;
+    row.inputText = nv.maNV;
+
+    closeNvCombobox();
+    renderPhanCongTable();
+}
+
+function clearNvRow(rowIdx) {
+    const row = phanCongRows[rowIdx];
+    if (!row) return;
+    row.maNV = '';
+    row.hoTen = '';
+    row.inputText = '';
+    closeNvCombobox();
+    renderPhanCongTable();
+    const input = document.getElementById(`comboInput_${rowIdx}`);
+    if (input) input.focus();
+}
+
+function onNvComboKeydown(event, rowIdx) {
+    if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (activeComboRowIndex !== rowIdx) {
+            openNvCombobox(rowIdx, true);
+            return;
+        }
+        if (activeComboOptions.length > 0) {
+            activeComboHighlightIndex = (activeComboHighlightIndex + 1) % activeComboOptions.length;
+            renderNvComboboxDropdown(rowIdx, phanCongRows[rowIdx]?.inputText || '');
+        }
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (activeComboOptions.length > 0) {
+            activeComboHighlightIndex = (activeComboHighlightIndex - 1 + activeComboOptions.length) % activeComboOptions.length;
+            renderNvComboboxDropdown(rowIdx, phanCongRows[rowIdx]?.inputText || '');
+        }
+    } else if (event.key === 'Enter') {
+        event.preventDefault();
+        if (activeComboRowIndex === rowIdx && activeComboOptions.length > 0) {
+            const chosen = activeComboOptions[activeComboHighlightIndex] || activeComboOptions[0];
+            if (chosen) {
+                selectNvForRow(rowIdx, chosen.maNV);
+            }
+        } else {
+            validateManualComboEntry(rowIdx);
+        }
+    } else if (event.key === 'Escape') {
+        closeNvCombobox();
+    }
+}
+
+function validateManualComboEntry(rowIdx) {
+    const row = phanCongRows[rowIdx];
+    if (!row) return;
+
+    const input = document.getElementById(`comboInput_${rowIdx}`);
+    const raw = (row.inputText || '').trim();
+    if (raw === '') {
+        row.maNV = '';
+        row.hoTen = '';
+        row.inputText = '';
+        updateTenThanhVienCell(rowIdx);
+        return;
+    }
+
+    const normRaw = normalizeSearchStr(raw);
+    const usedByOthers = getSelectedMaNVsExcept(rowIdx);
+
+    const matched = DANH_SACH_NV_KIEM_KE.find(nv =>
+        normalizeSearchStr(nv.maNV) === normRaw ||
+        normalizeSearchStr(nv.hoTen) === normRaw ||
+        normalizeSearchStr(formatNvDisplay(nv)) === normRaw
+    );
+
+    if (matched) {
+        if (usedByOthers.has(matched.maNV.toUpperCase())) {
+            row.maNV = '';
+            row.hoTen = '';
+            row.inputText = '';
+            if (input) input.value = '';
+            updateTenThanhVienCell(rowIdx);
+            if (typeof showToast === 'function') {
+                showToast(`Nhân viên ${formatNvDisplay(matched)} đã được chọn ở dòng khác!`, 'error');
+            }
+            return;
+        }
+        row.maNV = matched.maNV;
+        row.hoTen = matched.hoTen;
+        row.inputText = matched.maNV;
+        if (input) {
+            input.value = matched.maNV;
+            clearFieldError(input);
+        }
+        updateTenThanhVienCell(rowIdx);
+        return;
+    }
+
+    // Không khớp nhân viên hợp lệ
+    row.maNV = '';
+    row.hoTen = '';
+    updateTenThanhVienCell(rowIdx);
+    if (input) {
+        input.classList.add('border-rose-500', 'ring-2', 'ring-rose-200', 'bg-rose-50');
+    }
+}
+
+function onNvComboBlur(rowIdx) {
+    const verAtBlur = phanCongTableVersion;
+    setTimeout(() => {
+        if (verAtBlur !== phanCongTableVersion) return;
+        if (activeComboRowIndex === rowIdx) {
+            closeNvCombobox();
+        }
+        validateManualComboEntry(rowIdx);
+    }, 120);
+}
+
+function handleRoleChange(rowIdx, newRole) {
+    const row = phanCongRows[rowIdx];
+    if (!row) return;
+
+    closeNvCombobox();
+
+    if (newRole === 'Trưởng nhóm') {
+        // Chỉ 1 Trưởng nhóm trong bảng; chọn Trưởng nhóm sẽ đẩy dòng đó lên đầu bảng
+        phanCongRows.forEach(r => {
+            r.vaiTroTrongNhom = 'Thành viên';
+        });
+        row.vaiTroTrongNhom = 'Trưởng nhóm';
+        if (rowIdx > 0) {
+            const [promoted] = phanCongRows.splice(rowIdx, 1);
+            phanCongRows.unshift(promoted);
+        }
+        renderPhanCongTable(true);
+        return;
+    }
+
+    // Nếu người dùng đổi dòng Trưởng nhóm duy nhất thành Thành viên -> giữ nguyên và thông báo
+    const hasOtherLeader = phanCongRows.some((r, i) => i !== rowIdx && r.vaiTroTrongNhom === 'Trưởng nhóm');
+    if (!hasOtherLeader) {
+        row.vaiTroTrongNhom = 'Trưởng nhóm';
+        renderPhanCongTable();
+        if (typeof showToast === 'function') {
+            showToast('Bảng phân công phải có đúng 1 Trưởng nhóm. Để đổi Trưởng nhóm, hãy chọn "Trưởng nhóm" ở thành viên khác.', 'warning');
+        }
+        return;
+    }
+
+    row.vaiTroTrongNhom = 'Thành viên';
+    renderPhanCongTable();
+}
+
+window.addEventListener('scroll', () => {
+    if (activeComboRowIndex !== null) {
+        positionNvCombobox(activeComboRowIndex);
+    }
+}, true);
+
+window.addEventListener('resize', () => {
+    if (activeComboRowIndex !== null) {
+        positionNvCombobox(activeComboRowIndex);
+    }
+});
+
+document.addEventListener('click', (e) => {
+    const dropdown = document.getElementById('nvComboboxDropdown');
+    if (!dropdown || dropdown.classList.contains('hidden')) return;
+    if (dropdown.contains(e.target)) return;
+    if (e.target && e.target.id && e.target.id.startsWith('comboInput_')) return;
+    closeNvCombobox();
+});
+
 function clearFieldError(el) {
     if (el) el.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200', 'bg-rose-50');
 }
@@ -422,7 +882,49 @@ function filterWarehouseOptions() {
         selectKho.value = '';
     }
     refreshSuggestedCode();
+    updateAutoTenDotKiemKe();
 }
+
+let lastAutoTenDot = '';
+
+// Tự động tạo tên đợt kiểm kê theo format: "Kiểm kê định kỳ <Tên kho> (<Tháng>/<Năm>)"
+function buildAutoTenDotKiemKe(tenKho, ngayBatDau) {
+    const khoClean = String(tenKho || '').trim();
+    const ngayClean = String(ngayBatDau || '').trim();
+    if (!khoClean) return '';
+
+    const match = ngayClean.match(/^(\d{4})-(\d{2})-\d{2}$/);
+    if (!match) return '';
+
+    const year = match[1];
+    const month = match[2];
+    return `Kiểm kê định kỳ ${khoClean} (${month}/${year})`;
+}
+
+function updateAutoTenDotKiemKe() {
+    const tenInput = document.getElementById('inputTenDot');
+    const selectKho = document.getElementById('selectMaKho');
+    const bdInput = document.getElementById('inputNgayBatDau');
+    if (!tenInput || !selectKho || !bdInput) return;
+
+    const selectedOpt = selectKho.options[selectKho.selectedIndex];
+    const tenKho = (selectKho.value && selectedOpt) ? (selectedOpt.dataset.tenkho || '') : '';
+    const autoName = buildAutoTenDotKiemKe(tenKho, bdInput.value);
+
+    if (autoName) {
+        tenInput.value = autoName;
+        lastAutoTenDot = autoName;
+        clearFieldError(tenInput);
+    } else if (tenInput.value === lastAutoTenDot) {
+        tenInput.value = '';
+        lastAutoTenDot = '';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    updateAutoTenDotKiemKe();
+    handleSoLuongChange();
+});
 
 // Gọi API gợi ý mã đợt kiểm kê tự động theo quy tắc KK_YYYY_Qx / KK_YYYYMM
 function refreshSuggestedCode() {
@@ -460,8 +962,13 @@ function closeCancelPlanModal() {
 function confirmCancelPlanAction() {
     closeCancelPlanModal();
     hidePlanError();
+    hideSoLuongError();
+    closeNvCombobox();
     const form = document.getElementById('formBanHanhDotKiemKe');
     if (form) form.reset();
+    lastAutoTenDot = '';
+    phanCongRows = [];
+    handleSoLuongChange();
     filterWarehouseOptions();
     if (typeof showToast === 'function') {
         showToast('Đã hủy thao tác ban hành kế hoạch kiểm kê.', 'info');
@@ -471,13 +978,14 @@ function confirmCancelPlanAction() {
 // Gửi ban hành kế hoạch đợt kiểm kê (Mục 6, 7 & 8)
 function submitPublishPlan() {
     hidePlanError();
+    closeNvCombobox();
 
     const tenInput = document.getElementById('inputTenDot');
     const maInput = document.getElementById('inputMaDot');
     const khoSelect = document.getElementById('selectMaKho');
     const bdInput = document.getElementById('inputNgayBatDau');
     const ktInput = document.getElementById('inputNgayKetThuc');
-    const tvSelect = document.getElementById('selectThanhVienKK');
+    const slInput = document.getElementById('inputSoLuongThanhVien');
 
     if (!tenInput.value.trim()) {
         markFieldError(tenInput);
@@ -504,9 +1012,45 @@ function submitPublishPlan() {
         showPlanError('Thời gian không hợp lệ', 'Ngày kết thúc không được nhỏ hơn ngày bắt đầu!');
         return;
     }
-    if (!tvSelect.value.trim()) {
-        markFieldError(tvSelect);
-        showPlanError('Chưa phân công thành viên', 'Vui lòng chọn thành viên Nhóm kiểm kê để phân công!');
+
+    const slRaw = (slInput?.value || '').trim();
+    const slVal = parseInt(slRaw, 10);
+    if (!/^\d+$/.test(slRaw) || slVal < 1 || slVal > TONG_NV_KIEM_KE) {
+        showSoLuongError(`Số lượng thành viên phải >= 1 và không vượt quá tổng nhân viên kiểm kê (${TONG_NV_KIEM_KE})!`);
+        markFieldError(slInput);
+        showPlanError('Số lượng thành viên không hợp lệ', `Vui lòng nhập số lượng thành viên từ 1 đến ${TONG_NV_KIEM_KE}!`);
+        return;
+    }
+
+    if (phanCongRows.length !== slVal) {
+        showPlanError('Dữ liệu phân công không đồng bộ', 'Số dòng bảng phân công không khớp với số lượng thành viên đã nhập!');
+        return;
+    }
+
+    const seenMaNV = new Set();
+    let leaderCount = 0;
+    for (let i = 0; i < phanCongRows.length; i++) {
+        const row = phanCongRows[i];
+        const rowInput = document.getElementById(`comboInput_${i}`);
+        if (!row.maNV) {
+            markFieldError(rowInput);
+            showPlanError('Thiếu thành viên kiểm kê', `Dòng ${i + 1}: Vui lòng chọn mã nhân viên kiểm kê hợp lệ!`);
+            return;
+        }
+        const key = row.maNV.toUpperCase();
+        if (seenMaNV.has(key)) {
+            markFieldError(rowInput);
+            showPlanError('Trùng thành viên phân công', `Dòng ${i + 1}: Nhân viên ${row.maNV} bị trùng lặp trong bảng phân công!`);
+            return;
+        }
+        seenMaNV.add(key);
+        if (row.vaiTroTrongNhom === 'Trưởng nhóm') {
+            leaderCount++;
+        }
+    }
+
+    if (leaderCount !== 1) {
+        showPlanError('Vai trò nhóm không hợp lệ', 'Bảng phân công phải có đúng 1 thành viên giữ vai trò Trưởng nhóm!');
         return;
     }
 
@@ -516,7 +1060,14 @@ function submitPublishPlan() {
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Đang ban hành & chốt sổ sách...</span>';
     }
 
+    const payloadPhanCong = phanCongRows.map(r => ({
+        maNV: r.maNV,
+        vaiTroTrongNhom: r.vaiTroTrongNhom
+    }));
+
     const formData = new FormData(document.getElementById('formBanHanhDotKiemKe'));
+    formData.set('soLuongThanhVien', String(slVal));
+    formData.append('phanCong', JSON.stringify(payloadPhanCong));
     formData.append('action', 'publish');
     formData.append('csrf_token', window.csrfToken || '');
 
@@ -535,7 +1086,7 @@ function submitPublishPlan() {
                 showToast(data.message || 'Ban hành kế hoạch đợt kiểm kê thành công!', 'success');
             }
             setTimeout(() => {
-                window.location.href = 'index.php?page=vDotKiemKe&dot=' + encodeURIComponent(data.maDotKiemKe || '');
+                window.location.href = 'index.php?page=vDotKiemKe';
             }, 1200);
         } else {
             if (data.field === 'tenDotKiemKe') markFieldError(tenInput);
@@ -543,7 +1094,10 @@ function submitPublishPlan() {
             if (data.field === 'maKho') markFieldError(khoSelect);
             if (data.field === 'ngayBatDau') markFieldError(bdInput);
             if (data.field === 'ngayKetThuc') markFieldError(ktInput);
-            if (data.field === 'maTaiKhoan') markFieldError(tvSelect);
+            if (data.field === 'soLuongThanhVien') {
+                showSoLuongError(data.message || 'Số lượng thành viên không hợp lệ!');
+                markFieldError(slInput);
+            }
 
             showPlanError('Không thể ban hành kế hoạch', data.message || 'Đã xảy ra lỗi khi ban hành kế hoạch!');
             if (btn) {

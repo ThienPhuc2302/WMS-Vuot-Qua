@@ -48,26 +48,43 @@ class cDotKiemKe {
         // Lấy danh sách tài khoản Nhóm kiểm kê khả dụng (VT05)
         $danhSachThanhVienKK = $this->model->getDanhSachThanhVienKiemKe();
 
-        // Lấy danh sách đợt kiểm kê đã ban hành từ CSDL
-        $danhSachDotKiemKe = $this->model->getDanhSachDotKiemKe();
-
         // Tạo mã đợt kiểm kê gợi ý ban đầu
         $firstKho = !empty($danhSachKhoHoatDong) ? $danhSachKhoHoatDong[0]['maKho'] : '';
         $maDotGoiY = $this->model->taoMaDotKiemKeDeXuat('THANG', $firstKho, date('Y-m-d'));
 
-        // Kiểm tra xem người dùng có đang xem snapshot của 1 đợt cụ thể không
-        $selectedMaDot = trim($_GET['dot'] ?? '');
-        $chiTietDot = null;
-        if (!empty($selectedMaDot)) {
-            $chiTietDot = $this->model->getChiTietSnapshotDotKiemKe($selectedMaDot);
-        } elseif (!empty($danhSachDotKiemKe)) {
-            $selectedMaDot = $danhSachDotKiemKe[0]['maDotKiemKe'];
-            $chiTietDot = $this->model->getChiTietSnapshotDotKiemKe($selectedMaDot);
-        }
-
         // Nhúng layout chuẩn của nhóm và View
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vDotKiemKe.php';
+        include __DIR__ . '/../view/layout/footer.php';
+    }
+
+    /**
+     * Hiển thị trang riêng: Danh sách kế hoạch đợt kiểm kê đã ban hành
+     */
+    public function danhSach() {
+        if (!$this->checkPermission()) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
+        $allowedLimits = [5, 10, 20, 50];
+        $rawLimit = (int)($_GET['limit'] ?? 5);
+        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 5;
+        $currentPage = max(1, (int)($_GET['pg'] ?? 1));
+
+        $allDotKiemKe = $this->model->getDanhSachDotKiemKe();
+        $totalRecords = count($allDotKiemKe);
+        $totalPages = max(1, (int)ceil($totalRecords / $limit));
+        if ($currentPage > $totalPages) {
+            $currentPage = $totalPages;
+        }
+        $offset = ($currentPage - 1) * $limit;
+        $danhSachDotKiemKe = array_slice($allDotKiemKe, $offset, $limit);
+        $fromRecord = $totalRecords > 0 ? ($offset + 1) : 0;
+        $toRecord = $totalRecords > 0 ? min($offset + count($danhSachDotKiemKe), $totalRecords) : 0;
+
+        include __DIR__ . '/../view/layout/header.php';
+        include __DIR__ . '/../view/vDanhSachDotKiemKe.php';
         include __DIR__ . '/../view/layout/footer.php';
     }
 
@@ -119,7 +136,12 @@ class cDotKiemKe {
         $maKho = $_POST['maKho'] ?? '';
         $ngayBatDau = $_POST['ngayBatDau'] ?? '';
         $ngayKetThuc = $_POST['ngayKetThuc'] ?? '';
-        $maTaiKhoan = $_POST['maTaiKhoan'] ?? '';
+        $soLuongThanhVien = $_POST['soLuongThanhVien'] ?? null;
+        $phanCongRaw = $_POST['phanCong'] ?? '[]';
+        $phanCongList = is_string($phanCongRaw) ? json_decode($phanCongRaw, true) : $phanCongRaw;
+        if (!is_array($phanCongList)) {
+            $phanCongList = [];
+        }
 
         $result = $this->model->banHanhKeHoachKiemKe(
             $maDot,
@@ -127,8 +149,9 @@ class cDotKiemKe {
             $maKho,
             $ngayBatDau,
             $ngayKetThuc,
-            $maTaiKhoan,
-            $maNV
+            $phanCongList,
+            $maNV,
+            $soLuongThanhVien
         );
 
         echo json_encode($result, JSON_UNESCAPED_UNICODE);

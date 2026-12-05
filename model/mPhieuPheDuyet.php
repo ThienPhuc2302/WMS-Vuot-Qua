@@ -96,7 +96,7 @@ class mPhieuPheDuyet {
                     WHEN dth.trangThai = 'Đã tiêu hủy' THEN 'Đã duyệt'
                     ELSE dth.trangThai
                 END AS trangThai,
-                1 AS lanTrinh,
+                COALESCE(dth.lanTrinh, 1) AS lanTrinh,
                 k.maKho,
                 k.tenKho,
                 COALESCE(tk.maLoTP, tk.maLoNL, '') AS maLo,
@@ -323,13 +323,21 @@ class mPhieuPheDuyet {
                 ");
                 $stmtUpdTH->execute([$maHoSo]);
 
+                // Đồng bộ trạng thái biên bản xử lý hàng hỏng liên kết (nếu có)
+                if (strpos($maHoSo, 'DNTH_') === 0) {
+                    $maBBLinked = 'BBHH_' . substr($maHoSo, 5);
+                    $this->conn->prepare("UPDATE bienbanxulyhanghong SET trangThai = 'Đã duyệt' WHERE maBienBan = ?")
+                        ->execute([$maBBLinked]);
+                }
+
+                $lanTrinhTH = (int)($record['lanTrinh'] ?? 1);
                 $stmtPD = $this->conn->prepare("
                     INSERT INTO phieupheduyet (
                         maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
                         ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
-                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, 1, NOW(), ?, 'Đồng ý', NULL)
+                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, ?, NOW(), ?, 'Đồng ý', NULL)
                 ");
-                $stmtPD->execute([$maPheDuyet, $maHoSo, $nguoiDuyet]);
+                $stmtPD->execute([$maPheDuyet, $maHoSo, $lanTrinhTH, $nguoiDuyet]);
 
                 $this->conn->commit();
                 return [
@@ -416,15 +424,49 @@ class mPhieuPheDuyet {
                     ) VALUES (?, 'Xử lý chênh lệch', ?, ?, NOW(), ?, 'Từ chối', ?)
                 ")->execute([$maPheDuyet, $maHoSo, (int)($record['lanTrinh'] ?? 1), $nguoiDuyet, $lyDoTuChoi]);
             } elseif ($source === 'TIEU_HUY') {
+                // Khóa bản ghi đề nghị tiêu hủy để đọc chính xác maTonKho, soLuong, lanTrinh
+                $stmtLockTH = $this->conn->prepare("
+                    SELECT maDeNghi, maTonKho, soLuong, trangThai, COALESCE(lanTrinh, 1) AS lanTrinh
+                    FROM denghitieuhuy
+                    WHERE maDeNghi = ?
+                    LIMIT 1
+                    FOR UPDATE
+                ");
+                $stmtLockTH->execute([$maHoSo]);
+                $thRow = $stmtLockTH->fetch(PDO::FETCH_ASSOC);
+                if (!$thRow || $this->isLockedForDecision($thRow['trangThai'])) {
+                    throw new Exception("Hồ sơ '{$maHoSo}' đã được xử lý trước đó.");
+                }
+
+                // 1. Cập nhật trạng thái Đề nghị tiêu hủy -> Từ chối
                 $this->conn->prepare("UPDATE denghitieuhuy SET trangThai = 'Từ chối' WHERE maDeNghi = ?")
                     ->execute([$maHoSo]);
 
+                // 2. Mở khóa lượng hàng hỏng đã tạm giữ trong tonkho để trả về tồn khả dụng
+                $slMoKhoa = max(0.0, (float)$thRow['soLuong']);
+                if (!empty($thRow['maTonKho']) && $slMoKhoa > 0) {
+                    $this->conn->prepare("
+                        UPDATE tonkho
+                        SET soLuongTamGiu = GREATEST(0, soLuongTamGiu - ?),
+                            ngayCapNhat = NOW()
+                        WHERE maTonKho = ?
+                    ")->execute([$slMoKhoa, $thRow['maTonKho']]);
+                }
+
+                // 3. Đồng bộ trạng thái biên bản xử lý hàng hỏng liên kết (nếu có)
+                if (strpos($maHoSo, 'DNTH_') === 0) {
+                    $maBBLinked = 'BBHH_' . substr($maHoSo, 5);
+                    $this->conn->prepare("UPDATE bienbanxulyhanghong SET trangThai = 'Từ chối' WHERE maBienBan = ?")
+                        ->execute([$maBBLinked]);
+                }
+
+                // 4. Ghi nhận Phiếu phê duyệt kết quả Từ chối kèm lý do và đúng lanTrinh
                 $this->conn->prepare("
                     INSERT INTO phieupheduyet (
                         maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
                         ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
-                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, 1, NOW(), ?, 'Từ chối', ?)
-                ")->execute([$maPheDuyet, $maHoSo, $nguoiDuyet, $lyDoTuChoi]);
+                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, ?, NOW(), ?, 'Từ chối', ?)
+                ")->execute([$maPheDuyet, $maHoSo, (int)$thRow['lanTrinh'], $nguoiDuyet, $lyDoTuChoi]);
             } else {
                 $this->conn->prepare("UPDATE bienbanxulyhanghong SET trangThai = 'Từ chối' WHERE maBienBan = ?")
                     ->execute([$maHoSo]);

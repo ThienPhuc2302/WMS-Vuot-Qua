@@ -290,6 +290,37 @@ class mDeNghiTieuHuy {
     }
 
     /**
+     * Lấy danh sách các giá trị trạng thái thực tế có trong bảng denghitieuhuy theo tab ('TP' hoặc 'NL')
+     */
+    public function getDanhSachTrangThaiDeNghi($loaiHangTab = '') {
+        try {
+            $where = ["d.trangThai IS NOT NULL", "d.trangThai <> ''"];
+            if ($loaiHangTab === 'TP') {
+                $where[] = "tk.maLoTP IS NOT NULL";
+            } elseif ($loaiHangTab === 'NL') {
+                $where[] = "tk.maLoNL IS NOT NULL";
+            }
+
+            $whereSql = 'WHERE ' . implode(' AND ', $where);
+            $sql = "
+                SELECT DISTINCT d.trangThai
+                FROM denghitieuhuy d
+                INNER JOIN tonkho tk ON d.maTonKho = tk.maTonKho
+                {$whereSql}
+                ORDER BY
+                    FIELD(d.trangThai, 'Chờ duyệt', 'Đã duyệt', 'Đã tiêu hủy', 'Từ chối', 'Nháp'),
+                    d.trangThai ASC
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute();
+            return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        } catch (PDOException $e) {
+            error_log("Lỗi mDeNghiTieuHuy::getDanhSachTrangThaiDeNghi: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy lịch sử Đề nghị tiêu hủy
      */
     private function buildWhereDeNghiDaLap($loaiHangTab = '', $trangThaiFilter = '', $keywordHist = '') {
@@ -374,6 +405,8 @@ class mDeNghiTieuHuy {
             $sql = "
                 SELECT 
                     d.maDeNghi,
+                    d.maTonKho,
+                    COALESCE(d.lanTrinh, 1) AS lanTrinh,
                     COALESCE(tk.maLoTP, tk.maLoNL) AS maLo,
                     CASE WHEN tk.maLoTP IS NOT NULL THEN 'Thành phẩm' ELSE 'Nguyên liệu' END AS loaiHang,
                     d.soLuong,
@@ -382,6 +415,14 @@ class mDeNghiTieuHuy {
                     COALESCE(nv.hoTen, d.nguoiDeNghi) AS nguoiDeNghi,
                     d.ngayDeNghi,
                     d.trangThai,
+                    (
+                        SELECT ppd.lyDoTuChoi
+                        FROM phieupheduyet ppd
+                        WHERE ppd.maDeNghi = d.maDeNghi
+                          AND ppd.ketQua = 'Từ chối'
+                        ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
+                        LIMIT 1
+                    ) AS lyDoTuChoi,
                     COALESCE(
                         b.maBienBan,
                         NULLIF(d.maBienBanXuLy, ''),
@@ -425,6 +466,436 @@ class mDeNghiTieuHuy {
         } catch (PDOException $e) {
             error_log("Lỗi mDeNghiTieuHuy::getDanhSachDeNghiDaLap: " . $e->getMessage());
             return [];
+        }
+    }
+
+    /**
+     * Lấy thông tin chi tiết một Đề nghị tiêu hủy (kèm lý do từ chối của Ban giám đốc & tồn kho mới nhất)
+     * Phục vụ xem chi tiết và chỉnh sửa gửi lại khi bị từ chối
+     */
+    public function getChiTietDeNghiById($maDeNghi) {
+        $maDeNghiClean = trim((string)$maDeNghi);
+        if ($maDeNghiClean === '') {
+            return null;
+        }
+
+        try {
+            $sql = "
+                SELECT
+                    d.maDeNghi,
+                    d.ngayDeNghi,
+                    d.nguoiDeNghi AS maNguoiDeNghi,
+                    COALESCE(nv.hoTen, d.nguoiDeNghi) AS tenNguoiDeNghi,
+                    d.maTonKho,
+                    d.soLuong,
+                    d.lyDo,
+                    d.maBienBanXuLy,
+                    d.minhChung,
+                    d.trangThai,
+                    COALESCE(d.lanTrinh, 1) AS lanTrinh,
+                    COALESCE(tk.maLoTP, tk.maLoNL) AS maLo,
+                    CASE WHEN tk.maLoTP IS NOT NULL THEN 'TP' ELSE 'NL' END AS loaiHang,
+                    COALESCE(
+                        b.maBienBan,
+                        NULLIF(d.maBienBanXuLy, ''),
+                        ''
+                    ) AS maBienBan,
+                    b.phuongAnXuLy AS bienPhapXuLy
+                FROM denghitieuhuy d
+                INNER JOIN tonkho tk ON d.maTonKho = tk.maTonKho
+                LEFT JOIN bienbanxulyhanghong b ON (
+                    (d.maDeNghi LIKE 'DNTH\_%' AND b.maBienBan = REPLACE(d.maDeNghi, 'DNTH_', 'BBHH_'))
+                    OR b.maBienBan = d.maBienBanXuLy
+                )
+                LEFT JOIN nhanvien nv ON d.nguoiDeNghi = nv.maNV
+                WHERE d.maDeNghi = :maDeNghi
+                LIMIT 1
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute([':maDeNghi' => $maDeNghiClean]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$row) {
+                return null;
+            }
+
+            // Trích xuất phương án xử lý gốc ('Tiêu hủy' hoặc 'Chuyển kho lỗi') từ chuỗi lưu trong biên bản
+            $phuongAnChon = 'Tiêu hủy';
+            $rawMethod = trim((string)($row['bienPhapXuLy'] ?? ''));
+            if ($rawMethod !== '') {
+                $firstPart = trim(explode('|', $rawMethod)[0]);
+                if (in_array($firstPart, ['Tiêu hủy', 'Chuyển kho lỗi'], true)) {
+                    $phuongAnChon = $firstPart;
+                }
+            }
+            $row['phuongAnChon'] = $phuongAnChon;
+
+            // Lấy lịch sử phê duyệt / từ chối từ bảng phieupheduyet
+            $stmtPD = $this->conn->prepare("
+                SELECT
+                    ppd.maPheDuyet,
+                    ppd.lanTrinh,
+                    ppd.ngayPheDuyet,
+                    ppd.nguoiPheDuyet,
+                    COALESCE(nv.hoTen, ppd.nguoiPheDuyet) AS tenNguoiPheDuyet,
+                    ppd.ketQua,
+                    ppd.lyDoTuChoi
+                FROM phieupheduyet ppd
+                LEFT JOIN nhanvien nv ON ppd.nguoiPheDuyet = nv.maNV
+                WHERE ppd.maDeNghi = :maDeNghi
+                ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
+            ");
+            $stmtPD->execute([':maDeNghi' => $maDeNghiClean]);
+            $lichSuDuyet = $stmtPD->fetchAll(PDO::FETCH_ASSOC);
+            $row['lichSuPheDuyet'] = $lichSuDuyet;
+
+            $latestReject = null;
+            foreach ($lichSuDuyet as $pd) {
+                if (($pd['ketQua'] ?? '') === 'Từ chối') {
+                    $latestReject = $pd;
+                    break;
+                }
+            }
+            $row['tuChoiGanNhat'] = $latestReject;
+            $row['lyDoTuChoi'] = $latestReject['lyDoTuChoi'] ?? '';
+
+            // Nạp dữ liệu tồn kho mới nhất của đúng lô – vị trí gắn với đề nghị
+            $row['tonKho'] = $this->getChiTietTonKhoById($row['maTonKho']);
+
+            return $row;
+        } catch (PDOException $e) {
+            error_log("Lỗi mDeNghiTieuHuy::getChiTietDeNghiById: " . $e->getMessage());
+            throw new Exception("Lỗi khi tải chi tiết đề nghị tiêu hủy.");
+        }
+    }
+
+    /**
+     * CẬP NHẬT & TRÌNH LẠI ĐỀ NGHỊ TIÊU HỦY SAU KHI BỊ TỪ CHỐI (TRANSACTION TOÀN VẸN CSDL)
+     * - Chỉ cho phép đối với đề nghị đang ở trạng thái 'Từ chối' (đã được Ban giám đốc mở khóa tồn kho trước đó).
+     * - Kiểm tra lại tồn khả dụng mới nhất (FOR UPDATE) và KHÓA LẠI số lượng hàng hỏng mới trong tonkho.soLuongTamGiu.
+     * - Cập nhật lại thông tin đề nghị, đồng bộ biên bản xử lý hàng hỏng, tăng lanTrinh + 1, chuyển trạng thái về 'Chờ duyệt'.
+     */
+    public function capNhatVaTrinhLaiDeNghi($maDeNghi, $soLuongHongInput, $lyDoInput, $phuongAnInput, $nguoiLap, $fileInfo = null, $initialAvailableClient = null) {
+        $maDeNghiClean = trim((string)$maDeNghi);
+        if ($maDeNghiClean === '') {
+            return [
+                'success'   => false,
+                'errorCode' => 'MISSING_PROPOSAL_ID',
+                'message'   => 'Không xác định được mã đề nghị cần chỉnh sửa và gửi lại!'
+            ];
+        }
+
+        if ($soLuongHongInput === '' || $soLuongHongInput === null || !is_numeric($soLuongHongInput)) {
+            return [
+                'success'   => false,
+                'errorCode' => 'INVALID_QUANTITY',
+                'field'     => 'soLuongHong',
+                'message'   => 'Số lượng hàng hỏng cần xử lý phải là một số hợp lệ!'
+            ];
+        }
+
+        $soLuongHong = round((float)$soLuongHongInput, 2);
+        if ($soLuongHong <= 0) {
+            return [
+                'success'   => false,
+                'errorCode' => 'NON_POSITIVE_QUANTITY',
+                'field'     => 'soLuongHong',
+                'message'   => 'Số lượng hàng hỏng cần xử lý phải lớn hơn 0!'
+            ];
+        }
+
+        $lyDoClean = trim((string)$lyDoInput);
+        if ($lyDoClean === '') {
+            return [
+                'success'   => false,
+                'errorCode' => 'EMPTY_REASON',
+                'field'     => 'lyDo',
+                'message'   => 'Vui lòng nhập lý do hàng hư hỏng / quá hạn cần xử lý!'
+            ];
+        }
+        if (mb_strlen($lyDoClean, 'UTF-8') > 255) {
+            return [
+                'success'   => false,
+                'errorCode' => 'REASON_TOO_LONG',
+                'field'     => 'lyDo',
+                'message'   => 'Lý do hàng hỏng không được vượt quá 255 ký tự!'
+            ];
+        }
+        if (preg_match('/<\s*script/i', $lyDoClean)) {
+            return [
+                'success'   => false,
+                'errorCode' => 'INVALID_REASON_CONTENT',
+                'field'     => 'lyDo',
+                'message'   => 'Nội dung lý do xử lý chứa ký tự không hợp lệ!'
+            ];
+        }
+
+        $phuongAnClean = trim((string)$phuongAnInput);
+        $allowedMethods = ['Tiêu hủy', 'Chuyển kho lỗi'];
+        if ($phuongAnClean === '' || !in_array($phuongAnClean, $allowedMethods, true)) {
+            return [
+                'success'   => false,
+                'errorCode' => 'INVALID_METHOD',
+                'field'     => 'phuongAnXuLy',
+                'message'   => 'Vui lòng chọn phương án xử lý hợp lệ (Tiêu hủy hoặc Chuyển kho lỗi)!'
+            ];
+        }
+
+        $fileCheck = $this->validateFileMinhChung($fileInfo);
+        if (!$fileCheck['valid']) {
+            return [
+                'success'   => false,
+                'errorCode' => $fileCheck['errorCode'],
+                'field'     => 'minhChung',
+                'message'   => $fileCheck['message']
+            ];
+        }
+
+        $savedFilePath = null;
+        $fileCreatedByThisTx = false;
+
+        try {
+            $this->conn->beginTransaction();
+
+            // 1. Khóa bản ghi denghitieuhuy bằng FOR UPDATE
+            $stmtLockDN = $this->conn->prepare("
+                SELECT maDeNghi, maTonKho, soLuong, minhChung, maBienBanXuLy, trangThai, COALESCE(lanTrinh, 1) AS lanTrinh
+                FROM denghitieuhuy
+                WHERE maDeNghi = :maDeNghi
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $stmtLockDN->execute([':maDeNghi' => $maDeNghiClean]);
+            $dnRow = $stmtLockDN->fetch(PDO::FETCH_ASSOC);
+
+            if (!$dnRow) {
+                $this->conn->rollBack();
+                return [
+                    'success'   => false,
+                    'errorCode' => 'NOT_FOUND',
+                    'message'   => "Không tìm thấy đề nghị tiêu hủy '{$maDeNghiClean}' trong hệ thống!"
+                ];
+            }
+
+            if ($dnRow['trangThai'] !== 'Từ chối') {
+                $this->conn->rollBack();
+                return [
+                    'success'       => false,
+                    'errorCode'     => 'INVALID_STATUS',
+                    'requireReload' => true,
+                    'message'       => "Đề nghị '{$maDeNghiClean}' hiện đang ở trạng thái '{$dnRow['trangThai']}', chỉ có thể chỉnh sửa và gửi lại khi ở trạng thái 'Từ chối'!"
+                ];
+            }
+
+            // 2. Khóa dòng tồn kho tương ứng (FOR UPDATE)
+            $stmtLockTon = $this->conn->prepare("
+                SELECT
+                    tk.maTonKho,
+                    tk.maLoNL,
+                    tk.maLoTP,
+                    tk.maViTri,
+                    tk.slTon,
+                    tk.soLuongTamGiu,
+                    tk.trangThai,
+                    vk.maKho
+                FROM tonkho tk
+                INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
+                WHERE tk.maTonKho = :maTonKho
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $stmtLockTon->execute([':maTonKho' => $dnRow['maTonKho']]);
+            $ton = $stmtLockTon->fetch(PDO::FETCH_ASSOC);
+
+            if (!$ton) {
+                $this->conn->rollBack();
+                return [
+                    'success'   => false,
+                    'errorCode' => 'STOCK_NOT_FOUND',
+                    'message'   => 'Không tìm thấy bản ghi tồn kho gắn với đề nghị này!'
+                ];
+            }
+
+            $isTP = !empty($ton['maLoTP']);
+            $maLo = $isTP ? $ton['maLoTP'] : $ton['maLoNL'];
+
+            $slTonHienTai = (float)$ton['slTon'];
+            $slTamGiuHienTai = (float)$ton['soLuongTamGiu'];
+            $slKhaDungHienTai = ($ton['trangThai'] === 'Khả dụng')
+                ? max(0.0, $slTonHienTai - $slTamGiuHienTai)
+                : 0.0;
+
+            // Vì khi bị từ chối Ban giám đốc đã mở khóa lượng hàng hỏng cũ, kiểm tra lại khả dụng mới nhất để khóa lại
+            if ($soLuongHong > $slKhaDungHienTai) {
+                $this->conn->rollBack();
+                if ($initialAvailableClient !== null && is_numeric($initialAvailableClient) && $soLuongHong <= (float)$initialAvailableClient && $slKhaDungHienTai < (float)$initialAvailableClient) {
+                    return [
+                        'success'       => false,
+                        'errorCode'     => 'CONCURRENT_STOCK_CHANGED',
+                        'requireReload' => true,
+                        'message'       => 'Số lượng hàng khả dụng tại lô–vị trí đã thay đổi, không đủ để khóa lại số lượng hàng hỏng cần xử lý. Vui lòng kiểm tra lại số lượng.'
+                    ];
+                }
+                return [
+                    'success'   => false,
+                    'errorCode' => 'EXCEEDS_AVAILABLE_STOCK',
+                    'field'     => 'soLuongHong',
+                    'message'   => 'Số lượng đề xuất vượt quá số lượng hàng khả dụng hiện tại tại lô–vị trí. Vui lòng kiểm tra lại số lượng.'
+                ];
+            }
+
+            // 3. Xử lý file minh chứng mới (nếu có tải lên; nếu không thì giữ nguyên file cũ)
+            $finalFileName = !empty($dnRow['minhChung']) ? $dnRow['minhChung'] : null;
+            if ($fileCheck['hasFile']) {
+                $uploadDir = __DIR__ . '/../uploads/minhchung';
+                if (!is_dir($uploadDir)) {
+                    if (!mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+                        throw new Exception('Không thể khởi tạo thư mục lưu trữ file minh chứng!');
+                    }
+                }
+                if (!is_writable($uploadDir)) {
+                    throw new Exception('Thư mục lưu trữ file minh chứng không có quyền ghi!');
+                }
+
+                $today = date('Ymd');
+                $randHex = bin2hex(random_bytes(3));
+                $finalFileName = "MC_{$today}_R{$randHex}." . $fileCheck['ext'];
+                $savedFilePath = $uploadDir . '/' . $finalFileName;
+
+                while (file_exists($savedFilePath)) {
+                    $randHex = bin2hex(random_bytes(3));
+                    $finalFileName = "MC_{$today}_R{$randHex}." . $fileCheck['ext'];
+                    $savedFilePath = $uploadDir . '/' . $finalFileName;
+                }
+
+                $moved = is_uploaded_file($fileCheck['tmpPath'])
+                    ? move_uploaded_file($fileCheck['tmpPath'], $savedFilePath)
+                    : copy($fileCheck['tmpPath'], $savedFilePath);
+
+                if (!$moved || !is_file($savedFilePath)) {
+                    throw new Exception('Không thể lưu file minh chứng mới lên máy chủ!');
+                }
+                $fileCreatedByThisTx = true;
+            }
+
+            // 4. Chuẩn bị chuỗi phuongAnXuLy đồng bộ
+            $bienPhapParts = [
+                $phuongAnClean,
+                "Vị trí: {$ton['maViTri']}"
+            ];
+            if ($finalFileName !== null) {
+                $bienPhapParts[] = "Minh chứng: {$finalFileName}";
+            }
+            $bienPhapXuLyDB = implode(' | ', $bienPhapParts);
+            if (mb_strlen($bienPhapXuLyDB, 'UTF-8') > 255) {
+                throw new Exception('Thông tin phương án xử lý vượt quá độ dài cột dữ liệu (255 ký tự)!');
+            }
+
+            // 5. KHÓA LẠI số lượng hàng hỏng mới trong tonkho.soLuongTamGiu
+            $this->conn->prepare("
+                UPDATE tonkho
+                SET soLuongTamGiu = soLuongTamGiu + :soLuongHong,
+                    ngayCapNhat = NOW()
+                WHERE maTonKho = :maTonKho
+            ")->execute([
+                ':soLuongHong' => $soLuongHong,
+                ':maTonKho'    => $ton['maTonKho']
+            ]);
+
+            // 6. Cập nhật đề nghị tiêu hủy -> trạng thái 'Chờ duyệt' & tăng lanTrinh
+            $nguoiLapNV = trim((string)$nguoiLap);
+            $newLanTrinh = (int)$dnRow['lanTrinh'] + 1;
+
+            $this->conn->prepare("
+                UPDATE denghitieuhuy
+                SET ngayDeNghi  = NOW(),
+                    nguoiDeNghi = :nguoiDeNghi,
+                    soLuong     = :soLuong,
+                    lyDo        = :lyDo,
+                    minhChung   = :minhChung,
+                    trangThai   = 'Chờ duyệt',
+                    lanTrinh    = :lanTrinh
+                WHERE maDeNghi = :maDeNghi
+            ")->execute([
+                ':nguoiDeNghi' => $nguoiLapNV,
+                ':soLuong'     => $soLuongHong,
+                ':lyDo'        => $lyDoClean,
+                ':minhChung'   => $finalFileName,
+                ':lanTrinh'    => $newLanTrinh,
+                ':maDeNghi'    => $maDeNghiClean
+            ]);
+
+            // 7. Đồng bộ Biên bản xử lý hàng hỏng & Chi tiết xử lý hàng hỏng liên kết (nếu có)
+            $maBienBanLinked = '';
+            if (strpos($maDeNghiClean, 'DNTH_') === 0) {
+                $maBienBanLinked = 'BBHH_' . substr($maDeNghiClean, 5);
+            } elseif (!empty($dnRow['maBienBanXuLy'])) {
+                $maBienBanLinked = $dnRow['maBienBanXuLy'];
+            }
+
+            if ($maBienBanLinked !== '') {
+                $stmtUpdBB = $this->conn->prepare("
+                    UPDATE bienbanxulyhanghong
+                    SET ngayLap      = NOW(),
+                        nguoiLap     = :nguoiLap,
+                        soLuongXuLy  = :soLuongXuLy,
+                        lyDo         = :lyDo,
+                        phuongAnXuLy = :phuongAnXuLy,
+                        minhChung    = :minhChung,
+                        trangThai    = 'Chờ duyệt'
+                    WHERE maBienBan = :maBienBan
+                ");
+                $stmtUpdBB->execute([
+                    ':nguoiLap'     => $nguoiLapNV,
+                    ':soLuongXuLy'  => $soLuongHong,
+                    ':lyDo'         => $lyDoClean,
+                    ':phuongAnXuLy' => $bienPhapXuLyDB,
+                    ':minhChung'    => $finalFileName,
+                    ':maBienBan'    => $maBienBanLinked
+                ]);
+
+                if ($stmtUpdBB->rowCount() > 0) {
+                    $this->conn->prepare("
+                        UPDATE chitietxulyhanghong
+                        SET soLuongHong = :soLuongHong
+                        WHERE maBienBan = :maBienBan
+                    ")->execute([
+                        ':soLuongHong' => $soLuongHong,
+                        ':maBienBan'   => $maBienBanLinked
+                    ]);
+                }
+            }
+
+            $this->conn->commit();
+
+            return [
+                'success'             => true,
+                'maDeNghi'            => $maDeNghiClean,
+                'maBienBan'           => $maBienBanLinked,
+                'maTonKho'            => $ton['maTonKho'],
+                'maLo'                => $maLo,
+                'maViTri'             => $ton['maViTri'],
+                'soLuongKhoa'         => $soLuongHong,
+                'lanTrinh'            => $newLanTrinh,
+                'minhChungFile'       => $finalFileName,
+                'notifyDirectorBoard' => true,
+                'message'             => "Đã cập nhật đề nghị {$maDeNghiClean} (Lần trình {$newLanTrinh}), khóa lại {$soLuongHong} đơn vị hàng hỏng tại lô {$maLo} (Vị trí {$ton['maViTri']}) và gửi lại Ban giám đốc phê duyệt!"
+            ];
+        } catch (Exception $e) {
+            if ($this->conn && $this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+
+            if ($fileCreatedByThisTx && $savedFilePath !== null && is_file($savedFilePath)) {
+                @unlink($savedFilePath);
+            }
+
+            error_log("Lỗi mDeNghiTieuHuy::capNhatVaTrinhLaiDeNghi: " . $e->getMessage());
+            return [
+                'success'   => false,
+                'errorCode' => 'DB_TRANSACTION_ERROR',
+                'message'   => 'Không thể cập nhật và gửi lại đề nghị xử lý hàng hỏng do sự cố hệ thống. Dữ liệu tồn kho chưa bị thay đổi!'
+            ];
         }
     }
 

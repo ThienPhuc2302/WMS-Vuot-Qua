@@ -51,25 +51,29 @@ class mDotKiemKe {
     }
 
     /**
-     * Lấy danh sách tài khoản Nhóm kiểm kê khả dụng (maVaiTro = 'VT04', trạng thái 'Hoạt động')
+     * Lấy danh sách nhân viên Nhóm kiểm kê khả dụng (Vai trò VT04, không bị khóa/ngưng hoạt động)
+     * Bao gồm cả nhân viên VT04 trong bảng nhanvien chưa cấp tài khoản nhưng thuộc nhóm kiểm kê (khớp bảng phancongkiemke)
      */
     public function getDanhSachThanhVienKiemKe() {
         try {
             $sql = "
-                SELECT 
-                    tk.maTaiKhoan,
-                    tk.maNV,
+                SELECT
+                    nv.maNV,
                     nv.hoTen,
-                    tk.tenDangNhap,
-                    tk.maVaiTro,
+                    nv.vaiTro,
                     nv.email,
                     nv.soDienThoai,
-                    tk.trangThai
-                FROM taikhoan tk
-                INNER JOIN nhanvien nv ON tk.maNV = nv.maNV
-                WHERE tk.maVaiTro = 'VT04'
-                  AND tk.trangThai = 'Hoạt động'
-                ORDER BY tk.maTaiKhoan ASC
+                    tk.maTaiKhoan,
+                    tk.tenDangNhap,
+                    COALESCE(tk.maVaiTro, nv.vaiTro) AS maVaiTro,
+                    COALESCE(tk.trangThai, 'Hoạt động') AS trangThai
+                FROM nhanvien nv
+                LEFT JOIN taikhoan tk ON nv.maNV = tk.maNV
+                WHERE (
+                    (tk.maVaiTro = 'VT04' AND tk.trangThai = 'Hoạt động')
+                    OR (nv.vaiTro = 'VT04' AND tk.maTaiKhoan IS NULL)
+                )
+                ORDER BY nv.maNV ASC
             ";
             $stmt = $this->conn->prepare($sql);
             $stmt->execute();
@@ -158,7 +162,31 @@ class mDotKiemKe {
             ";
             $stmt = $this->conn->prepare($sql);
             $stmt->execute();
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            if (!empty($rows)) {
+                $maDots = array_values(array_unique(array_column($rows, 'maDotKiemKe')));
+                $placeholders = implode(',', array_fill(0, count($maDots), '?'));
+                $sqlPC = "
+                    SELECT pc.maDotKiemKe, pc.maNV, nv.hoTen, pc.vaiTroTrongNhom
+                    FROM phancongkiemke pc
+                    INNER JOIN nhanvien nv ON pc.maNV = nv.maNV
+                    WHERE pc.maDotKiemKe IN ({$placeholders})
+                    ORDER BY (pc.vaiTroTrongNhom = 'Trưởng nhóm') DESC, pc.maNV ASC
+                ";
+                $stmtPC = $this->conn->prepare($sqlPC);
+                $stmtPC->execute($maDots);
+                $pcMap = [];
+                foreach ($stmtPC->fetchAll(PDO::FETCH_ASSOC) as $pc) {
+                    $pcMap[$pc['maDotKiemKe']][] = $pc;
+                }
+                foreach ($rows as &$r) {
+                    $r['phanCong'] = $pcMap[$r['maDotKiemKe']] ?? [];
+                }
+                unset($r);
+            }
+
+            return $rows;
         } catch (PDOException $e) {
             error_log("Lỗi mDotKiemKe::getDanhSachDotKiemKe: " . $e->getMessage());
             throw new Exception("Lỗi khi tải danh sách đợt kiểm kê.");
@@ -229,6 +257,17 @@ class mDotKiemKe {
             }
 
             $dot['snapshot'] = $snapshot;
+
+            $stmtPC = $this->conn->prepare("
+                SELECT pc.maNV, nv.hoTen, pc.vaiTroTrongNhom
+                FROM phancongkiemke pc
+                INNER JOIN nhanvien nv ON pc.maNV = nv.maNV
+                WHERE pc.maDotKiemKe = :maDot
+                ORDER BY (pc.vaiTroTrongNhom = 'Trưởng nhóm') DESC, pc.maNV ASC
+            ");
+            $stmtPC->execute([':maDot' => $maDotKiemKe]);
+            $dot['phanCong'] = $stmtPC->fetchAll(PDO::FETCH_ASSOC);
+
             return $dot;
         } catch (PDOException $e) {
             error_log("Lỗi mDotKiemKe::getChiTietSnapshotDotKiemKe: " . $e->getMessage());
@@ -239,20 +278,20 @@ class mDotKiemKe {
     /**
      * BAN HÀNH KẾ HOẠCH ĐỢT KIỂM KÊ (TRANSACTION TOÀN VẸN CSDL)
      * Thực hiện đồng bộ trong 1 Transaction:
-     * 1. Validate toàn bộ đầu vào (tên đợt, mã đợt, kho hoạt động, tài khoản VT05 hợp lệ, ngày bắt đầu/kết thúc).
+     * 1. Validate toàn bộ đầu vào (tên đợt, mã đợt, kho hoạt động, ngày bắt đầu/kết thúc, bảng phân công thành viên).
      * 2. Khóa kiểm tra trùng maDotKiemKe trong bảng dotkiemke (FOR UPDATE).
-     * 3. Lưu bản ghi đợt kiểm kê vào bảng `dotkiemke` (trangThai = 'Đang thực hiện').
-     * 4. Tạo bản ghi biên bản kiểm kê khởi tạo trong `bienbankiemke` liên kết (tenDotKiemKe, maKho, nguoiKiemKe).
-     * 5. Chốt số liệu tồn kho sổ sách (`tonkho.slTon`) của đúng kho đã chọn vào `chitietkiemke.soLuongTheoSoSach`.
-     * 6. Commit Transaction. Rollback toàn bộ nếu có bất kỳ lỗi nào.
+     * 3. Lưu bản ghi đợt kiểm kê vào bảng `dotkiemke` (trangThai = 'Đang diễn ra').
+     * 4. Lưu danh sách thành viên phân công vào bảng `phancongkiemke` (đúng 1 Trưởng nhóm, không trùng maNV).
+     * 5. Tạo bản ghi biên bản kiểm kê khởi tạo trong `bienbankiemke` liên kết (maDotKiemKe, maKho, nguoiKiemKe = Trưởng nhóm).
+     * 6. Chốt số liệu tồn kho sổ sách (`tonkho.slTon`) của đúng kho đã chọn vào `chitietkiemke.soLuongTheoSoSach`.
+     * 7. Commit Transaction. Rollback toàn bộ nếu có bất kỳ lỗi nào.
      */
-    public function banHanhKeHoachKiemKe($maDotKiemKe, $tenDotKiemKe, $maKho, $ngayBatDau, $ngayKetThuc, $maTaiKhoanKiemKe, $nguoiBanHanh = '') {
+    public function banHanhKeHoachKiemKe($maDotKiemKe, $tenDotKiemKe, $maKho, $ngayBatDau, $ngayKetThuc, $phanCongList, $nguoiBanHanh = '', $soLuongThanhVien = null) {
         $maDot = strtoupper(trim((string)$maDotKiemKe));
         $tenDot = trim((string)$tenDotKiemKe);
         $maKhoClean = trim((string)$maKho);
         $ngayBD = trim((string)$ngayBatDau);
         $ngayKT = trim((string)$ngayKetThuc);
-        $maTK = trim((string)$maTaiKhoanKiemKe);
         $nguoiBH = trim((string)$nguoiBanHanh);
 
         if ($nguoiBH === '') {
@@ -296,14 +335,7 @@ class mDotKiemKe {
                 'message'   => 'Vui lòng chọn kho thuộc phạm vi kiểm kê!'
             ];
         }
-        if ($maTK === '') {
-            return [
-                'success'   => false,
-                'errorCode' => 'EMPTY_MEMBER',
-                'field'     => 'maTaiKhoan',
-                'message'   => 'Vui lòng chọn thành viên Nhóm kiểm kê để phân công!'
-            ];
-        }
+
         $dtBD = DateTime::createFromFormat('Y-m-d', $ngayBD);
         if ($ngayBD === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ngayBD) || !$dtBD || $dtBD->format('Y-m-d') !== $ngayBD) {
             return [
@@ -332,6 +364,136 @@ class mDotKiemKe {
                 ];
             }
         }
+
+        // Validate danh sách phân công thành viên nhóm kiểm kê
+        $danhSachNVKiemKe = $this->getDanhSachThanhVienKiemKe();
+        $tongNVKiemKe = count($danhSachNVKiemKe);
+        if ($tongNVKiemKe === 0) {
+            return [
+                'success'   => false,
+                'errorCode' => 'NO_INVENTORY_STAFF',
+                'field'     => 'soLuongThanhVien',
+                'message'   => 'Hệ thống hiện không có nhân viên Nhóm kiểm kê (VT04) nào khả dụng!'
+            ];
+        }
+
+        if ($soLuongThanhVien !== null && $soLuongThanhVien !== '') {
+            if (!is_numeric($soLuongThanhVien) || (int)$soLuongThanhVien != $soLuongThanhVien) {
+                return [
+                    'success'   => false,
+                    'errorCode' => 'INVALID_MEMBER_COUNT',
+                    'field'     => 'soLuongThanhVien',
+                    'message'   => 'Số lượng thành viên phải là số nguyên dương!'
+                ];
+            }
+            $slInt = (int)$soLuongThanhVien;
+            if ($slInt < 1 || $slInt > $tongNVKiemKe) {
+                return [
+                    'success'   => false,
+                    'errorCode' => 'OUT_OF_RANGE_MEMBER_COUNT',
+                    'field'     => 'soLuongThanhVien',
+                    'message'   => "Số lượng thành viên phải từ 1 đến {$tongNVKiemKe} (không vượt quá tổng số nhân viên kiểm kê)!"
+                ];
+            }
+        } else {
+            $slInt = is_array($phanCongList) ? count($phanCongList) : 0;
+        }
+
+        if (!is_array($phanCongList) || count($phanCongList) < 1 || count($phanCongList) > $tongNVKiemKe) {
+            return [
+                'success'   => false,
+                'errorCode' => 'EMPTY_MEMBERS',
+                'field'     => 'soLuongThanhVien',
+                'message'   => "Vui lòng phân công từ 1 đến {$tongNVKiemKe} thành viên Nhóm kiểm kê!"
+            ];
+        }
+
+        if ($slInt !== count($phanCongList)) {
+            return [
+                'success'   => false,
+                'errorCode' => 'MEMBER_COUNT_MISMATCH',
+                'field'     => 'soLuongThanhVien',
+                'message'   => 'Số dòng phân công không khớp với số lượng thành viên đã nhập!'
+            ];
+        }
+
+        $eligibleByMaNV = [];
+        foreach ($danhSachNVKiemKe as $nv) {
+            $eligibleByMaNV[$nv['maNV']] = $nv;
+        }
+
+        $validatedMembers = [];
+        $seenMaNV = [];
+        $leaderCount = 0;
+        $leaderInfo = null;
+        $validRoles = ['Trưởng nhóm', 'Thành viên'];
+
+        foreach ($phanCongList as $idx => $item) {
+            $rowNum = $idx + 1;
+            $maNVMember = is_array($item) ? strtoupper(trim((string)($item['maNV'] ?? ''))) : '';
+            $vaiTroMember = is_array($item) ? trim((string)($item['vaiTroTrongNhom'] ?? '')) : '';
+
+            if ($maNVMember === '') {
+                return [
+                    'success'   => false,
+                    'errorCode' => 'EMPTY_MEMBER_ROW',
+                    'field'     => 'phanCong',
+                    'message'   => "Dòng {$rowNum}: Vui lòng chọn mã nhân viên kiểm kê!"
+                ];
+            }
+            if (!isset($eligibleByMaNV[$maNVMember])) {
+                return [
+                    'success'   => false,
+                    'errorCode' => 'INVALID_MEMBER',
+                    'field'     => 'phanCong',
+                    'message'   => "Dòng {$rowNum}: Nhân viên '{$maNVMember}' không hợp lệ hoặc không thuộc Nhóm kiểm kê đang hoạt động!"
+                ];
+            }
+            if (isset($seenMaNV[$maNVMember])) {
+                return [
+                    'success'   => false,
+                    'errorCode' => 'DUPLICATE_MEMBER',
+                    'field'     => 'phanCong',
+                    'message'   => "Dòng {$rowNum}: Nhân viên '{$maNVMember}' bị trùng lặp trong bảng phân công!"
+                ];
+            }
+            if (!in_array($vaiTroMember, $validRoles, true)) {
+                return [
+                    'success'   => false,
+                    'errorCode' => 'INVALID_MEMBER_ROLE',
+                    'field'     => 'phanCong',
+                    'message'   => "Dòng {$rowNum}: Vai trò chỉ được phép là 'Trưởng nhóm' hoặc 'Thành viên'!"
+                ];
+            }
+
+            $seenMaNV[$maNVMember] = true;
+            if ($vaiTroMember === 'Trưởng nhóm') {
+                $leaderCount++;
+                $leaderInfo = $eligibleByMaNV[$maNVMember];
+            }
+
+            $validatedMembers[] = [
+                'maNV'            => $maNVMember,
+                'hoTen'           => $eligibleByMaNV[$maNVMember]['hoTen'],
+                'vaiTroTrongNhom' => $vaiTroMember
+            ];
+        }
+
+        if ($leaderCount !== 1 || $leaderInfo === null) {
+            return [
+                'success'   => false,
+                'errorCode' => 'INVALID_LEADER_COUNT',
+                'field'     => 'phanCong',
+                'message'   => 'Bảng phân công phải có đúng 1 thành viên giữ vai trò Trưởng nhóm!'
+            ];
+        }
+
+        // Đảm bảo Trưởng nhóm luôn đứng đầu danh sách
+        usort($validatedMembers, function ($a, $b) {
+            $aLeader = ($a['vaiTroTrongNhom'] === 'Trưởng nhóm') ? 0 : 1;
+            $bLeader = ($b['vaiTroTrongNhom'] === 'Trưởng nhóm') ? 0 : 1;
+            return $aLeader <=> $bLeader;
+        });
 
         try {
             $this->conn->beginTransaction();
@@ -374,28 +536,7 @@ class mDotKiemKe {
                 ];
             }
 
-            // 3. Kiểm tra tài khoản Nhóm kiểm kê tồn tại, đúng vai trò VT04 và đang Hoạt động
-            $stmtTK = $this->conn->prepare("
-                SELECT tk.maTaiKhoan, tk.maNV, nv.hoTen, tk.maVaiTro, tk.trangThai AS ttTK
-                FROM taikhoan tk
-                INNER JOIN nhanvien nv ON tk.maNV = nv.maNV
-                WHERE tk.maTaiKhoan = :maTK
-                LIMIT 1
-            ");
-            $stmtTK->execute([':maTK' => $maTK]);
-            $tkInfo = $stmtTK->fetch(PDO::FETCH_ASSOC);
-
-            if (!$tkInfo || $tkInfo['maVaiTro'] !== 'VT04' || $tkInfo['ttTK'] !== 'Hoạt động') {
-                $this->conn->rollBack();
-                return [
-                    'success'   => false,
-                    'errorCode' => 'INVALID_MEMBER',
-                    'field'     => 'maTaiKhoan',
-                    'message'   => 'Tài khoản được chọn không hợp lệ hoặc không thuộc Nhóm kiểm kê đang hoạt động!'
-                ];
-            }
-
-            // 4. Kiểm tra trùng Mã đợt kiểm kê với khóa FOR UPDATE
+            // 3. Kiểm tra trùng Mã đợt kiểm kê với khóa FOR UPDATE
             $stmtDup = $this->conn->prepare("SELECT maDotKiemKe FROM dotkiemke WHERE maDotKiemKe = :maDot LIMIT 1 FOR UPDATE");
             $stmtDup->execute([':maDot' => $maDot]);
             if ($stmtDup->fetchColumn()) {
@@ -408,7 +549,7 @@ class mDotKiemKe {
                 ];
             }
 
-            // 5. Lưu bản ghi Đợt kiểm kê vào bảng `dotkiemke` (trạng thái 'Đang diễn ra')
+            // 4. Lưu bản ghi Đợt kiểm kê vào bảng `dotkiemke` (trạng thái 'Đang diễn ra')
             $sqlInsertDot = "
                 INSERT INTO dotkiemke (
                     maDotKiemKe, tenDotKiemKe, ngayBatDau, ngayKetThuc, nguoiBanHanh, trangThai
@@ -424,6 +565,20 @@ class mDotKiemKe {
                 ':ngayKT'  => ($ngayKT !== '') ? $ngayKT : null,
                 ':nguoiBH' => $nguoiBH
             ]);
+
+            // 5. Lưu danh sách phân công Nhóm kiểm kê vào bảng `phancongkiemke`
+            $sqlInsertPC = "
+                INSERT INTO phancongkiemke (maDotKiemKe, maNV, vaiTroTrongNhom)
+                VALUES (:maDot, :maNV, :vaiTro)
+            ";
+            $stmtInsertPC = $this->conn->prepare($sqlInsertPC);
+            foreach ($validatedMembers as $member) {
+                $stmtInsertPC->execute([
+                    ':maDot'  => $maDot,
+                    ':maNV'   => $member['maNV'],
+                    ':vaiTro' => $member['vaiTroTrongNhom']
+                ]);
+            }
 
             // 6. Sinh mã Biên bản kiểm kê khởi tạo: BBKK_YYYYMMDD_XXX
             $today = date('Ymd');
@@ -445,7 +600,7 @@ class mDotKiemKe {
             }
             $maBienBan = $prefixBB . str_pad((string)$seqBB, 3, '0', STR_PAD_LEFT);
 
-            // Lưu Biên bản kiểm kê khởi tạo vào bảng `bienbankiemke`
+            // Lưu Biên bản kiểm kê khởi tạo vào bảng `bienbankiemke` (nguoiKiemKe = Trưởng nhóm)
             $sqlInsertBB = "
                 INSERT INTO bienbankiemke (
                     maBienBan, maDotKiemKe, maKho, ngayKiemKe, nguoiKiemKe, trangThai
@@ -459,7 +614,7 @@ class mDotKiemKe {
                 ':maDot'       => $maDot,
                 ':maKho'       => $maKhoClean,
                 ':ngayKiemKe'  => $ngayBD,
-                ':nguoiKiemKe' => $tkInfo['maNV']
+                ':nguoiKiemKe' => $leaderInfo['maNV']
             ]);
 
             // 7. Chốt số liệu tồn kho sổ sách tại thời điểm ban hành vào bảng `chitietkiemke`
@@ -523,13 +678,16 @@ class mDotKiemKe {
             // 8. Commit Transaction
             $this->conn->commit();
 
+            $soTV = count($validatedMembers);
             return [
-                'success'        => true,
-                'maDotKiemKe'    => $maDot,
-                'maBienBan'      => $maBienBan,
-                'soDongSnapshot' => $soDongSnapshot,
-                'nguoiPhanCong'  => $tkInfo['hoTen'],
-                'message'        => "Ban hành kế hoạch đợt kiểm kê thành công! Đã lưu đợt {$maDot}, chốt {$soDongSnapshot} dòng tồn kho sổ sách vào biên bản {$maBienBan} và phân công cho {$tkInfo['hoTen']}."
+                'success'          => true,
+                'maDotKiemKe'      => $maDot,
+                'maBienBan'        => $maBienBan,
+                'soDongSnapshot'   => $soDongSnapshot,
+                'soThanhVien'      => $soTV,
+                'nguoiPhanCong'    => $leaderInfo['hoTen'],
+                'danhSachPhanCong' => $validatedMembers,
+                'message'          => "Ban hành kế hoạch đợt kiểm kê thành công! Đã lưu đợt {$maDot}, chốt {$soDongSnapshot} dòng tồn kho sổ sách vào biên bản {$maBienBan} và phân công {$soTV} thành viên (Trưởng nhóm: {$leaderInfo['hoTen']})."
             ];
         } catch (Exception $e) {
             if ($this->conn && $this->conn->inTransaction()) {

@@ -73,27 +73,6 @@ class cPhieuXuatTP {
         $fromRecord = $totalRecords > 0 ? ($offset + 1) : 0;
         $toRecord = $totalRecords > 0 ? min($offset + count($danhSachLenh), $totalRecords) : 0;
 
-        // Lọc & Phân trang Bảng 2: Lịch sử phiếu xuất kho thành phẩm đã lập
-        $danhSachTrangThaiPXK = ['Hoàn tất', 'Đã hủy'];
-        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
-        if ($trangThaiHist !== '' && !in_array($trangThaiHist, $danhSachTrangThaiPXK, true)) {
-            $trangThaiHist = '';
-        }
-        $kwHist = trim($_GET['kwHist'] ?? '');
-        $rawLimitHist = (int)($_GET['limitHist'] ?? 10);
-        $limitHist = in_array($rawLimitHist, $allowedLimits, true) ? $rawLimitHist : 10;
-        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
-
-        $totalHist = $this->model->countLichSuPhieuXuat($kwHist, $trangThaiHist, $maKhoFilter, $maNV);
-        $totalPagesHist = max(1, (int)ceil($totalHist / $limitHist));
-        if ($pgHist > $totalPagesHist) {
-            $pgHist = $totalPagesHist;
-        }
-        $offsetHist = ($pgHist - 1) * $limitHist;
-        $danhSachLichSuPXK = $this->model->getLichSuPhieuXuat($kwHist, $trangThaiHist, $maKhoFilter, $maNV, $limitHist, $offsetHist);
-        $fromHist = $totalHist > 0 ? ($offsetHist + 1) : 0;
-        $toHist = $totalHist > 0 ? min($offsetHist + count($danhSachLichSuPXK), $totalHist) : 0;
-
         // Nhúng layout chuẩn ERP và View danh sách
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vPhieuXuatTP.php';
@@ -120,11 +99,6 @@ class cPhieuXuatTP {
         $rawLimit = (int)($_GET['limit'] ?? 10);
         $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 10;
         $currentPage = max(1, (int)($_GET['pg'] ?? 1));
-        $trangThaiHist = trim($_GET['trangThaiHist'] ?? '');
-        $kwHist = trim($_GET['kwHist'] ?? '');
-        $rawLimitHist = (int)($_GET['limitHist'] ?? 10);
-        $limitHist = in_array($rawLimitHist, $allowedLimits, true) ? $rawLimitHist : 10;
-        $pgHist = max(1, (int)($_GET['pgHist'] ?? 1));
 
         $backParams = ['page' => 'vPhieuXuatTP'];
         if ($trangThaiFilter !== '' && $trangThaiFilter !== 'CHO_XUAT') {
@@ -141,18 +115,6 @@ class cPhieuXuatTP {
         }
         if ($limit !== 10) {
             $backParams['limit'] = $limit;
-        }
-        if ($trangThaiHist !== '') {
-            $backParams['trangThaiHist'] = $trangThaiHist;
-        }
-        if ($kwHist !== '') {
-            $backParams['kwHist'] = $kwHist;
-        }
-        if ($pgHist > 1) {
-            $backParams['pgHist'] = $pgHist;
-        }
-        if ($limitHist !== 10) {
-            $backParams['limitHist'] = $limitHist;
         }
         $backUrl = 'index.php?' . http_build_query($backParams);
 

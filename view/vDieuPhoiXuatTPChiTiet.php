@@ -13,22 +13,30 @@
 // $errorFefo: Thông báo lỗi nếu có
 // $backUrl: URL quay lại danh sách giữ nguyên trang, từ khóa, bộ lọc
 $backUrl = $backUrl ?? 'index.php?page=vDieuPhoiXuatTP';
+$formatQty = static function ($value) {
+    return number_format((float)$value, 0, ',', '.');
+};
 ?>
-<div class="max-w-7xl mx-auto space-y-5 pb-6">
+<div class="max-w-7xl mx-auto space-y-4 pb-6">
     <!-- Thanh điều hướng đầu trang -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-            <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
-                <i class="fa-solid fa-arrow-left text-slate-500"></i>
-                <span>Quay lại danh sách</span>
-            </a>
-            <div>
-                <h1 class="text-lg sm:text-xl font-bold text-slate-900">
-                    Chi tiết phân bổ lô thành phẩm
-                </h1>
-            </div>
-        </div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
+            <i class="fa-solid fa-arrow-left text-slate-500"></i>
+            <span>Quay lại danh sách</span>
+        </a>
+
+        <?php if (empty($errorFefo) && !empty($fefoData)):
+            $phieuTop = $fefoData['phieu'];
+            $lenhTop = $phieuTop['lenhDieuPhoi'] ?? null;
+        ?>
+            <button type="button"
+                onclick="printAllocation('<?= htmlspecialchars($phieuTop['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($lenhTop['maLenh'] ?? '', ENT_QUOTES, 'UTF-8') ?>')"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition cursor-pointer">
+                <i class="fa-solid fa-print text-slate-500"></i>
+                <span>In bảng phân bổ (A4)</span>
+            </button>
+        <?php endif; ?>
     </div>
 
     <?php if (!empty($errorFefo) || empty($fefoData)): ?>
@@ -55,268 +63,220 @@ $backUrl = $backUrl ?? 'index.php?page=vDieuPhoiXuatTP';
         $tongKhaDung = (float)$fefoData['tongSoLuongKhaDung'];
         $tongPhanBo = (float)$fefoData['tongSoLuongPhanBo'];
         $tongThieu = max(0, $tongYeuCau - $tongPhanBo);
-        $tyLeDapUng = $tongYeuCau > 0 ? round(($tongPhanBo / $tongYeuCau) * 100, 1) : 100;
     ?>
         <div id="allocationContainer" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <!-- Header chi tiết phiếu -->
-            <div class="px-6 py-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/70">
+            <!-- 1. HEADER CARD -->
+            <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-boxes-stacked text-amber-600 text-base"></i>
+                    <h1 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
+                        CHI TIẾT PHÂN BỔ THÀNH PHẨM
+                    </h1>
+                </div>
+                <?php if ($isDaDieuPhoi && !empty($lenhSaved['maLenh'])): ?>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
+                        <i class="fa-solid fa-file-invoice text-slate-500"></i>
+                        <span>Mã lệnh:</span>
+                        <span class="font-mono font-bold text-slate-800"><?= htmlspecialchars($lenhSaved['maLenh'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </span>
+                <?php endif; ?>
+            </div>
+
+            <!-- 2. THÔNG TIN PHIẾU (4 CỘT) -->
+            <div class="px-6 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border-b border-slate-100">
                 <div>
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <h2 class="text-base font-bold text-slate-900">
-                            Phiếu yêu cầu: <span class="font-mono"><?= htmlspecialchars($phieu['maPhieuYeuCau']) ?></span>
-                        </h2>
-                        <?php if ($isDaDieuPhoi): ?>
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                Đã lập Lệnh điều phối
-                            </span>
-                        <?php else: ?>
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                Đề xuất theo FEFO
-                            </span>
-                        <?php endif; ?>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 mt-1.5">
-                        <span>Khách hàng: <strong class="text-slate-900"><?= htmlspecialchars($phieu['donViYeuCau']) ?></strong></span>
-                        <span class="text-slate-300">•</span>
-                        <span>Ngày YC: <strong class="text-slate-800"><?= date('d/m/Y', strtotime($phieu['ngayYeuCau'])) ?></strong></span>
-                        <span class="text-slate-300">•</span>
-                        <span>Mục đích: <strong class="text-slate-700"><?= htmlspecialchars($phieu['lyDoXuat'] ?? 'Xuất kho theo hợp đồng') ?></strong></span>
-                        <?php if (!empty($lenhSaved['maLenh'])): ?>
-                            <span class="text-slate-300">•</span>
-                            <span>Mã lệnh điều phối: <strong class="text-slate-900 font-mono"><?= htmlspecialchars($lenhSaved['maLenh']) ?></strong></span>
-                        <?php endif; ?>
+                    <div class="text-xs text-slate-500 mb-1">Mã phiếu yêu cầu</div>
+                    <div class="text-sm font-bold text-slate-900 font-mono">
+                        <?= htmlspecialchars($phieu['maPhieuYeuCau']) ?>
                     </div>
                 </div>
 
-                <!-- Khung tóm tắt số lượng (nền & chữ trung tính) -->
-                <div class="inline-flex flex-wrap items-center gap-4 px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 self-start md:self-auto shrink-0">
-                    <div>
-                        <span class="text-slate-500 block text-[10px] uppercase font-semibold">Tồn khả dụng</span>
-                        <strong class="text-sm text-slate-900">
-                            <?= number_format($tongKhaDung, 0) ?> sp
-                        </strong>
+                <div>
+                    <div class="text-xs text-slate-500 mb-1">Đơn vị yêu cầu</div>
+                    <div class="text-sm font-bold text-slate-900 leading-snug">
+                        <?= htmlspecialchars($phieu['donViYeuCau']) ?>
                     </div>
-                    <span class="w-px h-6 bg-slate-200"></span>
-                    <div>
-                        <span class="text-slate-500 block text-[10px] uppercase font-semibold">Cần xuất</span>
-                        <strong class="text-sm text-slate-900">
-                            <?= number_format($tongYeuCau, 0) ?> sp
-                        </strong>
+                </div>
+
+                <div>
+                    <div class="text-xs text-slate-500 mb-1">Ngày yêu cầu / Người đề nghị</div>
+                    <div class="text-sm font-bold text-slate-900">
+                        <?= date('d/m/Y', strtotime($phieu['ngayYeuCau'])) ?>
                     </div>
-                    <span class="w-px h-6 bg-slate-200"></span>
-                    <div>
-                        <span class="text-slate-500 block text-[10px] uppercase font-semibold">Có thể phân bổ</span>
-                        <strong class="text-sm text-slate-900">
-                            <?= number_format($tongPhanBo, 0) ?> sp
-                        </strong>
-                    </div>
-                    <?php if (!$isDuTonToanBo && !$isDaDieuPhoi): ?>
-                        <span class="w-px h-6 bg-slate-200"></span>
-                        <div>
-                            <span class="text-slate-500 block text-[10px] uppercase font-semibold">Còn thiếu</span>
-                            <strong class="text-sm text-rose-600">
-                                <?= number_format($tongThieu, 0) ?> sp
-                            </strong>
+                    <?php if (!empty($phieu['nguoiYeuCau'])): ?>
+                        <div class="text-xs text-slate-500 mt-0.5">
+                            <?= htmlspecialchars($phieu['nguoiYeuCau']) ?>
                         </div>
                     <?php endif; ?>
-                    <span class="w-px h-6 bg-slate-200"></span>
-                    <div class="flex items-center gap-1.5">
-                        <?php if ($isDuTonToanBo): ?>
-                            <span class="font-semibold text-emerald-700">Đủ hàng (100%)</span>
-                        <?php else: ?>
-                            <span class="font-semibold text-rose-600">Đạt <?= $tyLeDapUng ?>%</span>
-                        <?php endif; ?>
+                </div>
+
+                <div>
+                    <div class="text-xs text-slate-500 mb-1">Lý do xuất</div>
+                    <div class="text-sm font-semibold text-slate-900 leading-snug">
+                        <?= htmlspecialchars($phieu['lyDoXuat'] ?? 'Xuất kho theo hợp đồng') ?>
                     </div>
                 </div>
             </div>
 
-            <!-- Một cảnh báo chính duy nhất khi thiếu tồn kho -->
-            <?php if (!$isDuTonToanBo && !$isDaDieuPhoi): ?>
-                <div class="mx-6 mt-4 px-4 py-3 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-900 flex items-start sm:items-center gap-2.5 text-xs">
-                    <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm mt-0.5 sm:mt-0 shrink-0"></i>
-                    <div>
-                        <strong class="font-semibold text-rose-900">Tồn kho khả dụng không đủ đáp ứng phiếu xuất:</strong>
-                        <span>Cần xuất <?= number_format($tongYeuCau, 0) ?> sp, có thể phân bổ <?= number_format($tongPhanBo, 0) ?> sp, còn thiếu <strong class="text-rose-700"><?= number_format($tongThieu, 0) ?> sp</strong> (đạt <?= $tyLeDapUng ?>%). Không thể xác nhận điều phối khi chưa đủ hàng.</span>
-                    </div>
+            <!-- 3. TÓM TẮT TỒN KHẢ DỤNG & LƯỢNG CẦN XUẤT -->
+            <div class="px-6 py-3.5 border-b border-slate-200 flex flex-wrap items-center gap-3">
+                <div class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50/70 text-xs sm:text-sm text-slate-600">
+                    <span>Tổng tồn khả dụng:</span>
+                    <strong class="font-bold <?= ($isDuTonToanBo || $isDaDieuPhoi) ? 'text-emerald-600' : 'text-rose-600' ?>">
+                        <?= $formatQty($tongKhaDung) ?>
+                    </strong>
                 </div>
-            <?php endif; ?>
+                <div class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50/70 text-xs sm:text-sm text-slate-600">
+                    <span>Tổng lượng cần xuất:</span>
+                    <strong class="font-bold text-slate-900">
+                        <?= $formatQty($tongYeuCau) ?>
+                    </strong>
+                </div>
+            </div>
 
-            <!-- Danh sách các mặt hàng và Bảng phân bổ FEFO từng mặt hàng -->
-            <div class="p-6 space-y-6">
-                <?php foreach ($fefoData['danhSachMatHang'] as $idx => $mh): ?>
-                    <div class="border border-slate-200 rounded-xl overflow-hidden">
-                        <!-- Tiêu đề mặt hàng -->
-                        <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-6 h-6 rounded-full bg-slate-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                                    <?= $idx + 1 ?>
-                                </span>
-                                <div>
-                                    <h3 class="text-sm font-bold text-slate-900">
-                                        <?= htmlspecialchars($mh['tenMatHang']) ?>
-                                    </h3>
-                                    <span class="text-xs text-slate-500">
-                                        Mã TP: <code class="text-slate-700 font-mono"><?= htmlspecialchars($mh['maMatHang']) ?></code> • Đơn vị tính: <strong><?= htmlspecialchars($mh['donViTinh']) ?></strong>
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- Chỉ số đáp ứng của mặt hàng -->
-                            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-                                <span>Cần: <strong class="text-slate-900"><?= number_format($mh['soLuongYeuCau'], 0) ?> <?= htmlspecialchars($mh['donViTinh']) ?></strong></span>
-                                <span class="text-slate-300">•</span>
-                                <span>Tồn khả dụng: <strong class="text-slate-900"><?= number_format($mh['tongTonKhaDung'], 0) ?> <?= htmlspecialchars($mh['donViTinh']) ?></strong></span>
-                                <span class="text-slate-300">•</span>
-                                <span>Phân bổ: <strong class="text-slate-900"><?= number_format($mh['soLuongDaPhanBo'], 0) ?> <?= htmlspecialchars($mh['donViTinh']) ?></strong></span>
-                                <span class="text-slate-300">•</span>
-                                <?php if ($mh['isDuTon']): ?>
-                                    <span class="font-semibold text-emerald-700">Đủ 100%</span>
-                                <?php else: ?>
-                                    <span class="font-semibold text-rose-600">
-                                        Thiếu <?= number_format($mh['soLuongThieu'], 0) ?> <?= htmlspecialchars($mh['donViTinh']) ?> (Đạt <?= $mh['tyLePhanBo'] ?>%)
-                                    </span>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-
-                        <!-- Bảng danh sách các lô phân bổ theo FEFO -->
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse erp-table text-xs">
-                                <thead>
-                                    <tr class="bg-white text-slate-600 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200">
-                                        <th class="py-3 px-5">Thứ tự ưu tiên (FEFO)</th>
-                                        <th class="py-3 px-4">Mã lô TP</th>
-                                        <th class="py-3 px-4">Hạn sử dụng</th>
-                                        <th class="py-3 px-4">Vị trí lưu trữ kệ kho</th>
-                                        <th class="py-3 px-4 text-right">Tồn khả dụng</th>
-                                        <th class="py-3 px-5 text-right font-bold text-slate-800">Số lượng phân bổ</th>
+            <!-- 4. BẢNG PHÂN BỔ FEFO HỢP NHẤT (5 CỘT) -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="py-3.5 px-6 w-[25%]">Thành phẩm</th>
+                            <th class="py-3.5 px-4 w-[31%]">Mã lô / Kho / Vị trí</th>
+                            <th class="py-3.5 px-4 text-center whitespace-nowrap w-[13%]">Hạn sử dụng</th>
+                            <th class="py-3.5 px-4 text-right whitespace-nowrap w-[15%]">Tồn khả dụng</th>
+                            <th class="py-3.5 px-6 text-right whitespace-nowrap w-[16%]"><?= $isDaDieuPhoi ? 'Số lượng phân bổ' : 'Đề xuất phân bổ' ?></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <?php if (empty($fefoData['danhSachMatHang'])): ?>
+                            <tr>
+                                <td colspan="5" class="py-8 px-6 text-center text-slate-500 text-sm">
+                                    Phiếu yêu cầu chưa có danh sách thành phẩm.
+                                </td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($fefoData['danhSachMatHang'] as $mhIdx => $mh):
+                                $allocatedLots = array_values(array_filter(
+                                    $mh['danhSachLo'] ?? [],
+                                    static function ($lot) {
+                                        return (float)($lot['soLuongPhanBo'] ?? 0) > 0;
+                                    }
+                                ));
+                                $groupTopBorder = $mhIdx > 0 ? 'border-t border-slate-200' : '';
+                            ?>
+                                <?php if (empty($allocatedLots)): ?>
+                                    <tr class="<?= $groupTopBorder ?> hover:bg-slate-50/50">
+                                        <td class="py-4 px-6 align-top border-r border-slate-100">
+                                            <div class="font-bold text-slate-900 leading-snug">
+                                                <?= htmlspecialchars($mh['tenMatHang']) ?>
+                                            </div>
+                                            <div class="text-xs text-slate-500 mt-1">
+                                                Cần <?= $formatQty($mh['soLuongYeuCau']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                            </div>
+                                        </td>
+                                        <td colspan="3" class="py-4 px-4 text-rose-600 text-xs sm:text-sm font-medium align-middle">
+                                            Không có lô thành phẩm đạt kiểm định, còn hạn và có tồn khả dụng.
+                                        </td>
+                                        <td class="py-4 px-6 text-right font-bold text-rose-600 whitespace-nowrap align-middle">
+                                            <?= $formatQty(0) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                        </td>
                                     </tr>
-                                </thead>
-                                <tbody class="divide-y divide-slate-100">
-                                    <?php if (empty($mh['danhSachLo'])): ?>
-                                        <tr>
-                                            <td colspan="6" class="py-6 text-center text-slate-500 font-medium">
-                                                Không tìm thấy lô thành phẩm nào trong kho đạt chuẩn kiểm định và còn hạn sử dụng.
+                                <?php else: ?>
+                                    <?php $rowCount = count($allocatedLots); ?>
+                                    <?php foreach ($allocatedLots as $loIdx => $lo):
+                                        $viTriCompact = (!empty($lo['day']) || !empty($lo['ke']) || !empty($lo['tang']))
+                                            ? "{$lo['day']} / {$lo['ke']} / {$lo['tang']}"
+                                            : ($lo['maViTri'] ?? '');
+                                        $khoViTri = trim(($lo['tenKho'] ?? '') . ($viTriCompact !== '' ? ' · ' . $viTriCompact : ''));
+                                        if ($khoViTri === '') {
+                                            $khoViTri = $lo['viTriHienThi'] ?? '';
+                                        }
+                                    ?>
+                                        <tr class="<?= $loIdx === 0 ? $groupTopBorder : '' ?> hover:bg-slate-50/50">
+                                            <?php if ($loIdx === 0): ?>
+                                                <td rowspan="<?= $rowCount ?>" class="py-4 px-6 align-top border-r border-slate-100 bg-white">
+                                                    <div class="font-bold text-slate-900 leading-snug">
+                                                        <?= htmlspecialchars($mh['tenMatHang']) ?>
+                                                    </div>
+                                                    <div class="text-xs text-slate-500 mt-1">
+                                                        Cần <?= $formatQty($mh['soLuongYeuCau']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                                    </div>
+                                                </td>
+                                            <?php endif; ?>
+                                            <td class="py-3.5 px-4 align-middle">
+                                                <div class="font-mono font-bold text-slate-900 text-xs sm:text-[13px]">
+                                                    <?= htmlspecialchars($lo['maLo']) ?>
+                                                </div>
+                                                <div class="text-xs text-slate-500 mt-0.5 leading-snug">
+                                                    <?= htmlspecialchars($khoViTri) ?>
+                                                </div>
+                                            </td>
+                                            <td class="py-3.5 px-4 text-center text-slate-700 font-medium whitespace-nowrap align-middle">
+                                                <?= !empty($lo['hanSuDung']) ? date('d/m/Y', strtotime($lo['hanSuDung'])) : 'N/A' ?>
+                                            </td>
+                                            <td class="py-3.5 px-4 text-right text-slate-700 font-medium whitespace-nowrap align-middle">
+                                                <?= $formatQty($lo['slKhaDung']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                            </td>
+                                            <td class="py-3.5 px-6 text-right font-bold text-slate-900 whitespace-nowrap align-middle">
+                                                <?= $formatQty($lo['soLuongPhanBo']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
                                             </td>
                                         </tr>
-                                    <?php else: ?>
-                                        <?php foreach ($mh['danhSachLo'] as $lo): 
-                                            $isAllocated = ($lo['soLuongPhanBo'] > 0);
-                                        ?>
-                                            <tr class="<?= $isAllocated ? 'bg-white' : 'bg-slate-50/50 opacity-65' ?>">
-                                                <td class="py-3 px-5 text-slate-800 whitespace-nowrap">
-                                                    <span class="font-bold text-slate-900 mr-1.5"><?= $lo['stt'] ?>.</span>
-                                                    <span class="font-medium text-slate-700">
-                                                        <?= htmlspecialchars($lo['ghiChuFEFO']) ?>
-                                                    </span>
-                                                    <?php if ($lo['stt'] === 1): ?>
-                                                        <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                                            HSD gần nhất
-                                                        </span>
-                                                    <?php endif; ?>
-                                                </td>
-                                                <td class="py-3 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                                                    <?= htmlspecialchars($lo['maLo']) ?>
-                                                    <?php if (!empty($lo['phanXuong'])): ?>
-                                                        <span class="block font-sans text-[11px] font-normal text-slate-500">
-                                                            <?= htmlspecialchars($lo['phanXuong']) ?>
-                                                        </span>
-                                                    <?php endif; ?>
-                                                </td>
-                                                <td class="py-3 px-4 text-slate-800 whitespace-nowrap">
-                                                    <span class="font-semibold text-slate-900">
-                                                        <?= $lo['hanSuDung'] ? date('d/m/Y', strtotime($lo['hanSuDung'])) : 'N/A' ?>
-                                                    </span>
-                                                    <?php if (isset($lo['soNgayConHan'])): ?>
-                                                        <span class="text-slate-500 text-[11px] ml-1">
-                                                            (Còn <?= $lo['soNgayConHan'] ?> ngày)
-                                                        </span>
-                                                    <?php endif; ?>
-                                                </td>
-                                                <td class="py-3 px-4 text-slate-700">
-                                                    <div class="font-medium text-slate-900"><?= htmlspecialchars($lo['viTriHienThi']) ?></div>
-                                                    <div class="text-[11px] text-slate-500 font-mono">Mã vị trí: <?= htmlspecialchars($lo['maViTri']) ?></div>
-                                                </td>
-                                                <td class="py-3 px-4 text-right font-medium text-slate-800 whitespace-nowrap">
-                                                    <?= number_format($lo['slKhaDung'], 0) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
-                                                </td>
-                                                <td class="py-3 px-5 text-right whitespace-nowrap">
-                                                    <?php if ($isAllocated): ?>
-                                                        <span class="font-bold text-slate-900 text-sm">
-                                                            <?= number_format($lo['soLuongPhanBo'], 0) ?>
-                                                        </span>
-                                                        <span class="text-xs font-normal text-slate-500 ml-1">
-                                                            <?= htmlspecialchars($mh['donViTinh']) ?>
-                                                        </span>
-                                                    <?php else: ?>
-                                                        <span class="text-slate-400 font-medium italic">0 (Dự phòng)</span>
-                                                    <?php endif; ?>
-                                                </td>
-                                            </tr>
-                                        <?php endforeach; ?>
-                                    <?php endif; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+
+                                <?php if (!$mh['isDuTon'] && !$isDaDieuPhoi && (float)$mh['soLuongThieu'] > 0): ?>
+                                    <tr class="bg-rose-50/50">
+                                        <td colspan="5" class="py-2 px-6 text-right text-xs font-semibold text-rose-700">
+                                            Còn thiếu <?= $formatQty($mh['soLuongThieu']) ?> <?= htmlspecialchars($mh['donViTinh']) ?> thành phẩm này.
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
             </div>
 
-            <!-- FOOTER ĐIỀU KHIỂN & XÁC NHẬN ĐIỀU PHỐI -->
-            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-                <!-- Trạng thái tổng quan -->
-                <div class="flex items-center gap-2 text-xs">
-                    <span class="text-slate-500">Trạng thái phân bổ:</span>
+            <!-- 5. FOOTER XÁC NHẬN ĐIỀU PHỐI -->
+            <div class="px-6 py-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-sm font-medium flex items-center gap-2">
                     <?php if ($isDaDieuPhoi): ?>
-                        <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-xs"></i>
-                            <span>Đã điều phối thành công (Lệnh: <?= htmlspecialchars($lenhSaved['maLenh'] ?? '') ?>)</span>
+                        <i class="fa-solid fa-circle-check text-emerald-600 shrink-0"></i>
+                        <span class="text-emerald-700">
+                            Đã điều phối thành công.
                         </span>
                     <?php elseif ($isDuTonToanBo): ?>
-                        <span class="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
-                            <span>Đáp ứng đủ 100% (<?= number_format($tongPhanBo, 0) ?> / <?= number_format($tongYeuCau, 0) ?> sp)</span>
+                        <i class="fa-solid fa-circle-check text-emerald-600 shrink-0"></i>
+                        <span class="text-emerald-700">
+                            Đủ tồn khả dụng cho toàn bộ phiếu theo nguyên tắc FEFO.
                         </span>
                     <?php else: ?>
-                        <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700 bg-slate-100 px-3 py-1 rounded-full border border-slate-300">
-                            <span>Chưa đủ tồn kho (Đạt <?= $tyLeDapUng ?>%)</span>
+                        <i class="fa-solid fa-circle-exclamation text-rose-600 shrink-0"></i>
+                        <span class="text-rose-700">
+                            Chưa đủ tồn khả dụng cho toàn bộ phiếu (còn thiếu <?= $formatQty($tongThieu) ?>); không thể xác nhận điều phối.
                         </span>
                     <?php endif; ?>
                 </div>
 
-                <!-- Nút thao tác -->
-                <div class="flex flex-wrap items-center gap-3">
-                    <?php if (!$isDaDieuPhoi): ?>
-                        <input type="text" id="ghiChuDieuPhoi" placeholder="Ghi chú điều phối (tùy chọn)..."
-                            class="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400 w-full sm:w-64">
-                    <?php endif; ?>
-
-                    <!-- In bảng phân bổ -->
-                    <button type="button" onclick="printAllocation('<?= htmlspecialchars($phieu['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($lenhSaved['maLenh'] ?? '', ENT_QUOTES, 'UTF-8') ?>')" 
-                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shadow-xs transition cursor-pointer">
-                        <i class="fa-solid fa-print text-slate-500"></i>
-                        <span>In bảng phân bổ (A4)</span>
-                    </button>
-
-                    <!-- Xác nhận điều phối xuất kho -->
+                <div class="flex items-center gap-2.5 self-end sm:self-auto shrink-0">
                     <?php if ($isDaDieuPhoi): ?>
                         <button type="button" disabled
-                            class="px-5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 whitespace-nowrap bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300">
+                            class="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap bg-slate-200 text-slate-500 cursor-not-allowed">
                             <i class="fa-solid fa-lock"></i>
-                            <span>Phiếu đã điều phối</span>
+                            <span>Đã điều phối</span>
                         </button>
                     <?php elseif ($isDuTonToanBo): ?>
-                        <button type="button" id="btnConfirmDispatch" onclick="confirmDispatch('<?= htmlspecialchars($phieu['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>')" 
-                            class="px-5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 whitespace-nowrap bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition active:scale-95 cursor-pointer">
+                        <button type="button" id="btnConfirmDispatch"
+                            onclick="confirmDispatch('<?= htmlspecialchars($phieu['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>')"
+                            class="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition active:scale-95 cursor-pointer">
                             <i class="fa-solid fa-check"></i>
-                            <span>Xác nhận điều phối xuất kho</span>
+                            <span>Xác nhận điều phối</span>
                         </button>
                     <?php else: ?>
-                        <button type="button" disabled 
+                        <button type="button" disabled
                             title="Không đủ số lượng tồn kho khả dụng để thực hiện điều phối xuất kho"
-                            class="px-5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 whitespace-nowrap bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed">
+                            class="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap bg-slate-200 text-slate-500 cursor-not-allowed">
                             <i class="fa-solid fa-ban"></i>
-                            <span>Không thể điều phối (Thiếu tồn kho)</span>
+                            <span>Không thể điều phối</span>
                         </button>
                     <?php endif; ?>
                 </div>
@@ -378,7 +338,7 @@ function confirmDispatch(maPYC) {
             }
             if (btn) {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Xác nhận điều phối xuất kho</span>';
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Xác nhận điều phối</span>';
             }
         }
     })
@@ -391,7 +351,7 @@ function confirmDispatch(maPYC) {
         }
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Xác nhận điều phối xuất kho</span>';
+            btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Xác nhận điều phối</span>';
         }
     });
 }

@@ -48,8 +48,22 @@ class cPheDuyetXuatBoSung {
         $trangThaiFilter = trim($_GET['trangThai'] ?? 'CHO_PHE_DUYET');
         $keyword = trim($_GET['keyword'] ?? '');
 
-        // Truy vấn trực tiếp danh sách yêu cầu xuất bổ sung từ CSDL
-        $danhSachYeuCau = $this->model->getDanhSachYeuCauXuatBoSung($trangThaiFilter, $keyword);
+        $allowedLimits = [5, 10, 20, 50];
+        $rawLimit = (int)($_GET['limit'] ?? 5);
+        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 5;
+        $currentPage = max(1, (int)($_GET['pg'] ?? 1));
+
+        // Truy vấn trực tiếp danh sách yêu cầu xuất bổ sung từ CSDL & phân trang
+        $allYeuCau = $this->model->getDanhSachYeuCauXuatBoSung($trangThaiFilter, $keyword);
+        $totalRecords = count($allYeuCau);
+        $totalPages = max(1, (int)ceil($totalRecords / $limit));
+        if ($currentPage > $totalPages) {
+            $currentPage = $totalPages;
+        }
+        $offset = ($currentPage - 1) * $limit;
+        $danhSachYeuCau = array_slice($allYeuCau, $offset, $limit);
+        $fromRecord = $totalRecords > 0 ? ($offset + 1) : 0;
+        $toRecord = $totalRecords > 0 ? min($offset + count($danhSachYeuCau), $totalRecords) : 0;
 
         // Xác định yêu cầu đang được chọn để xem chi tiết
         $selectedMaBienBan = trim($_GET['yc'] ?? '');

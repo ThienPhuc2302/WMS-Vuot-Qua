@@ -9,6 +9,30 @@
  * Kiến trúc: Chuẩn BiscuitWMS MVC Layout
  * =========================================================================
  */
+$totalRecords = (int)($totalRecords ?? count($danhSachYeuCau ?? []));
+$currentPage = (int)($currentPage ?? 1);
+$limit = (int)($limit ?? 5);
+$totalPages = (int)($totalPages ?? 1);
+$fromRecord = (int)($fromRecord ?? 0);
+$toRecord = (int)($toRecord ?? 0);
+
+$buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilter, $keyword, $limit) {
+    $params = ['page' => 'vPheDuyetXuatBoSung'];
+    if (!empty($trangThaiFilter)) {
+        $params['trangThai'] = $trangThaiFilter;
+    }
+    if (!empty($keyword)) {
+        $params['keyword'] = $keyword;
+    }
+    $useLimit = $targetLimit !== null ? (int)$targetLimit : $limit;
+    if ($useLimit !== 5) {
+        $params['limit'] = $useLimit;
+    }
+    if ((int)$targetPage > 1) {
+        $params['pg'] = (int)$targetPage;
+    }
+    return 'index.php?' . http_build_query($params);
+};
 ?>
 <div class="max-w-7xl mx-auto space-y-5 pb-6">
 
@@ -170,6 +194,89 @@
                 </tbody>
             </table>
         </div>
+
+        <!-- PHÂN TRANG DANH SÁCH YÊU CẦU XUẤT BỔ SUNG -->
+        <div class="px-6 py-3.5 border-t border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+            <div class="flex flex-wrap items-center gap-3">
+                <span>
+                    <?php if ($totalRecords > 0): ?>
+                        Đang hiển thị <strong class="text-slate-900"><?= $fromRecord ?>–<?= $toRecord ?></strong> trên tổng <strong class="text-slate-900"><?= $totalRecords ?></strong> yêu cầu
+                    <?php else: ?>
+                        Không có yêu cầu nào
+                    <?php endif; ?>
+                </span>
+
+                <div class="flex items-center gap-1.5">
+                    <label for="pageSizeSelect" class="text-slate-500">Hiển thị:</label>
+                    <select id="pageSizeSelect" onchange="changePageSizeYeuCau(this.value)"
+                        class="py-1 px-2 text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                        <option value="5" <?= $limit === 5 ? 'selected' : '' ?>>5</option>
+                        <option value="10" <?= $limit === 10 ? 'selected' : '' ?>>10</option>
+                        <option value="20" <?= $limit === 20 ? 'selected' : '' ?>>20</option>
+                        <option value="50" <?= $limit === 50 ? 'selected' : '' ?>>50</option>
+                    </select>
+                </div>
+            </div>
+
+            <?php if ($totalRecords > 0): ?>
+                <nav class="flex items-center gap-1" aria-label="Phân trang yêu cầu xuất bổ sung">
+                    <?php if ($currentPage <= 1): ?>
+                        <button type="button" disabled
+                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
+                            Trang trước
+                        </button>
+                    <?php else: ?>
+                        <a href="<?= htmlspecialchars($buildListUrl($currentPage - 1), ENT_QUOTES, 'UTF-8') ?>"
+                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
+                            Trang trước
+                        </a>
+                    <?php endif; ?>
+
+                    <?php
+                    $pagesToShow = [];
+                    if ($totalPages <= 7) {
+                        for ($i = 1; $i <= $totalPages; $i++) $pagesToShow[] = $i;
+                    } else {
+                        $pagesToShow[] = 1;
+                        if ($currentPage > 3) $pagesToShow[] = '...';
+                        $start = max(2, $currentPage - 1);
+                        $end = min($totalPages - 1, $currentPage + 1);
+                        for ($i = $start; $i <= $end; $i++) $pagesToShow[] = $i;
+                        if ($currentPage < $totalPages - 2) $pagesToShow[] = '...';
+                        $pagesToShow[] = $totalPages;
+                    }
+
+                    foreach ($pagesToShow as $item):
+                        if ($item === '...'): ?>
+                            <span class="px-2 py-1 text-slate-400">...</span>
+                        <?php elseif ((int)$item === $currentPage): ?>
+                            <span aria-current="page"
+                                class="px-2.5 py-1 rounded-md border border-slate-800 bg-slate-800 text-white font-semibold">
+                                <?= (int)$item ?>
+                            </span>
+                        <?php else: ?>
+                            <a href="<?= htmlspecialchars($buildListUrl((int)$item), ENT_QUOTES, 'UTF-8') ?>"
+                                class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
+                                <?= (int)$item ?>
+                            </a>
+                        <?php endif;
+                    endforeach;
+                    ?>
+
+                    <?php if ($currentPage >= $totalPages): ?>
+                        <button type="button" disabled
+                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
+                            Trang tiếp theo
+                        </button>
+                    <?php else: ?>
+                        <a href="<?= htmlspecialchars($buildListUrl($currentPage + 1), ENT_QUOTES, 'UTF-8') ?>"
+                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
+                            Trang tiếp theo
+                        </a>
+                    <?php endif; ?>
+                </nav>
+            <?php endif; ?>
+        </div>
     </div>
 
     <!-- =================================================================== -->
@@ -187,19 +294,6 @@
                     <h3 class="text-base font-bold text-slate-900">
                         Chi tiết yêu cầu xuất bổ sung
                     </h3>
-                    <?php if ($isChoDuyet): ?>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                            Chờ phê duyệt
-                        </span>
-                    <?php elseif (!empty($chiTietYeuCau['isTuChoi'])): ?>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">
-                            Đã từ chối
-                        </span>
-                    <?php else: ?>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Đã phê duyệt
-                        </span>
-                    <?php endif; ?>
                 </div>
             </div>
 
@@ -228,47 +322,47 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                         <div>
-                            <span class="text-slate-500 block text-xs">Mã yêu cầu xuất bổ sung</span>
-                            <strong class="text-slate-900 font-mono mt-1 block">
+                            <span class="text-black font-bold block text-xs">Mã yêu cầu xuất bổ sung</span>
+                            <span class="text-black font-mono font-normal mt-1 block">
                                 <?= htmlspecialchars($chiTietYeuCau['maBienBan']) ?>
-                            </strong>
+                            </span>
                         </div>
                         <div>
-                            <span class="text-slate-500 block text-xs">
+                            <span class="text-black font-bold block text-xs">
                                 <?= $isDaDuyet && !empty($chiTietYeuCau['maPhieuYeuCauBoSung']) ? 'Mã Phiếu xuất bổ sung' : 'Mã PYC bổ sung dự kiến' ?>
                             </span>
-                            <strong class="text-slate-900 font-mono mt-1 block">
+                            <span class="text-black font-mono font-normal mt-1 block">
                                 <?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSung'] ?: $chiTietYeuCau['maPhieuYeuCauBoSungDuKien']) ?>
                                 <?php if ($isDaDuyet && !empty($chiTietYeuCau['trangThaiPhieuBoSung'])): ?>
-                                    <span class="font-sans text-xs font-normal text-slate-600">(<?= htmlspecialchars($chiTietYeuCau['trangThaiPhieuBoSung']) ?>)</span>
+                                    <span class="font-sans text-xs font-normal text-black">(<?= htmlspecialchars($chiTietYeuCau['trangThaiPhieuBoSung']) ?>)</span>
                                 <?php endif; ?>
-                            </strong>
+                            </span>
                         </div>
                         <div>
-                            <span class="text-slate-500 block text-xs">Thành phẩm bị thiếu</span>
-                            <strong class="text-slate-900 mt-1 block">
+                            <span class="text-black font-bold block text-xs">Thành phẩm bị thiếu</span>
+                            <span class="text-black font-normal mt-1 block">
                                 <?= !empty($chiTietYeuCau['tenTP']) ? htmlspecialchars($chiTietYeuCau['tenTP']) : '<span class="text-slate-400 italic">Không xác định</span>' ?>
-                            </strong>
+                            </span>
                         </div>
                         <div>
-                            <span class="text-slate-500 block text-xs">Mã lô thành phẩm</span>
-                            <strong class="text-slate-900 font-mono mt-1 block"><?= htmlspecialchars($chiTietYeuCau['maLo']) ?></strong>
+                            <span class="text-black font-bold block text-xs">Mã lô thành phẩm</span>
+                            <span class="text-black font-mono font-normal mt-1 block"><?= htmlspecialchars($chiTietYeuCau['maLo']) ?></span>
                         </div>
                         <div>
-                            <span class="text-slate-500 block text-xs">Số lượng đề nghị xuất bổ sung</span>
-                            <strong class="text-amber-700 font-bold text-base mt-0.5 block">
+                            <span class="text-black font-bold block text-xs">Số lượng đề nghị xuất bổ sung</span>
+                            <span class="text-black font-normal mt-1 block">
                                 <?= number_format((float)$chiTietYeuCau['soLuongThieu'], 0) ?> <?= htmlspecialchars($chiTietYeuCau['donViTinh'] ?? '') ?>
-                            </strong>
+                            </span>
                         </div>
                         <div>
-                            <span class="text-slate-500 block text-xs">Ngày lập biên bản thiếu hàng</span>
-                            <strong class="text-slate-900 mt-1 block">
+                            <span class="text-black font-bold block text-xs">Ngày lập biên bản thiếu hàng</span>
+                            <span class="text-black font-normal mt-1 block">
                                 <?= !empty($chiTietYeuCau['ngayLap']) ? date('d/m/Y H:i', strtotime($chiTietYeuCau['ngayLap'])) : 'N/A' ?>
-                            </strong>
+                            </span>
                         </div>
                         <div class="sm:col-span-2">
-                            <span class="text-slate-500 block text-xs">Lý do yêu cầu / Nội dung thiếu hụt</span>
-                            <div class="mt-1 p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium text-sm">
+                            <span class="text-black font-bold block text-xs">Lý do yêu cầu / Nội dung thiếu hụt</span>
+                            <div class="mt-1 p-3 rounded-lg bg-slate-50 border border-slate-200 text-black font-normal text-sm">
                                 <?= !empty($chiTietYeuCau['lyDo']) ? htmlspecialchars($chiTietYeuCau['lyDo']) : 'Không có ghi chú lý do' ?>
                             </div>
                         </div>
@@ -352,17 +446,7 @@
             <?php endif; ?>
 
             <!-- KHU VỰC THAO TÁC: NÚT "TỪ CHỐI" VÀ "PHÊ DUYỆT" (MỤC 8, 9, 12) -->
-            <div id="actionFooterBar" class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <div class="text-xs text-slate-500">
-                    <?php if ($isChoDuyet): ?>
-                        <span>Khi phê duyệt, hệ thống tự động tạo Phiếu yêu cầu xuất bổ sung mã <strong class="font-mono text-slate-700"><?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSungDuKien']) ?></strong> ở trạng thái <strong>"Chờ xử lý"</strong>.</span>
-                    <?php else: ?>
-                        <span class="text-emerald-700 font-semibold">
-                            <i class="fa-solid fa-circle-check mr-1"></i>Yêu cầu này đã được phê duyệt và tạo Phiếu yêu cầu xuất bổ sung <strong class="font-mono"><?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSung']) ?></strong>.
-                        </span>
-                    <?php endif; ?>
-                </div>
-
+            <div id="actionFooterBar" class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-3">
                 <div class="flex items-center gap-3">
                     <?php if ($isChoDuyet): ?>
                         <button type="button" id="btnOpenReject" onclick="openRejectForm()"
@@ -375,6 +459,12 @@
                             class="px-5 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition active:scale-95 cursor-pointer">
                             <i class="fa-solid fa-check"></i>
                             <span>Phê duyệt</span>
+                        </button>
+                    <?php elseif (!empty($chiTietYeuCau['isTuChoi'])): ?>
+                        <button type="button" disabled
+                            class="px-5 py-2.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold flex items-center gap-2 cursor-not-allowed">
+                            <i class="fa-solid fa-ban"></i>
+                            <span>Đã từ chối</span>
                         </button>
                     <?php else: ?>
                         <button type="button" disabled
@@ -421,29 +511,36 @@
 <script>
 let pendingApproveMaBienBan = '';
 
-function applyFilterYeuCau() {
-    const tt = document.getElementById('filterTrangThai') ? document.getElementById('filterTrangThai').value.trim() : 'CHO_PHE_DUYET';
-    const kw = document.getElementById('searchKeyword') ? document.getElementById('searchKeyword').value.trim() : '';
+function buildYeuCauListUrl(overrides = {}) {
+    const state = {
+        trangThai: document.getElementById('filterTrangThai') ? document.getElementById('filterTrangThai').value.trim() : 'CHO_PHE_DUYET',
+        keyword: document.getElementById('searchKeyword') ? document.getElementById('searchKeyword').value.trim() : '',
+        pg: <?= (int)$currentPage ?>,
+        limit: document.getElementById('pageSizeSelect') ? (parseInt(document.getElementById('pageSizeSelect').value, 10) || 5) : <?= (int)$limit ?>,
+        yc: '',
+        ...overrides
+    };
 
-    let url = 'index.php?page=vPheDuyetXuatBoSung';
-    const params = [];
-    if (tt) params.push('trangThai=' + encodeURIComponent(tt));
-    if (kw) params.push('keyword=' + encodeURIComponent(kw));
-    if (params.length > 0) {
-        url += '&' + params.join('&');
-    }
-    window.location.href = url;
+    const params = ['page=vPheDuyetXuatBoSung'];
+    if (state.yc) params.push('yc=' + encodeURIComponent(state.yc));
+    if (state.trangThai) params.push('trangThai=' + encodeURIComponent(state.trangThai));
+    if (state.keyword) params.push('keyword=' + encodeURIComponent(state.keyword));
+    if (state.pg > 1) params.push('pg=' + encodeURIComponent(state.pg));
+    if (state.limit !== 5) params.push('limit=' + encodeURIComponent(state.limit));
+    return 'index.php?' + params.join('&');
+}
+
+function applyFilterYeuCau() {
+    window.location.href = buildYeuCauListUrl({ pg: 1, yc: '' });
+}
+
+function changePageSizeYeuCau(newLimit) {
+    window.location.href = buildYeuCauListUrl({ limit: parseInt(newLimit, 10) || 5, pg: 1, yc: '' });
 }
 
 function selectYeuCau(maBienBan) {
     if (!maBienBan) return;
-    const tt = document.getElementById('filterTrangThai') ? document.getElementById('filterTrangThai').value.trim() : 'CHO_PHE_DUYET';
-    const kw = document.getElementById('searchKeyword') ? document.getElementById('searchKeyword').value.trim() : '';
-
-    let url = 'index.php?page=vPheDuyetXuatBoSung&yc=' + encodeURIComponent(maBienBan);
-    if (tt) url += '&trangThai=' + encodeURIComponent(tt);
-    if (kw) url += '&keyword=' + encodeURIComponent(kw);
-    window.location.href = url;
+    window.location.href = buildYeuCauListUrl({ yc: maBienBan });
 }
 
 function showActionError(title, message) {
