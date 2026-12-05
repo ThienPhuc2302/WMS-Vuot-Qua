@@ -79,39 +79,16 @@ if ($isEditMode) {
                 </div>
             </div>
 
-            <?php if ($isEditMode && (!empty($proposalDetail['tuChoiGanNhat']) || $canResubmit)):
-                $rej = $proposalDetail['tuChoiGanNhat'] ?? null;
-            ?>
+            <?php if ($isEditMode && (!empty($proposalDetail['tuChoiGanNhat']) || $canResubmit)): ?>
                 <!-- HỘP HIỂN THỊ LÝ DO TỪ CHỐI TỪ BAN GIÁM ĐỐC -->
-                <div class="mx-6 mt-4 p-4 rounded-xl border border-rose-200 bg-rose-50/80 text-rose-950 space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 text-xs font-bold text-rose-800 uppercase tracking-wide">
-                            <i class="fa-solid fa-ban text-rose-600"></i>
-                            <span>Lý do bị Ban giám đốc từ chối</span>
-                        </div>
-                        <?php if ($rej): ?>
-                            <div class="text-[11px] text-rose-700 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                                <span>Người từ chối: <strong><?= htmlspecialchars($rej['tenNguoiPheDuyet'] ?? '') ?></strong></span>
-                                <?php if (!empty($rej['ngayPheDuyet'])): ?>
-                                    <span>•</span>
-                                    <span>Thời gian: <strong><?= date('d/m/Y H:i', strtotime($rej['ngayPheDuyet'])) ?></strong></span>
-                                <?php endif; ?>
-                                <?php if (!empty($rej['maPheDuyet'])): ?>
-                                    <span>•</span>
-                                    <span class="font-mono"><?= htmlspecialchars($rej['maPheDuyet']) ?></span>
-                                <?php endif; ?>
-                            </div>
-                        <?php endif; ?>
+                <div class="mx-6 mt-4 p-4 rounded-xl border border-rose-300 bg-slate-50 text-slate-800 space-y-2">
+                    <div class="flex items-center gap-2 text-xs font-bold text-rose-700 uppercase tracking-wide">
+                        <i class="fa-solid fa-ban text-rose-600"></i>
+                        <span>Lý do bị Ban giám đốc từ chối</span>
                     </div>
                     <div class="p-3 rounded-lg bg-white border border-rose-200 text-sm text-slate-900 font-medium leading-relaxed">
                         <?= htmlspecialchars($proposalDetail['lyDoTuChoi'] ?: 'Ban giám đốc đã từ chối và yêu cầu cập nhật lại thông tin đề xuất.') ?>
                     </div>
-                    <?php if ($canResubmit): ?>
-                        <p class="text-xs text-rose-800 flex items-center gap-1.5">
-                            <i class="fa-solid fa-lock-open text-rose-600 shrink-0"></i>
-                            <span>Lượng hàng khóa trước đó đã được mở khóa khi từ chối. Khi gửi lại, hệ thống sẽ <strong>khóa lại số lượng mới</strong> theo tồn khả dụng hiện tại (<strong><?= number_format((float)$selectedItem['slKhaDung'], 0) ?> <?= htmlspecialchars($selectedItem['donViTinh'] ?? '') ?></strong>).</span>
-                        </p>
-                    <?php endif; ?>
                 </div>
             <?php endif; ?>
 
