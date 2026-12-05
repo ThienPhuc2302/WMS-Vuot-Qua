@@ -46,12 +46,13 @@ class cBienBanKiemKe {
 
         $danhSachDot = $this->model->getDanhSachDotTheoLoai($loaiHang, $maNV);
         $maDotChon = trim((string)($_GET['madot'] ?? ''));
+        $maKhoChon = trim((string)($_GET['makho'] ?? ''));
         $currentDot = null;
         $kiemKeItems = [];
         $thanhPhanBanKK = ['truongNhom' => null, 'thanhVien' => [], 'thuKho' => null];
 
         if ($maDotChon !== '') {
-            $currentDot = $this->model->getDotKiemKeTheoMa($maDotChon, $maNV);
+            $currentDot = $this->model->getDotKiemKeTheoMa($maDotChon, $maNV, $maKhoChon);
             if ($currentDot) {
                 $maKho = $currentDot['maKho'] ?? (($loaiHang === 'TP') ? 'KHO_TP_01' : 'KHO_NVL_01');
                 $maBienBan = $currentDot['maBienBan'] ?? '';
@@ -86,6 +87,7 @@ class cBienBanKiemKe {
         $this->verifyCSRF();
         $maNV = $this->getCurrentMaNV();
         $maDotKiemKe = $_POST['maDotKiemKe'] ?? '';
+        $maKho = trim((string)($_POST['maKho'] ?? ''));
         $maLo = $_POST['maLo'] ?? '';
         $maViTri = $_POST['maViTri'] ?? '';
         $slTot = (float)($_POST['slTot'] ?? 0);
@@ -101,7 +103,7 @@ class cBienBanKiemKe {
         $this->assertTruongNhom($maDotKiemKe, $maNV);
 
         try {
-            $result = $this->model->xacNhanLoKiemKe($maDotKiemKe, $maLo, $maViTri, $slTot, $slHong, $ghiChu, $maNV);
+            $result = $this->model->xacNhanLoKiemKe($maDotKiemKe, $maLo, $maViTri, $slTot, $slHong, $ghiChu, $maNV, $maKho);
         } catch (Exception $e) {
             $result = ['success' => false, 'message' => $e->getMessage()];
         }
@@ -116,6 +118,7 @@ class cBienBanKiemKe {
         $this->verifyCSRF();
         $maNV = $this->getCurrentMaNV();
         $maDotKiemKe = $_POST['maDotKiemKe'] ?? '';
+        $maKho = trim((string)($_POST['maKho'] ?? ''));
         $itemsJson = $_POST['items'] ?? '';
 
         if (empty($maDotKiemKe)) {
@@ -140,12 +143,13 @@ class cBienBanKiemKe {
                             $slTot,
                             $slHong,
                             $item['tinhTrang'] ?? '',
-                            $maNV
+                            $maNV,
+                            $maKho
                         );
                     }
                 }
             }
-            $result = $this->model->hoanTatBienBanKiemKe($maDotKiemKe, $maNV);
+            $result = $this->model->hoanTatBienBanKiemKe($maDotKiemKe, $maNV, $maKho);
         } catch (Exception $e) {
             $result = ['success' => false, 'message' => $e->getMessage()];
         }
@@ -159,6 +163,7 @@ class cBienBanKiemKe {
         $this->verifyCSRF();
         $maNV = $this->getCurrentMaNV();
         $maDotKiemKe = $_POST['maDotKiemKe'] ?? '';
+        $maKho = trim((string)($_POST['maKho'] ?? ''));
         $itemsJson = $_POST['items'] ?? '[]';
         $items = json_decode($itemsJson, true);
 
@@ -171,7 +176,7 @@ class cBienBanKiemKe {
         $this->assertTruongNhom($maDotKiemKe, $maNV);
 
         try {
-            $result = $this->model->luuBienBanKiemKe($maDotKiemKe, $items, $maNV);
+            $result = $this->model->luuBienBanKiemKe($maDotKiemKe, $items, $maNV, $maKho);
         } catch (Exception $e) {
             $result = ['success' => false, 'message' => $e->getMessage()];
         }

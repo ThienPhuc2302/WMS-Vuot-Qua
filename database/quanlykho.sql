@@ -2607,3 +2607,199 @@ INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuon
 ('CTKK_20260928_027', 'BBKK_20260928_001', NULL, 'LOTP_20261201_009', 'B1-K07-T01', 250.00, 250.00, 0.00, 'Khớp 100% sổ sách');
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- =========================================================================
+-- MỞ RỘNG QUY MÔ DỮ LIỆU: 12 KHO (5 NVL - 5 TP - 2 LỖI), 81 KỆ BỔ SUNG,
+-- 10 THÀNH VIÊN NHÓM KIỂM KÊ (VT04) & 24 NHÂN VIÊN KHO (VT03)
+-- =========================================================================
+USE quanlykho_vuotqua;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- -------------------------------------------------------------------------
+-- 1. MỞ RỘNG DANH SÁCH KHO LÊN 12 KHO (5 KHO NVL | 5 KHO TP | 2 KHO LỖI)
+-- -------------------------------------------------------------------------
+INSERT IGNORE INTO kho (maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai) VALUES
+('KHO_NVL_05', 'Kho Nguyên Liệu Khô 2',            'Kho NVL',        'Kho khô', 'Khu A5 - Nhà máy Bánh Quy', 12000, 0, 'Hoạt động'),
+('KHO_TP_04',  'Kho Thành Phẩm Bánh Quy 4',        'Kho Thành phẩm', 'Thường',  'Khu B4 - Nhà máy Bánh Quy', 12000, 0, 'Hoạt động'),
+('KHO_TP_05',  'Kho Thành Phẩm Xuất Khẩu 5',       'Kho Thành phẩm', 'Thường',  'Khu B5 - Nhà máy Bánh Quy', 15000, 0, 'Hoạt động'),
+('KHO_LOI_02', 'Kho Hàng Lỗi & Chờ Tiêu Hủy 2',    'Kho Hàng lỗi',   'Thường',  'Khu C2 - Nhà máy Bánh Quy',  4000, 0, 'Hoạt động');
+
+-- -------------------------------------------------------------------------
+-- 2. RÀ SOÁT & BỔ SUNG 81 VỊ TRÍ KỆ (DÃY - KỆ - TẦNG) CHO ĐỦ MỌI KHO
+--    (Khắc phục kho thiếu kệ trống + trang bị đầy đủ kệ cho 4 kho mới)
+-- -------------------------------------------------------------------------
+INSERT IGNORE INTO vitrikho (maViTri, maKho, day, ke, tang, sucChuaKhaDung, trangThaiSuDung, trangThaiChuaHang) VALUES
+-- 2.1. Bổ sung 6 kệ trống cho KHO_NVL_02 (Kho lạnh)
+('L2-K01-T01', 'KHO_NVL_02', 'L2', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('L2-K01-T02', 'KHO_NVL_02', 'L2', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('L2-K01-T03', 'KHO_NVL_02', 'L2', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('L2-K02-T01', 'KHO_NVL_02', 'L2', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('L2-K02-T02', 'KHO_NVL_02', 'L2', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('L2-K02-T03', 'KHO_NVL_02', 'L2', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.2. Bổ sung 9 kệ trống cho KHO_NVL_03 (Kho mát - trước đây 0 kệ trống khả dụng)
+('M1-K02-T01', 'KHO_NVL_03', 'M1', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('M1-K02-T02', 'KHO_NVL_03', 'M1', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('M1-K02-T03', 'KHO_NVL_03', 'M1', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('M2-K01-T01', 'KHO_NVL_03', 'M2', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('M2-K01-T02', 'KHO_NVL_03', 'M2', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('M2-K01-T03', 'KHO_NVL_03', 'M2', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('M2-K02-T01', 'KHO_NVL_03', 'M2', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('M2-K02-T02', 'KHO_NVL_03', 'M2', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('M2-K02-T03', 'KHO_NVL_03', 'M2', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.3. Bổ sung 6 kệ cho KHO_NVL_04 (Phòng trường hợp kích hoạt lại)
+('A4-K01-T01', 'KHO_NVL_04', 'A4', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A4-K01-T02', 'KHO_NVL_04', 'A4', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A4-K01-T03', 'KHO_NVL_04', 'A4', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A4-K02-T01', 'KHO_NVL_04', 'A4', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A4-K02-T02', 'KHO_NVL_04', 'A4', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A4-K02-T03', 'KHO_NVL_04', 'A4', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.4. Bổ sung 12 kệ (12.000) cho KHO_NVL_05 (Kho Nguyên Liệu Khô 2)
+('A5-K01-T01', 'KHO_NVL_05', 'A5', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A5-K01-T02', 'KHO_NVL_05', 'A5', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A5-K01-T03', 'KHO_NVL_05', 'A5', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A5-K02-T01', 'KHO_NVL_05', 'A5', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A5-K02-T02', 'KHO_NVL_05', 'A5', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A5-K02-T03', 'KHO_NVL_05', 'A5', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A5-K03-T01', 'KHO_NVL_05', 'A5', 'K03', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A5-K03-T02', 'KHO_NVL_05', 'A5', 'K03', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A5-K03-T03', 'KHO_NVL_05', 'A5', 'K03', 'T03', 1000, 'Trống', 'Khả dụng'),
+('A5-K04-T01', 'KHO_NVL_05', 'A5', 'K04', 'T01', 1000, 'Trống', 'Khả dụng'),
+('A5-K04-T02', 'KHO_NVL_05', 'A5', 'K04', 'T02', 1000, 'Trống', 'Khả dụng'),
+('A5-K04-T03', 'KHO_NVL_05', 'A5', 'K04', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.5. Bổ sung thêm 3 kệ trống cho KHO_TP_02
+('C2-K02-T01', 'KHO_TP_02', 'C2', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('C2-K02-T02', 'KHO_TP_02', 'C2', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('C2-K02-T03', 'KHO_TP_02', 'C2', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.6. Bổ sung 6 kệ cho KHO_TP_03 (Phòng trường hợp kích hoạt lại)
+('D1-K01-T01', 'KHO_TP_03', 'D1', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('D1-K01-T02', 'KHO_TP_03', 'D1', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('D1-K01-T03', 'KHO_TP_03', 'D1', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('D1-K02-T01', 'KHO_TP_03', 'D1', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('D1-K02-T02', 'KHO_TP_03', 'D1', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('D1-K02-T03', 'KHO_TP_03', 'D1', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.7. Bổ sung 12 kệ (12.000) cho KHO_TP_04 (Kho Thành Phẩm Bánh Quy 4)
+('E1-K01-T01', 'KHO_TP_04', 'E1', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('E1-K01-T02', 'KHO_TP_04', 'E1', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('E1-K01-T03', 'KHO_TP_04', 'E1', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('E1-K02-T01', 'KHO_TP_04', 'E1', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('E1-K02-T02', 'KHO_TP_04', 'E1', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('E1-K02-T03', 'KHO_TP_04', 'E1', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('E2-K01-T01', 'KHO_TP_04', 'E2', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('E2-K01-T02', 'KHO_TP_04', 'E2', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('E2-K01-T03', 'KHO_TP_04', 'E2', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('E2-K02-T01', 'KHO_TP_04', 'E2', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('E2-K02-T02', 'KHO_TP_04', 'E2', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('E2-K02-T03', 'KHO_TP_04', 'E2', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.8. Bổ sung 15 kệ (15.000) cho KHO_TP_05 (Kho Thành Phẩm Xuất Khẩu 5)
+('F1-K01-T01', 'KHO_TP_05', 'F1', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('F1-K01-T02', 'KHO_TP_05', 'F1', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('F1-K01-T03', 'KHO_TP_05', 'F1', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('F1-K02-T01', 'KHO_TP_05', 'F1', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('F1-K02-T02', 'KHO_TP_05', 'F1', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('F1-K02-T03', 'KHO_TP_05', 'F1', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+('F1-K03-T01', 'KHO_TP_05', 'F1', 'K03', 'T01', 1000, 'Trống', 'Khả dụng'),
+('F1-K03-T02', 'KHO_TP_05', 'F1', 'K03', 'T02', 1000, 'Trống', 'Khả dụng'),
+('F1-K03-T03', 'KHO_TP_05', 'F1', 'K03', 'T03', 1000, 'Trống', 'Khả dụng'),
+('F2-K01-T01', 'KHO_TP_05', 'F2', 'K01', 'T01', 1000, 'Trống', 'Khả dụng'),
+('F2-K01-T02', 'KHO_TP_05', 'F2', 'K01', 'T02', 1000, 'Trống', 'Khả dụng'),
+('F2-K01-T03', 'KHO_TP_05', 'F2', 'K01', 'T03', 1000, 'Trống', 'Khả dụng'),
+('F2-K02-T01', 'KHO_TP_05', 'F2', 'K02', 'T01', 1000, 'Trống', 'Khả dụng'),
+('F2-K02-T02', 'KHO_TP_05', 'F2', 'K02', 'T02', 1000, 'Trống', 'Khả dụng'),
+('F2-K02-T03', 'KHO_TP_05', 'F2', 'K02', 'T03', 1000, 'Trống', 'Khả dụng'),
+
+-- 2.9. Bổ sung 4 kệ trống (tổng 6 kệ x 500 = 3.000) cho KHO_LOI_01
+('X1-K01-T03', 'KHO_LOI_01', 'X1', 'K01', 'T03', 500, 'Trống', 'Khả dụng'),
+('X1-K02-T01', 'KHO_LOI_01', 'X1', 'K02', 'T01', 500, 'Trống', 'Khả dụng'),
+('X1-K02-T02', 'KHO_LOI_01', 'X1', 'K02', 'T02', 500, 'Trống', 'Khả dụng'),
+('X1-K02-T03', 'KHO_LOI_01', 'X1', 'K02', 'T03', 500, 'Trống', 'Khả dụng'),
+
+-- 2.10. Bổ sung 8 kệ trống (8 x 500 = 4.000) cho KHO_LOI_02 (Kho Hàng Lỗi 2)
+('X2-K01-T01', 'KHO_LOI_02', 'X2', 'K01', 'T01', 500, 'Trống', 'Khả dụng'),
+('X2-K01-T02', 'KHO_LOI_02', 'X2', 'K01', 'T02', 500, 'Trống', 'Khả dụng'),
+('X2-K01-T03', 'KHO_LOI_02', 'X2', 'K01', 'T03', 500, 'Trống', 'Khả dụng'),
+('X2-K02-T01', 'KHO_LOI_02', 'X2', 'K02', 'T01', 500, 'Trống', 'Khả dụng'),
+('X2-K02-T02', 'KHO_LOI_02', 'X2', 'K02', 'T02', 500, 'Trống', 'Khả dụng'),
+('X2-K02-T03', 'KHO_LOI_02', 'X2', 'K02', 'T03', 500, 'Trống', 'Khả dụng'),
+('X2-K03-T01', 'KHO_LOI_02', 'X2', 'K03', 'T01', 500, 'Trống', 'Khả dụng'),
+('X2-K03-T02', 'KHO_LOI_02', 'X2', 'K03', 'T02', 500, 'Trống', 'Khả dụng');
+
+-- -------------------------------------------------------------------------
+-- 3. BỔ SUNG NHÂN SỰ: +7 NHÓM KIỂM KÊ (TỔNG 10 VT04) & +15 NHÂN VIÊN KHO (TỔNG 24 VT03)
+-- -------------------------------------------------------------------------
+INSERT IGNORE INTO nhanvien (maNV, hoTen, vaiTro, soDienThoai, email, maKho) VALUES
+-- +7 Thành viên Nhóm kiểm kê (VT04) => Tổng 10 người kiểm kê (NV002, NV014, NV021, NV026..NV032)
+('NV026', 'Nguyễn Hoàng Long',    'VT04', '0907000026', 'long.kiemke@kho.vn',  NULL),
+('NV027', 'Trần Thị Minh Châu',   'VT04', '0907000027', 'chau.kiemke@kho.vn',  NULL),
+('NV028', 'Lê Quốc Khánh',        'VT04', '0907000028', 'khanh.kiemke@kho.vn', NULL),
+('NV029', 'Phạm Thị Thanh Thảo',  'VT04', '0907000029', 'thao.kiemke@kho.vn',  NULL),
+('NV030', 'Huỳnh Tấn Phát',       'VT04', '0907000030', 'phat.kiemke@kho.vn',  NULL),
+('NV031', 'Đỗ Thị Kim Yến',       'VT04', '0907000031', 'yen.kiemke@kho.vn',   NULL),
+('NV032', 'Vũ Đức Mạnh',          'VT04', '0907000032', 'manh.kiemke@kho.vn',  NULL),
+
+-- +7 Nhân viên kho (VT03) đứng tên sẵn cho các kho mới & kho đang thiếu người hoạt động
+('NV033', 'Nguyễn Văn Tùng',      'VT03', '0907000033', 'tung.kho@kho.vn',     'KHO_NVL_02'),
+('NV034', 'Trần Quốc Cường',      'VT03', '0907000034', 'cuong.kho@kho.vn',    'KHO_NVL_03'),
+('NV035', 'Lê Thị Mỹ Linh',       'VT03', '0907000035', 'linh.kho@kho.vn',     'KHO_NVL_05'),
+('NV036', 'Phạm Gia Bảo',         'VT03', '0907000036', 'giabao.kho@kho.vn',   'KHO_TP_04'),
+('NV037', 'Hoàng Thị Ngọc Ánh',   'VT03', '0907000037', 'anh.kho@kho.vn',      'KHO_TP_05'),
+('NV038', 'Đặng Văn Tài',         'VT03', '0907000038', 'tai.kho@kho.vn',      'KHO_LOI_01'),
+('NV039', 'Bùi Quang Vinh',       'VT03', '0907000039', 'vinh.kho@kho.vn',     'KHO_LOI_02'),
+
+-- +8 Nhân viên kho (VT03) chưa gắn kho (maKho = NULL) -> sẵn sàng gán đứng tên trong CN015
+('NV040', 'Ngô Thanh Hải',        'VT03', '0907000040', 'hai.kho@kho.vn',      NULL),
+('NV041', 'Dương Thị Hồng Nhung', 'VT03', '0907000041', 'nhung.kho@kho.vn',    NULL),
+('NV042', 'Võ Minh Triết',        'VT03', '0907000042', 'triet.kho@kho.vn',    NULL),
+('NV043', 'Trương Công Minh',     'VT03', '0907000043', 'minh.kho@kho.vn',     NULL),
+('NV044', 'Cao Thị Phương Dung',  'VT03', '0907000044', 'dung.kho@kho.vn',     NULL),
+('NV045', 'Tạ Hữu Nghĩa',         'VT03', '0907000045', 'nghia.kho@kho.vn',    NULL),
+('NV046', 'Lương Văn Khoa',       'VT03', '0907000046', 'khoa.kho@kho.vn',     NULL),
+('NV047', 'Châu Thị Cẩm Tú',      'VT03', '0907000047', 'tu.kho@kho.vn',       NULL);
+
+-- -------------------------------------------------------------------------
+-- 4. CẤP TÀI KHOẢN HOẠT ĐỘNG CHO CÁC THÀNH VIÊN MỚI (Mật khẩu demo: 123456)
+--    (Giữ nguyên NV018..NV025 và NV046..NV047 chưa cấp TK để test UC 1.5)
+-- -------------------------------------------------------------------------
+INSERT IGNORE INTO taikhoan (maTaiKhoan, maNV, maVaiTro, tenDangNhap, matKhau, ngayTao, trangThai) VALUES
+('TK026', 'NV026', 'VT04', 'long_kiemke',  '123456', '2026-11-28 08:00:00', 'Hoạt động'),
+('TK027', 'NV027', 'VT04', 'chau_kiemke',  '123456', '2026-11-28 08:05:00', 'Hoạt động'),
+('TK028', 'NV028', 'VT04', 'khanh_kiemke', '123456', '2026-11-28 08:10:00', 'Hoạt động'),
+('TK029', 'NV029', 'VT04', 'thao_kiemke',  '123456', '2026-11-28 08:15:00', 'Hoạt động'),
+('TK030', 'NV030', 'VT04', 'phat_kiemke',  '123456', '2026-11-28 08:20:00', 'Hoạt động'),
+('TK031', 'NV031', 'VT04', 'yen_kiemke',   '123456', '2026-11-28 08:25:00', 'Hoạt động'),
+('TK032', 'NV032', 'VT04', 'manh_kiemke',  '123456', '2026-11-28 08:30:00', 'Hoạt động'),
+('TK033', 'NV033', 'VT03', 'tung_kho',     '123456', '2026-11-28 08:35:00', 'Hoạt động'),
+('TK034', 'NV034', 'VT03', 'cuong_kho',    '123456', '2026-11-28 08:40:00', 'Hoạt động'),
+('TK035', 'NV035', 'VT03', 'linh_kho',     '123456', '2026-11-28 08:45:00', 'Hoạt động'),
+('TK036', 'NV036', 'VT03', 'giabao_kho',   '123456', '2026-11-28 08:50:00', 'Hoạt động'),
+('TK037', 'NV037', 'VT03', 'anh_kho',      '123456', '2026-11-28 08:55:00', 'Hoạt động'),
+('TK038', 'NV038', 'VT03', 'tai_kho',      '123456', '2026-11-28 09:00:00', 'Hoạt động'),
+('TK039', 'NV039', 'VT03', 'vinh_kho',     '123456', '2026-11-28 09:05:00', 'Hoạt động'),
+('TK040', 'NV040', 'VT03', 'hai_kho',      '123456', '2026-11-28 09:10:00', 'Hoạt động'),
+('TK041', 'NV041', 'VT03', 'nhung_kho',    '123456', '2026-11-28 09:15:00', 'Hoạt động'),
+('TK042', 'NV042', 'VT03', 'triet_kho',    '123456', '2026-11-28 09:20:00', 'Hoạt động'),
+('TK043', 'NV043', 'VT03', 'minh_kho',     '123456', '2026-11-28 09:25:00', 'Hoạt động'),
+('TK044', 'NV044', 'VT03', 'dung_kho',     '123456', '2026-11-28 09:30:00', 'Hoạt động'),
+('TK045', 'NV045', 'VT03', 'nghia_kho',    '123456', '2026-11-28 09:35:00', 'Hoạt động');
+
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- -------------------------------------------------------------------------
+-- 5. BỔ SUNG CỘT nguoiQuanLy CHO BẢNG kho (ĐỒNG BỘ VỚI mKho.php)
+-- -------------------------------------------------------------------------
+ALTER TABLE kho ADD COLUMN nguoiQuanLy VARCHAR(20) DEFAULT NULL AFTER diaChi;
+UPDATE kho k
+JOIN (
+    SELECT maKho, MIN(maNV) AS maNV
+    FROM nhanvien
+    WHERE vaiTro = 'VT03' AND maKho IS NOT NULL
+    GROUP BY maKho
+) nv ON k.maKho = nv.maKho
+SET k.nguoiQuanLy = nv.maNV;

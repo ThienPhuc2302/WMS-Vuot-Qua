@@ -36,12 +36,18 @@ $truongNhomName   = trim((string)($thanhPhanBanKK['truongNhom']['hoTen'] ?? ''))
 $thanhVienNames   = array_values(array_filter(array_map(fn($tv) => trim((string)($tv['hoTen'] ?? '')), $thanhPhanBanKK['thanhVien'] ?? [])));
 $thuKhoName       = trim((string)($thanhPhanBanKK['thuKho']['hoTen'] ?? ''));
 
-$isCompleted = (
-    stripos($trangThaiDot, 'Hoàn tất') !== false
-    || strcasecmp($trangThaiDot, 'Hủy') === 0
-    || strcasecmp($trangThaiBB, 'Đã duyệt') === 0
-    || strcasecmp($trangThaiBB, 'Chờ duyệt') === 0
-);
+$isCompleted = ($maBienBanHienTai !== '')
+    ? (
+        strcasecmp($trangThaiDot, 'Hủy') === 0
+        || strcasecmp($trangThaiBB, 'Đã duyệt') === 0
+        || strcasecmp($trangThaiBB, 'Chờ duyệt') === 0
+    )
+    : (
+        stripos($trangThaiDot, 'Hoàn tất') !== false
+        || strcasecmp($trangThaiDot, 'Hủy') === 0
+        || strcasecmp($trangThaiBB, 'Đã duyệt') === 0
+        || strcasecmp($trangThaiBB, 'Chờ duyệt') === 0
+    );
 $isReadOnly = ($isCompleted || !$isTruongNhom);
 
 $formatDateVN = function ($dateStr) {
@@ -570,6 +576,7 @@ $formatDateVN = function ($dateStr) {
     const isTruongNhom = <?= $isTruongNhom ? 'true' : 'false' ?>;
     const isReadOnly   = <?= $isReadOnly ? 'true' : 'false' ?>;
     const maDotHienTai = <?= json_encode($maDotHienTai, JSON_UNESCAPED_UNICODE) ?>;
+    const maKhoHienTai = <?= json_encode($maKhoHienTai, JSON_UNESCAPED_UNICODE) ?>;
     const printMetaInfo = <?= json_encode([
         'maDot'       => $maDotHienTai,
         'tenDot'      => $tenDotHienTai,
@@ -747,7 +754,7 @@ $formatDateVN = function ($dateStr) {
             `;
         } else {
             tbody.innerHTML = pageItems.map(d => {
-                const url = `index.php?page=vBienBanKiemKe&loai=${encodeURIComponent(currentLoai)}&madot=${encodeURIComponent(d.maDotKiemKe || '')}`;
+                const url = `index.php?page=vBienBanKiemKe&loai=${encodeURIComponent(currentLoai)}&madot=${encodeURIComponent(d.maDotKiemKe || '')}&makho=${encodeURIComponent(d.maKho || '')}`;
                 const roleBadge = (d.vaiTroTrongNhom === 'Trưởng nhóm')
                     ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">Trưởng nhóm</span>'
                     : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">Thành viên (Chỉ xem)</span>';
@@ -1195,6 +1202,7 @@ $formatDateVN = function ($dateStr) {
                 const body = new URLSearchParams();
                 body.append('action', 'xacNhanLo');
                 body.append('maDotKiemKe', maDotHienTai);
+                body.append('maKho', maKhoHienTai);
                 body.append('maLo', item.maLo);
                 body.append('maViTri', item.maViTri);
                 body.append('slTot', String(item.slTot));
@@ -1280,6 +1288,7 @@ $formatDateVN = function ($dateStr) {
         const body = new URLSearchParams();
         body.append('action', 'hoanTat');
         body.append('maDotKiemKe', maDotHienTai);
+        body.append('maKho', maKhoHienTai);
         body.append('items', JSON.stringify(inventoryData));
         body.append('csrf_token', window.csrfToken || '');
 
