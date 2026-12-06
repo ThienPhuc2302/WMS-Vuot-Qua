@@ -48,7 +48,7 @@ $displayList = PermissionHelper::getSidebarMenu($maVaiTro, $perms);
                                 : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900 font-medium';
                         ?>
                             <a href="index.php?page=<?= $sub['id'] ?>"
-                                class="w-full text-left px-3 py-2 rounded-r-lg transition-all flex items-center gap-2.5 text-[13px] whitespace-nowrap <?= $subClasses ?>">
+                                class="w-full text-left px-3 py-2 rounded-r-lg transition-colors flex items-center gap-2.5 text-[13px] whitespace-nowrap <?= $subClasses ?>">
                                 <i class="<?= $sub['icon'] ?> w-4 text-center text-xs <?= $isActive ? 'text-amber-700' : 'text-stone-400' ?>"></i>
                                 <span class="truncate"><?= $sub['title'] ?></span>
                             </a>

@@ -450,7 +450,7 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                 <!-- THANH PHÂN TRANG -->
                 <?php if (($tongSoViTri ?? 0) > 0): ?>
                     <?php
-                    $currentPageCapNhat = (int)($page ?? 1);
+                    $currentPageCapNhat = (int)($viTriPage ?? 1);
                     $totalPagesCapNhat = max(1, (int)($tongSoTrang ?? 1));
                     $urlPrevCapNhat = 'index.php?' . http_build_query([
                         'page' => 'vViTriKho',

@@ -902,146 +902,129 @@ class mBaoCaoThongKeTP
     }
 
     /**
-     * Ma trận kiểm soát tồn kho (Tồn thực tế vs Định mức Min vs Tốc độ xuất kỳ).
+     * Đếm số hồ sơ đang chờ Ban giám đốc phê duyệt từ View vw_HoSoChoPheDuyet.
      */
-    private function buildInventoryMatrix(string $maKho, ?array $selectedKhoInfo, string $tuNgay, string $denNgay, int $soNgayKy): array
+    private function getSoHoSoChoPheDuyet(): int
+    {
+        $sql = "SELECT COUNT(*) FROM vw_HoSoChoPheDuyet";
+        return (int)$this->conn->query($sql)->fetchColumn();
+    }
+
+    /**
+     * Top mặt hàng xuất kho nhiều nhất trong kỳ [tuNgay, denNgay], tách riêng Thành phẩm & Nguyên liệu.
+     */
+    private function buildTopExportItems(string $maKho, string $tuNgay, string $denNgay): array
     {
         $hasKho = ($maKho !== 'ALL' && $maKho !== '');
 
-        $sql = "
-            SELECT * FROM (
-                SELECT
-                    nl.maNL AS ma,
-                    nl.tenNL AS ten,
-                    'Nguyên liệu' AS loai,
-                    nl.donViTinh,
-                    nl.loaiKhoBaoQuan AS dkBaoQuan,
-                    CAST(nl.dinhMucToiThieu AS DECIMAL(12,2)) AS dinhMucMin,
-                    COALESCE((
-                        SELECT SUM(tk.slTon)
-                        FROM tonkho tk
-                        JOIN longuyenlieu lonl ON tk.maLoNL = lonl.maLoNL
-                        JOIN vitrikho vt ON tk.maViTri = vt.maViTri
-                        WHERE lonl.maNL = nl.maNL
-                          AND tk.slTon > 0
-                          " . ($hasKho ? " AND vt.maKho = :khoTonNL " : "") . "
-                    ), 0) AS tonHienTai,
-                    COALESCE((
-                        SELECT SUM(ctpx.soLuongThucXuat)
-                        FROM chitietphieuxuat ctpx
-                        JOIN phieuxuatkho pxk ON ctpx.maPXK = pxk.maPXK
-                        JOIN longuyenlieu lonl ON ctpx.maLoNL = lonl.maLoNL
-                        WHERE lonl.maNL = nl.maNL
-                          AND pxk.trangThai = 'Hoàn tất'
-                          AND DATE(pxk.ngayXuat) BETWEEN :tuNL AND :denNL
-                          " . ($hasKho ? " AND pxk.maKho = :khoXuatNL " : "") . "
-                    ), 0) AS tongXuatKy
-                FROM nguyenlieu nl
-                WHERE nl.trangThai = 'Hoạt động'
-
-                UNION ALL
-
-                SELECT
-                    tp.maTP AS ma,
-                    tp.tenTP AS ten,
-                    'Thành phẩm' AS loai,
-                    tp.donViTinh,
-                    'Thường' AS dkBaoQuan,
-                    CAST(tp.soLuongToiThieu AS DECIMAL(12,2)) AS dinhMucMin,
-                    COALESCE((
-                        SELECT SUM(tk.slTon)
-                        FROM tonkho tk
-                        JOIN lothanhpham lotp ON tk.maLoTP = lotp.maLoTP
-                        JOIN vitrikho vt ON tk.maViTri = vt.maViTri
-                        WHERE lotp.maTP = tp.maTP
-                          AND tk.slTon > 0
-                          " . ($hasKho ? " AND vt.maKho = :khoTonTP " : "") . "
-                    ), 0) AS tonHienTai,
-                    COALESCE((
-                        SELECT SUM(ctpx.soLuongThucXuat)
-                        FROM chitietphieuxuat ctpx
-                        JOIN phieuxuatkho pxk ON ctpx.maPXK = pxk.maPXK
-                        JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
-                        WHERE lotp.maTP = tp.maTP
-                          AND pxk.trangThai = 'Hoàn tất'
-                          AND DATE(pxk.ngayXuat) BETWEEN :tuTP AND :denTP
-                          " . ($hasKho ? " AND pxk.maKho = :khoXuatTP " : "") . "
-                    ), 0) AS tongXuatKy
-                FROM thanhpham tp
-                WHERE tp.trangThai = 'Hoạt động'
-            ) mat
-            ORDER BY mat.loai ASC, mat.ma ASC
+        $sqlTP = "
+            SELECT
+                tp.maTP AS ma,
+                tp.tenTP AS ten,
+                tp.donViTinh,
+                'Thành phẩm' AS loai,
+                COALESCE(SUM(ctpx.soLuongThucXuat), 0) AS tongXuat,
+                COUNT(DISTINCT pxk.maPXK) AS soPhieu,
+                COALESCE((
+                    SELECT SUM(tk.slTon)
+                    FROM tonkho tk
+                    JOIN lothanhpham lt ON tk.maLoTP = lt.maLoTP
+                    JOIN vitrikho vt ON tk.maViTri = vt.maViTri
+                    WHERE lt.maTP = tp.maTP
+                      AND tk.slTon > 0
+                      " . ($hasKho ? " AND vt.maKho = :khoTonTP " : "") . "
+                ), 0) AS tonHienTai
+            FROM chitietphieuxuat ctpx
+            JOIN phieuxuatkho pxk ON ctpx.maPXK = pxk.maPXK
+            JOIN lothanhpham lotp ON ctpx.maLoTP = lotp.maLoTP
+            JOIN thanhpham tp ON lotp.maTP = tp.maTP
+            WHERE pxk.trangThai = 'Hoàn tất'
+              AND DATE(pxk.ngayXuat) BETWEEN :tuTP AND :denTP
+              " . ($hasKho ? " AND pxk.maKho = :khoXuatTP " : "") . "
+            GROUP BY tp.maTP, tp.tenTP, tp.donViTinh
+            HAVING tongXuat > 0
+            ORDER BY tongXuat DESC, soPhieu DESC, tp.maTP ASC
         ";
-
-        $stmt = $this->conn->prepare($sql);
-        $stmt->bindValue(':tuNL', $tuNgay);
-        $stmt->bindValue(':denNL', $denNgay);
-        $stmt->bindValue(':tuTP', $tuNgay);
-        $stmt->bindValue(':denTP', $denNgay);
+        $stmtTP = $this->conn->prepare($sqlTP);
+        $stmtTP->bindValue(':tuTP', $tuNgay);
+        $stmtTP->bindValue(':denTP', $denNgay);
         if ($hasKho) {
-            $stmt->bindValue(':khoTonNL', $maKho);
-            $stmt->bindValue(':khoXuatNL', $maKho);
-            $stmt->bindValue(':khoTonTP', $maKho);
-            $stmt->bindValue(':khoXuatTP', $maKho);
+            $stmtTP->bindValue(':khoTonTP', $maKho);
+            $stmtTP->bindValue(':khoXuatTP', $maKho);
         }
-        $stmt->execute();
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $loaiKho = $selectedKhoInfo['loaiKho'] ?? '';
-        $dkKho = $selectedKhoInfo['dieuKienBaoQuan'] ?? '';
-
-        $matrix = [];
-        foreach ($rows as $r) {
-            $ton = (float)$r['tonHienTai'];
-            $xuatKy = (float)$r['tongXuatKy'];
-            $min = (float)$r['dinhMucMin'];
-
-            // Khi lọc theo 1 kho cụ thể, chỉ giữ các mặt hàng thuộc loại kho / điều kiện bảo quản hoặc đang có phát sinh tại kho đó
-            if ($hasKho && $selectedKhoInfo !== null) {
-                $isRelevant = ($ton > 0.0 || $xuatKy > 0.0);
-                if (!$isRelevant) {
-                    if ($loaiKho === 'Kho NVL' && $r['loai'] === 'Nguyên liệu' && $r['dkBaoQuan'] === $dkKho) {
-                        $isRelevant = true;
-                    } elseif ($loaiKho === 'Kho Thành phẩm' && $r['loai'] === 'Thành phẩm') {
-                        $isRelevant = true;
-                    }
-                }
-                if (!$isRelevant) {
-                    continue;
-                }
-            }
-
-            $xuatTBNgay = $soNgayKy > 0 ? round($xuatKy / $soNgayKy, 2) : 0.0;
-            $rawXuatTB = $soNgayKy > 0 ? ($xuatKy / $soNgayKy) : 0.0;
-            $heSoAnToan = $min > 0.0 ? round($ton / $min, 2) : 0.0;
-            $soNgayDuKienHet = $rawXuatTB > 0.0 ? round($ton / $rawXuatTB, 1) : null;
-
-            if (($min > 0.0 && $ton < $min) || ($soNgayDuKienHet !== null && $soNgayDuKienHet < 14.0)) {
-                $vung = 'Nguy cơ đứt hàng';
-            } elseif ($xuatKy > 0.0 && ($soNgayDuKienHet === null || $soNgayDuKienHet <= 180.0)) {
-                $vung = 'Chủ lực khỏe';
-            } elseif ($ton > 0.0 && (($xuatKy == 0.0 && ($min == 0.0 || $heSoAnToan >= 2.0)) || ($soNgayDuKienHet !== null && $soNgayDuKienHet > 180.0 && $heSoAnToan >= 3.0))) {
-                $vung = 'Ứ đọng vốn';
-            } else {
-                $vung = 'Biến động thấp';
-            }
-
-            $matrix[] = [
-                'ma'              => (string)$r['ma'],
-                'ten'             => (string)$r['ten'],
-                'loai'            => (string)$r['loai'],
-                'donViTinh'       => (string)$r['donViTinh'],
-                'tonHienTai'      => round($ton, 2),
-                'dinhMucMin'      => round($min, 2),
-                'tongXuatKy'      => round($xuatKy, 2),
-                'xuatTBNgay'      => $xuatTBNgay,
-                'heSoAnToan'      => $heSoAnToan,
-                'soNgayDuKienHet' => $soNgayDuKienHet,
-                'vungQuanTri'     => $vung,
+        $stmtTP->execute();
+        $tpRows = array_map(static function (array $r): array {
+            return [
+                'ma'         => (string)$r['ma'],
+                'ten'        => (string)$r['ten'],
+                'donViTinh'  => (string)$r['donViTinh'],
+                'loai'       => (string)$r['loai'],
+                'tongXuat'   => round((float)$r['tongXuat'], 2),
+                'soPhieu'    => (int)$r['soPhieu'],
+                'tonHienTai' => round((float)$r['tonHienTai'], 2),
             ];
-        }
+        }, $stmtTP->fetchAll(PDO::FETCH_ASSOC));
 
-        return $matrix;
+        $sqlNL = "
+            SELECT
+                nl.maNL AS ma,
+                nl.tenNL AS ten,
+                nl.donViTinh,
+                'Nguyên liệu' AS loai,
+                COALESCE(SUM(ctpx.soLuongThucXuat), 0) AS tongXuat,
+                COUNT(DISTINCT pxk.maPXK) AS soPhieu,
+                COALESCE((
+                    SELECT SUM(tk.slTon)
+                    FROM tonkho tk
+                    JOIN longuyenlieu ln ON tk.maLoNL = ln.maLoNL
+                    JOIN vitrikho vt ON tk.maViTri = vt.maViTri
+                    WHERE ln.maNL = nl.maNL
+                      AND tk.slTon > 0
+                      " . ($hasKho ? " AND vt.maKho = :khoTonNL " : "") . "
+                ), 0) AS tonHienTai
+            FROM chitietphieuxuat ctpx
+            JOIN phieuxuatkho pxk ON ctpx.maPXK = pxk.maPXK
+            JOIN longuyenlieu lonl ON ctpx.maLoNL = lonl.maLoNL
+            JOIN nguyenlieu nl ON lonl.maNL = nl.maNL
+            WHERE pxk.trangThai = 'Hoàn tất'
+              AND DATE(pxk.ngayXuat) BETWEEN :tuNL AND :denNL
+              " . ($hasKho ? " AND pxk.maKho = :khoXuatNL " : "") . "
+            GROUP BY nl.maNL, nl.tenNL, nl.donViTinh
+            HAVING tongXuat > 0
+            ORDER BY tongXuat DESC, soPhieu DESC, nl.maNL ASC
+        ";
+        $stmtNL = $this->conn->prepare($sqlNL);
+        $stmtNL->bindValue(':tuNL', $tuNgay);
+        $stmtNL->bindValue(':denNL', $denNgay);
+        if ($hasKho) {
+            $stmtNL->bindValue(':khoTonNL', $maKho);
+            $stmtNL->bindValue(':khoXuatNL', $maKho);
+        }
+        $stmtNL->execute();
+        $nlRows = array_map(static function (array $r): array {
+            return [
+                'ma'         => (string)$r['ma'],
+                'ten'        => (string)$r['ten'],
+                'donViTinh'  => (string)$r['donViTinh'],
+                'loai'       => (string)$r['loai'],
+                'tongXuat'   => round((float)$r['tongXuat'], 2),
+                'soPhieu'    => (int)$r['soPhieu'],
+                'tonHienTai' => round((float)$r['tonHienTai'], 2),
+            ];
+        }, $stmtNL->fetchAll(PDO::FETCH_ASSOC));
+
+        $merged = array_merge($tpRows, $nlRows);
+        usort($merged, static function (array $a, array $b): int {
+            if ($b['tongXuat'] !== $a['tongXuat']) {
+                return $b['tongXuat'] <=> $a['tongXuat'];
+            }
+            if ($b['soPhieu'] !== $a['soPhieu']) {
+                return $b['soPhieu'] <=> $a['soPhieu'];
+            }
+            return strcmp($a['ma'], $b['ma']);
+        });
+
+        return $merged;
     }
 
     /**
@@ -1246,30 +1229,15 @@ class mBaoCaoThongKeTP
     private function buildSmartNarrative(
         array $dio,
         array $warehousePressure,
-        array $inventoryMatrix,
+        int $soHoSoChoPheDuyet,
         array $shelfLifeHealth,
         bool $comparePrev
     ): array {
-        // Câu 1: Xu hướng xuất & DIO
-        if ($dio['value'] !== null) {
-            $dioStr = number_format($dio['value'], 1, ',', '.');
-            $xuatStr = number_format($dio['tongXuatKy'], 0, ',', '.');
-            $xuatTBStr = number_format($dio['xuatTBNgay'], 1, ',', '.');
-            $trendNote = '';
-            if ($comparePrev && $dio['deltaDays'] !== null) {
-                if ($dio['deltaDays'] > 0) {
-                    $trendNote = ' (tăng ' . number_format($dio['deltaDays'], 1, ',', '.') . ' ngày so với kỳ trước)';
-                } elseif ($dio['deltaDays'] < 0) {
-                    $trendNote = ' (giảm ' . number_format(abs($dio['deltaDays']), 1, ',', '.') . ' ngày so với kỳ trước)';
-                } else {
-                    $trendNote = ' (đi ngang so với kỳ trước)';
-                }
-            }
-            $sentence1 = "Tổng xuất kho đạt {$xuatStr} đơn vị (TB {$xuatTBStr}/ngày), tương ứng vòng quay tồn kho DIO {$dioStr} ngày{$trendNote}.";
-        } else {
-            $tonStr = number_format($dio['tongTonHienTai'], 0, ',', '.');
-            $sentence1 = "Trong kỳ chưa phát sinh phiếu xuất hoàn tất (xuất TB 0/ngày); tồn kho hiện tại ở mức {$tonStr} đơn vị, chưa xác định DIO.";
-        }
+        // Câu 1: Tổng hợp nhập – xuất trong kỳ
+        $nhapStr = number_format($dio['tongNhapKy'], 0, ',', '.');
+        $xuatStr = number_format($dio['tongXuatKy'], 0, ',', '.');
+        $xuatTBStr = number_format($dio['xuatTBNgay'], 1, ',', '.');
+        $sentence1 = "Trong kỳ ghi nhận nhập kho {$nhapStr} đơn vị và xuất kho {$xuatStr} đơn vị (TB xuất {$xuatTBStr}/ngày).";
 
         // Câu 2: Áp lực sức chứa kho cao nhất (>= 75% hoặc ổn định)
         $topKho = null;
@@ -1285,8 +1253,6 @@ class mBaoCaoThongKeTP
             $pctStr = number_format($topKho['tyLeLapDay'], 1, ',', '.');
             if ($topKho['tyLeLapDay'] >= 85.0) {
                 $sentence2 = "{$topKho['tenKho']} đang chịu áp lực sức chứa cao nhất ở mức {$pctStr}% (>= 85%), cần ưu tiên giải phóng hoặc điều phối sang kho dự phòng.";
-            } elseif ($topKho['duBaoSoNgayCham90'] !== null) {
-                $sentence2 = "{$topKho['tenKho']} đạt {$pctStr}% sức chứa với tốc độ tăng ròng dương, dự kiến chạm ngưỡng 90% sau khoảng {$topKho['duBaoSoNgayCham90']} ngày.";
             } else {
                 $sentence2 = "{$topKho['tenKho']} đang có tỷ lệ lấp đầy cao nhất ở mức {$pctStr}% (>= 75%), cần theo dõi sát lưu lượng nhập.";
             }
@@ -1297,16 +1263,10 @@ class mBaoCaoThongKeTP
             $sentence2 = "Chưa ghi nhận dữ liệu sức chứa kho khả dụng trong hệ thống.";
         }
 
-        // Câu 3: Mặt hàng dưới định mức Min & lô <= 30 ngày cần FEFO
-        $underMinCount = 0;
-        foreach ($inventoryMatrix as $item) {
-            if ($item['dinhMucMin'] > 0 && $item['tonHienTai'] < $item['dinhMucMin']) {
-                $underMinCount++;
-            }
-        }
+        // Câu 3: Hồ sơ chờ Ban giám đốc phê duyệt & lô <= 30 ngày cần FEFO
         $soLoCanHan = (int)$shelfLifeHealth['soLoCanHan'];
         $soLoKhanCap = (int)$shelfLifeHealth['soLoKhanCap'];
-        $sentence3 = "Có {$underMinCount} mặt hàng đang dưới định mức tồn tối thiểu và {$soLoCanHan} lô tồn kho còn hạn <= 30 ngày (gồm {$soLoKhanCap} lô khẩn cấp < 15 ngày) cần ưu tiên xuất FEFO.";
+        $sentence3 = "Hiện có {$soHoSoChoPheDuyet} hồ sơ đang chờ Ban giám đốc phê duyệt và {$soLoCanHan} lô tồn kho còn hạn <= 30 ngày (gồm {$soLoKhanCap} lô khẩn cấp < 15 ngày) cần ưu tiên xuất FEFO.";
 
         return [$sentence1, $sentence2, $sentence3];
     }
@@ -1456,9 +1416,10 @@ class mBaoCaoThongKeTP
             'sparkline'       => $shrinkSparkline,
         ];
 
-        // 6. Warehouse Pressure & Inventory Matrix
+        // 6. Warehouse Pressure & Top Export Items
         $warehousePressure = $this->buildWarehousePressure($dsKho, $tuNgay, $denNgay, $soNgayKy);
-        $inventoryMatrix = $this->buildInventoryMatrix($maKho, $selectedKhoInfo, $tuNgay, $denNgay, $soNgayKy);
+        $topExportItems = $this->buildTopExportItems($maKho, $tuNgay, $denNgay);
+        $soHoSoChoPheDuyet = $this->getSoHoSoChoPheDuyet();
 
         // 7. Detailed Risk List
         $dsRuiRoChenhLech = $this->getThongKeRuiRoChenhLech($maKho, $tuNgay, $denNgay);
@@ -1467,7 +1428,7 @@ class mBaoCaoThongKeTP
         $smartNarrative = $this->buildSmartNarrative(
             $dioKpi,
             $warehousePressure,
-            $inventoryMatrix,
+            $soHoSoChoPheDuyet,
             $shelfFefo['shelfLifeHealth'],
             $comparePrev
         );
@@ -1496,7 +1457,7 @@ class mBaoCaoThongKeTP
             'warehousePressure' => $warehousePressure,
             'fefoAging'         => $shelfFefo['fefoAging'],
             'riskPareto'        => $curRisk['riskPareto'],
-            'inventoryMatrix'   => $inventoryMatrix,
+            'topExportItems'    => $topExportItems,
             'dsLoCanHan'        => $dsLoCanHan,
             'dsRuiRoChenhLech'  => $dsRuiRoChenhLech,
         ];

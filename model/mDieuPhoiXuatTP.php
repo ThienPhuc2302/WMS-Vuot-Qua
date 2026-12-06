@@ -18,40 +18,83 @@ class mDieuPhoiXuatTP {
     }
 
     /**
-     * Lấy danh sách Phiếu yêu cầu xuất thành phẩm
-     * Lọc loại yêu cầu là 'TP', hỗ trợ tìm kiếm theo từ khóa và lọc trạng thái
+     * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy danh sách Phiếu yêu cầu xuất TP
      */
-    public function getDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
+    private function buildWhereDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
+        $params = [];
+        $where = ["p.loaiYeuCau = 'Xuất thành phẩm'"];
+
+        if (!empty($keyword)) {
+            $kwVal = '%' . trim($keyword) . '%';
+            $where[] = "(
+                p.maPhieuYeuCau LIKE :kw1 
+                OR p.xuongYeuCau LIKE :kw2 
+                OR p.lyDoXuat LIKE :kw3
+                OR EXISTS (
+                    SELECT 1 FROM chitietyeucauxuat ct 
+                    LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
+                    WHERE ct.maPhieuYeuCau = p.maPhieuYeuCau 
+                      AND (tp.tenTP LIKE :kw4 OR ct.maTP LIKE :kw5)
+                )
+            )";
+            $params[':kw1'] = $kwVal;
+            $params[':kw2'] = $kwVal;
+            $params[':kw3'] = $kwVal;
+            $params[':kw4'] = $kwVal;
+            $params[':kw5'] = $kwVal;
+        }
+
+        if (!empty($trangThai)) {
+            $where[] = "p.trangThai = :trangThai";
+            $params[':trangThai'] = trim($trangThai);
+        }
+
+        return [
+            'whereSql' => implode(' AND ', $where),
+            'params'   => $params
+        ];
+    }
+
+    /**
+     * Đếm tổng số Phiếu yêu cầu xuất thành phẩm phục vụ phân trang server-side
+     */
+    public function countDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
         try {
-            $params = [];
-            $where = ["p.loaiYeuCau = 'Xuất thành phẩm'"];
+            $filter = $this->buildWhereDanhSachPhieuYeuCau($keyword, $trangThai);
+            $sql = "
+                SELECT COUNT(*) 
+                FROM phieuyeucauxuat p
+                WHERE {$filter['whereSql']}
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($filter['params']);
+            return (int)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Lỗi mDieuPhoiXuatTP::countDanhSachPhieuYeuCau: " . $e->getMessage());
+            throw new Exception("Lỗi khi đếm danh sách phiếu yêu cầu: " . $e->getMessage());
+        }
+    }
 
-            if (!empty($keyword)) {
-                $where[] = "(
-                    p.maPhieuYeuCau LIKE :kw 
-                    OR p.xuongYeuCau LIKE :kw 
-                    OR p.lyDoXuat LIKE :kw
-                    OR EXISTS (
-                        SELECT 1 FROM chitietyeucauxuat ct 
-                        LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
-                        WHERE ct.maPhieuYeuCau = p.maPhieuYeuCau 
-                          AND (tp.tenTP LIKE :kw OR ct.maTP LIKE :kw)
-                    )
-                )";
-                $params[':kw'] = '%' . trim($keyword) . '%';
+    /**
+     * Lấy danh sách Phiếu yêu cầu xuất thành phẩm
+     * Lọc loại yêu cầu là 'TP', hỗ trợ tìm kiếm theo từ khóa, lọc trạng thái và phân trang LIMIT/OFFSET
+     */
+    public function getDanhSachPhieuYeuCau($keyword = '', $trangThai = '', $limit = null, $offset = 0) {
+        try {
+            $filter = $this->buildWhereDanhSachPhieuYeuCau($keyword, $trangThai);
+            $whereSql = $filter['whereSql'];
+            $params = $filter['params'];
+
+            $limitSql = '';
+            if ($limit !== null && (int)$limit > 0) {
+                $limitSql = " LIMIT :limit OFFSET :offset";
             }
-
-            if (!empty($trangThai)) {
-                $where[] = "p.trangThai = :trangThai";
-                $params[':trangThai'] = trim($trangThai);
-            }
-
-            $whereSql = implode(' AND ', $where);
 
             $sql = "
                 SELECT 
                     p.maPhieuYeuCau,
                     p.loaiYeuCau,
+                    p.maKeHoach,
                     p.xuongYeuCau AS donViYeuCau,
                     p.ngayYeuCau,
                     p.nguoiYeuCau,
@@ -59,14 +102,7 @@ class mDieuPhoiXuatTP {
                     p.tongSoLuong,
                     p.trangThai,
                     COUNT(ct.maChiTiet) AS soMatHang,
-                    GROUP_CONCAT(CONCAT(COALESCE(tp.tenTP, ct.maTP), ' (', FORMAT(ct.soLuongYeuCau, 0), ' ', ct.donViTinh, ')') SEPARATOR '; ') AS danhSachMatHang,
-                    (
-                        SELECT l.maLenh 
-                        FROM lenhdieuphoixuat l 
-                        WHERE l.maPhieuYeuCau = p.maPhieuYeuCau 
-                        ORDER BY l.ngayDieuPhoi DESC 
-                        LIMIT 1
-                    ) AS maLenhDieuPhoi
+                    GROUP_CONCAT(CONCAT(COALESCE(tp.tenTP, ct.maTP), ' (', FORMAT(ct.soLuongYeuCau, 0), ' ', ct.donViTinh, ')') SEPARATOR '; ') AS danhSachMatHang
                 FROM phieuyeucauxuat p
                 LEFT JOIN chitietyeucauxuat ct ON p.maPhieuYeuCau = ct.maPhieuYeuCau
                 LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
@@ -79,11 +115,18 @@ class mDieuPhoiXuatTP {
                         ELSE 2 
                     END ASC,
                     p.ngayYeuCau DESC,
-                    p.maPhieuYeuCau DESC
+                    p.maPhieuYeuCau DESC{$limitSql}
             ";
 
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute($params);
+            foreach ($params as $key => $val) {
+                $stmt->bindValue($key, $val, PDO::PARAM_STR);
+            }
+            if ($limitSql !== '') {
+                $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', max(0, (int)$offset), PDO::PARAM_INT);
+            }
+            $stmt->execute();
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Lỗi mDieuPhoiXuatTP::getDanhSachPhieuYeuCau: " . $e->getMessage());
@@ -100,6 +143,7 @@ class mDieuPhoiXuatTP {
                 SELECT 
                     p.maPhieuYeuCau,
                     p.loaiYeuCau,
+                    p.maKeHoach,
                     p.xuongYeuCau AS donViYeuCau,
                     p.ngayYeuCau,
                     p.nguoiYeuCau,
@@ -123,7 +167,7 @@ class mDieuPhoiXuatTP {
                     ct.maChiTiet,
                     ct.maPhieuYeuCau,
                     ct.maTP AS maMatHang,
-                    tp.tenTP AS tenMatHang,
+                    COALESCE(tp.tenTP, ct.maTP) AS tenMatHang,
                     ct.soLuongYeuCau,
                     ct.donViTinh,
                     tp.quyCachDongGoi,
@@ -148,6 +192,7 @@ class mDieuPhoiXuatTP {
                     l.ngayDieuPhoi,
                     l.nguoiDieuPhoi,
                     nv.hoTen AS tenNguoiDieuPhoi,
+                    '' AS ghiChu,
                     l.trangThai
                 FROM lenhdieuphoixuat l
                 LEFT JOIN kho k ON l.maKho = k.maKho
@@ -184,7 +229,7 @@ class mDieuPhoiXuatTP {
             throw new Exception("Không tìm thấy phiếu yêu cầu xuất: " . htmlspecialchars($maPhieuYeuCau));
         }
 
-        $isDaDieuPhoi = in_array($phieu['trangThai'], ['Đã điều phối', 'Đã xuất kho']);
+        $isDaDieuPhoi = in_array($phieu['trangThai'], ['Đã điều phối', 'Đã xuất kho', 'Hoàn tất']);
         $result = [
             'phieu'                => $phieu,
             'isDaDieuPhoi'         => $isDaDieuPhoi,
@@ -203,7 +248,6 @@ class mDieuPhoiXuatTP {
                     ct.maChiTiet,
                     ct.maLenh,
                     ct.maLoTP AS maLo,
-                    ct.maLoTP,
                     ct.maViTri,
                     ct.soLuongPhanBo,
                     lotp.maTP,
@@ -211,7 +255,7 @@ class mDieuPhoiXuatTP {
                     tp.donViTinh,
                     lotp.hanSuDung,
                     lotp.ngaySanXuat,
-                    COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
+                    lotp.maKeHoach AS phanXuong,
                     vk.day,
                     vk.ke,
                     vk.tang,
@@ -265,6 +309,10 @@ class mDieuPhoiXuatTP {
                         'ngaySanXuat'      => $r['ngaySanXuat'],
                         'phanXuong'        => $r['phanXuong'],
                         'maViTri'          => $r['maViTri'],
+                        'tenKho'           => $r['tenKho'],
+                        'day'              => $r['day'],
+                        'ke'               => $r['ke'],
+                        'tang'             => $r['tang'],
                         'viTriHienThi'     => "{$r['tenKho']} / Dãy {$r['day']} • Kệ {$r['ke']} • Tầng {$r['tang']}",
                         'slTon'            => (float)$r['slTon'],
                         'slKhaDung'        => (float)$r['slKhaDungHienTai'] + $slPB,
@@ -294,11 +342,13 @@ class mDieuPhoiXuatTP {
         }
 
         // Trường hợp phiếu "Chờ điều phối": Thực hiện thuật toán tự động FEFO
+        $maKeHoach = trim((string)($phieu['maKeHoach'] ?? ''));
+        $keHoachFilter = ($maKeHoach !== '') ? " AND lotp.maKeHoach = :maKeHoach" : "";
+
         $sqlLoFEFO = "
             SELECT 
                 tk.maTonKho,
                 tk.maLoTP AS maLo,
-                tk.maLoTP,
                 tk.maViTri,
                 tk.slTon,
                 tk.soLuongTamGiu,
@@ -306,7 +356,7 @@ class mDieuPhoiXuatTP {
                 lotp.maLoTP,
                 lotp.maTP,
                 tp.tenTP,
-                COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
+                lotp.maKeHoach AS phanXuong,
                 lotp.ngaySanXuat,
                 lotp.hanSuDung,
                 lotp.trangThaiKiemDinh,
@@ -325,10 +375,13 @@ class mDieuPhoiXuatTP {
             INNER JOIN kho k ON vk.maKho = k.maKho
             WHERE tk.maLoTP IS NOT NULL
               AND lotp.maTP = :maTP
-              AND (lotp.trangThaiKiemDinh = 'Đạt' OR lotp.trangThai = 'Đã lưu kho')
+              AND lotp.trangThaiKiemDinh = 'Đạt'
+              AND lotp.trangThai = 'Đã lưu kho'
               AND (lotp.hanSuDung IS NULL OR lotp.hanSuDung >= CURDATE())
               AND tk.trangThai = 'Khả dụng'
-              AND (tk.slTon - tk.soLuongTamGiu) > 0
+              AND k.trangThai = 'Hoạt động'
+              AND k.loaiKho = 'Kho Thành phẩm'
+              AND (tk.slTon - tk.soLuongTamGiu) > 0{$keHoachFilter}
             ORDER BY 
                 lotp.hanSuDung ASC,
                 tk.maLoTP ASC,
@@ -340,7 +393,11 @@ class mDieuPhoiXuatTP {
             $maTP = $mh['maMatHang'];
             $slYeuCau = (float)$mh['soLuongYeuCau'];
 
-            $stmtLo->execute([':maTP' => $maTP]);
+            $loParams = [':maTP' => $maTP];
+            if ($maKeHoach !== '') {
+                $loParams[':maKeHoach'] = $maKeHoach;
+            }
+            $stmtLo->execute($loParams);
             $availableLots = $stmtLo->fetchAll(PDO::FETCH_ASSOC);
 
             // Tính tổng tồn khả dụng của mặt hàng này
@@ -392,6 +449,9 @@ class mDieuPhoiXuatTP {
                     'maViTri'          => $lot['maViTri'],
                     'maKho'            => $lot['maKho'],
                     'tenKho'           => $lot['tenKho'],
+                    'day'              => $lot['day'],
+                    'ke'               => $lot['ke'],
+                    'tang'             => $lot['tang'],
                     'viTriHienThi'     => "{$lot['tenKho']} / Dãy {$lot['day']} • Kệ {$lot['ke']} • Tầng {$lot['tang']}",
                     'slTon'            => (float)$lot['slTon'],
                     'slKhaDung'        => $slKhaDung,
@@ -445,7 +505,7 @@ class mDieuPhoiXuatTP {
 
             // 1. Kiểm tra trạng thái mới nhất của phiếu yêu cầu trong CSDL (Khóa FOR UPDATE)
             $sqlCheck = "
-                SELECT maPhieuYeuCau, trangThai, xuongYeuCau AS donViYeuCau, tongSoLuong 
+                SELECT maPhieuYeuCau, maKeHoach, trangThai, xuongYeuCau AS donViYeuCau, tongSoLuong 
                 FROM phieuyeucauxuat 
                 WHERE maPhieuYeuCau = :maPYC AND loaiYeuCau = 'Xuất thành phẩm'
                 FOR UPDATE
@@ -464,9 +524,13 @@ class mDieuPhoiXuatTP {
 
             // 2. Lấy danh sách mặt hàng cần xuất
             $sqlCT = "
-                SELECT ct.maChiTiet, ct.maTP AS maMatHang, tp.tenTP AS tenMatHang, ct.soLuongYeuCau, ct.donViTinh 
-                FROM chitietyeucauxuat ct 
-                LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP 
+                SELECT 
+                    ct.maTP AS maMatHang, 
+                    COALESCE(tp.tenTP, ct.maTP) AS tenMatHang, 
+                    ct.soLuongYeuCau, 
+                    ct.donViTinh 
+                FROM chitietyeucauxuat ct
+                LEFT JOIN thanhpham tp ON ct.maTP = tp.maTP
                 WHERE ct.maPhieuYeuCau = :maPYC
             ";
             $stmtCT = $this->conn->prepare($sqlCT);
@@ -478,11 +542,13 @@ class mDieuPhoiXuatTP {
             }
 
             // 3. Khóa các dòng tồn kho liên quan và phân bổ theo FEFO
+            $maKeHoach = trim((string)($phieu['maKeHoach'] ?? ''));
+            $keHoachFilter = ($maKeHoach !== '') ? " AND lotp.maKeHoach = :maKeHoach" : "";
+
             $sqlLoLock = "
                 SELECT 
                     tk.maTonKho,
                     tk.maLoTP AS maLo,
-                    tk.maLoTP,
                     tk.maViTri,
                     tk.slTon,
                     tk.soLuongTamGiu,
@@ -496,12 +562,16 @@ class mDieuPhoiXuatTP {
                 INNER JOIN lothanhpham lotp ON tk.maLoTP = lotp.maLoTP
                 INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
                 INNER JOIN vitrikho vk ON tk.maViTri = vk.maViTri
+                INNER JOIN kho k ON vk.maKho = k.maKho
                 WHERE tk.maLoTP IS NOT NULL
                   AND lotp.maTP = :maTP
-                  AND (lotp.trangThaiKiemDinh = 'Đạt' OR lotp.trangThai = 'Đã lưu kho')
+                  AND lotp.trangThaiKiemDinh = 'Đạt'
+                  AND lotp.trangThai = 'Đã lưu kho'
                   AND (lotp.hanSuDung IS NULL OR lotp.hanSuDung >= CURDATE())
                   AND tk.trangThai = 'Khả dụng'
-                  AND (tk.slTon - tk.soLuongTamGiu) > 0
+                  AND k.trangThai = 'Hoạt động'
+                  AND k.loaiKho = 'Kho Thành phẩm'
+                  AND (tk.slTon - tk.soLuongTamGiu) > 0{$keHoachFilter}
                 ORDER BY 
                     lotp.hanSuDung ASC,
                     tk.maLoTP ASC,
@@ -517,7 +587,11 @@ class mDieuPhoiXuatTP {
                 $maTP = $it['maMatHang'];
                 $slYeuCau = (float)$it['soLuongYeuCau'];
 
-                $stmtLoLock->execute([':maTP' => $maTP]);
+                $lockParams = [':maTP' => $maTP];
+                if ($maKeHoach !== '') {
+                    $lockParams[':maKeHoach'] = $maKeHoach;
+                }
+                $stmtLoLock->execute($lockParams);
                 $lots = $stmtLoLock->fetchAll(PDO::FETCH_ASSOC);
 
                 $tongKhaDung = 0.0;
@@ -607,9 +681,9 @@ class mDieuPhoiXuatTP {
 
             $sqlInsertCT = "
                 INSERT INTO chitietdieuphoixuat (
-                    maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo
+                    maChiTiet, maLenh, maLoTP, maViTri, soLuongPhanBo
                 ) VALUES (
-                    :maChiTiet, :maLenh, NULL, :maLo, :soLuongPhanBo
+                    :maChiTiet, :maLenh, :maLoTP, :maViTri, :soLuongPhanBo
                 )
             ";
             $stmtInsertCT = $this->conn->prepare($sqlInsertCT);
@@ -627,7 +701,7 @@ class mDieuPhoiXuatTP {
                 $stmtInsertCT->execute([
                     ':maChiTiet'     => $maChiTiet,
                     ':maLenh'        => $maLenh,
-                    ':maLo'          => $row['maLo'],
+                    ':maLoTP'        => $row['maLo'],
                     ':maViTri'       => $row['maViTri'],
                     ':soLuongPhanBo' => $row['soLuongPhanBo']
                 ]);
@@ -680,6 +754,7 @@ class mDieuPhoiXuatTP {
                     l.nguoiDieuPhoi,
                     nv.hoTen AS tenNguoiDieuPhoi,
                     nv.soDienThoai AS sdtNguoiDieuPhoi,
+                    '' AS ghiChu,
                     l.trangThai,
                     p.xuongYeuCau AS donViYeuCau,
                     p.nguoiYeuCau,
@@ -705,7 +780,6 @@ class mDieuPhoiXuatTP {
                 SELECT 
                     ct.maChiTiet,
                     ct.maLoTP AS maLo,
-                    ct.maLoTP,
                     ct.maViTri,
                     ct.soLuongPhanBo,
                     lotp.maTP,
@@ -713,7 +787,7 @@ class mDieuPhoiXuatTP {
                     tp.donViTinh,
                     lotp.hanSuDung,
                     lotp.ngaySanXuat,
-                    COALESCE(kh.maPhanXuong, 'Phân xưởng sản xuất') AS phanXuong,
+                    lotp.maKeHoach AS phanXuong,
                     vk.day,
                     vk.ke,
                     vk.tang

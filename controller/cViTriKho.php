@@ -22,11 +22,11 @@ class cViTriKho {
 
         $filterKho = trim($_GET['maKho'] ?? '');
         $limit = 6;
-        $page = max(1, (int)($_GET['p'] ?? 1));
+        $viTriPage = max(1, (int)($_GET['p'] ?? 1));
         $tongSoViTri = $this->model->demTongViTriTheoKho($dsMaKhoPhanBo, $filterKho);
         $tongSoTrang = max(1, (int)ceil($tongSoViTri / $limit));
-        if ($page > $tongSoTrang) $page = $tongSoTrang;
-        $offset = ($page - 1) * $limit;
+        if ($viTriPage > $tongSoTrang) $viTriPage = $tongSoTrang;
+        $offset = ($viTriPage - 1) * $limit;
         $dsViTri = $this->model->getDanhSachViTriPhanTrang($dsMaKhoPhanBo, $filterKho, $limit, $offset);
 
         $tuKhoaTraCuu = trim($_GET['q'] ?? '');
