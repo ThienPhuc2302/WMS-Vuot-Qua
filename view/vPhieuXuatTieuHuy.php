@@ -112,13 +112,13 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                 </div>
             </div>
 
-            <!-- Layout 2 cột -->
-            <form id="formXacNhanTieuHuy" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Chi tiết phiếu và vị trí xử lý trên cùng một trang -->
+            <form id="formXacNhanTieuHuy" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token'] ?? '') ?>">
                 <input type="hidden" id="inputMaDeNghi" name="maDeNghi" value="">
 
-                <!-- CỘT TRÁI (7/12): CHI TIẾT ĐỀ NGHỊ & XÁC NHẬN -->
-                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-5">
+                <!-- Thông tin chi tiết phiếu xuất tiêu hủy -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-5">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
                         <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
                             <i class="fa-solid fa-file-lines text-amber-600"></i>
@@ -167,7 +167,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                             <span id="dtNhanVienXuat" class="font-semibold text-slate-800 mt-0.5 block"><?= $e($tenNhanVienHienTai) ?></span>
                         </div>
 
-                        <div>
+                        <div class="sm:col-span-2">
                             <label class="text-slate-500 block mb-1.5">Số lượng đề nghị tiêu hủy</label>
                             <div id="dtSoLuongDeNghiBox"
                                  class="px-3.5 py-2.5 rounded-lg bg-slate-100 border border-slate-200 font-bold text-slate-900 text-sm">
@@ -175,13 +175,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                             </div>
                         </div>
 
-                        <div>
-                            <label for="inputSoLuongThucXuat" class="text-slate-700 font-semibold block mb-1.5">
-                                Số lượng thực tế xuất hủy <span class="text-rose-600">*</span>
-                            </label>
-                            <input type="number" step="0.01" min="0.01" id="inputSoLuongThucXuat" name="soLuongThucXuat" required
-                                   class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-900 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-                        </div>
+                        <input type="hidden" id="inputSoLuongThucXuat" name="soLuongThucXuat" value="">
 
                         <div class="sm:col-span-2">
                             <span class="text-slate-500 block mb-1.5">Lý do tiêu hủy</span>
@@ -191,10 +185,9 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- CỘT PHẢI (5/12): VỊ TRÍ KỆ BỐC HÀNG & NÚT XÁC NHẬN / IN PHIẾU -->
-                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 flex flex-col justify-between space-y-5">
+                <!-- Vị trí bốc hàng và thao tác phiếu -->
+                <div class="border-t border-slate-200 pt-5 space-y-5">
                     <div class="space-y-4">
                         <div class="flex items-center justify-between">
                             <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -268,6 +261,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                             <span>Đã lưu phiếu xuất</span>
                         </button>
                     </div>
+                </div>
                 </div>
             </form>
         </div>

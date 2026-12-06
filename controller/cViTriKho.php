@@ -19,24 +19,39 @@ class cViTriKho {
         $tab = $_GET['tab'] ?? 'tra_cuu';
         $dsKhoPhanBo = $this->model->getKhoDuocPhanBo($maNV);
         $dsMaKhoPhanBo = array_column($dsKhoPhanBo, 'maKho');
+        $tomTatViTriTheoKho = $tab === 'them_vi_tri' ? $this->model->getTomTatViTriTheoKho() : [];
+        foreach ($dsKhoPhanBo as &$kho) {
+            $kho['tomTatViTri'] = $tomTatViTriTheoKho[$kho['maKho']] ?? ['cacDay' => [], 'viTriGanNhat' => []];
+        }
+        unset($kho);
 
         $filterKho = trim($_GET['maKho'] ?? '');
+        $filterDay = trim($_GET['day'] ?? '');
+        $filterKe = trim($_GET['ke'] ?? '');
+        $filterTang = trim($_GET['tang'] ?? '');
         $limit = 6;
         $viTriPage = max(1, (int)($_GET['p'] ?? 1));
-        $tongSoViTri = $this->model->demTongViTriTheoKho($dsMaKhoPhanBo, $filterKho);
+        $tongSoViTri = $this->model->demTongViTriTheoKho($dsMaKhoPhanBo, $filterKho, $filterDay, $filterKe, $filterTang);
         $tongSoTrang = max(1, (int)ceil($tongSoViTri / $limit));
         if ($viTriPage > $tongSoTrang) $viTriPage = $tongSoTrang;
         $offset = ($viTriPage - 1) * $limit;
-        $dsViTri = $this->model->getDanhSachViTriPhanTrang($dsMaKhoPhanBo, $filterKho, $limit, $offset);
+        $dsViTri = $this->model->getDanhSachViTriPhanTrang($dsMaKhoPhanBo, $filterKho, $limit, $offset, $filterDay, $filterKe, $filterTang);
 
         $tuKhoaTraCuu = trim($_GET['q'] ?? '');
         $filterKhoTC = trim($_GET['filter_kho'] ?? '');
         $filterTrangThaiTC = trim($_GET['filter_trangthai'] ?? '');
-        $daTimKiem = isset($_GET['q']) || isset($_GET['filter_kho']) || isset($_GET['filter_trangthai']);
+        $filterDayTC = trim($_GET['filter_day'] ?? '');
+        $filterKeTC = trim($_GET['filter_ke'] ?? '');
+        $filterTangTC = trim($_GET['filter_tang'] ?? '');
+        $daTimKiem = isset($_GET['q']) || isset($_GET['filter_kho']) || isset($_GET['filter_trangthai'])
+            || isset($_GET['filter_day']) || isset($_GET['filter_ke']) || isset($_GET['filter_tang']);
         $loiTraCuu = '';
         $ketQuaTraCuu = [];
         if ($daTimKiem) {
-            $ketQuaTraCuu = $this->model->traCuuViTriHangHoa($tuKhoaTraCuu, $filterKhoTC, $filterTrangThaiTC, $dsMaKhoPhanBo);
+            $ketQuaTraCuu = $this->model->traCuuViTriHangHoa(
+                $tuKhoaTraCuu, $filterKhoTC, $filterTrangThaiTC, $dsMaKhoPhanBo,
+                $filterDayTC, $filterKeTC, $filterTangTC
+            );
         }
 
         include __DIR__ . '/../view/layout/header.php';

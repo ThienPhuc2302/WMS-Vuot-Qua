@@ -352,8 +352,6 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
                                 <th class="py-3 px-4">Tên nguyên liệu</th>
                                 <th class="py-3 px-4">Nhà cung cấp</th>
                                 <th class="py-3 px-4 text-right">SL yêu cầu nhập</th>
-                                <th class="py-3 px-4">Ngày SX</th>
-                                <th class="py-3 px-4">Hạn sử dụng</th>
                                 <th class="py-3 px-5 text-right">Tình trạng kiểm định</th>
                             </tr>
                         </thead>
@@ -395,14 +393,6 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
                                         <?= $e($lo['donViTinh']) ?>
                                     </td>
 
-                                    <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
-                                        <?= $e($hienThiNgay($lo['ngaySanXuat'])) ?>
-                                    </td>
-
-                                    <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
-                                        <?= $e($hienThiNgay($lo['hanSuDung'])) ?>
-                                    </td>
-
                                     <td class="py-3.5 px-5 text-right whitespace-nowrap">
                                         <?php if ($choKiemDinh): ?>
                                             <span class="qc-lonl-badge inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600">
@@ -426,7 +416,7 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
 
                             <?php if (empty($danhSachLoTrang)): ?>
                                 <tr>
-                                    <td colspan="7" class="py-6 px-5 text-center text-sm text-slate-500">
+                                    <td colspan="5" class="py-6 px-5 text-center text-sm text-slate-500">
                                         Không có lô nguyên liệu nào trong phiếu này.
                                     </td>
                                 </tr>
