@@ -415,4 +415,27 @@ class mDieuPhoiXuatNL {
         }
         return $result;
     }
+
+    public function getDanhSachLenhDieuPhoiDaBanHanh(): array {
+        $sql = "SELECT l.maLenh, l.maPhieuYeuCau, p.xuongYeuCau AS donViYeuCau,
+                       p.lyDoXuat, l.maKho, COALESCE(k.tenKho, l.maKho) AS tenKho,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = l.maKho) AS nguoiPhuTrachKho,
+                       l.ngayDieuPhoi, l.trangThai,
+                       COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
+                       COUNT(DISTINCT ct.maChiTiet) AS soDongPhanBo,
+                       COALESCE(SUM(ct.soLuongPhanBo), 0) AS tongPhanBo,
+                       GROUP_CONCAT(DISTINCT nl.tenNL ORDER BY nl.tenNL SEPARATOR ', ') AS danhSachMatHang
+                FROM lenhdieuphoixuat l
+                INNER JOIN phieuyeucauxuat p ON p.maPhieuYeuCau = l.maPhieuYeuCau
+                LEFT JOIN kho k ON k.maKho = l.maKho
+                LEFT JOIN nhanvien nv ON nv.maNV = l.nguoiDieuPhoi
+                LEFT JOIN chitietdieuphoixuat ct ON ct.maLenh = l.maLenh
+                LEFT JOIN longuyenlieu lonl ON lonl.maLoNL = ct.maLoNL
+                LEFT JOIN nguyenlieu nl ON nl.maNL = lonl.maNL
+                WHERE p.loaiYeuCau = 'Xuất nguyên liệu'
+                GROUP BY l.maLenh, l.maPhieuYeuCau, p.xuongYeuCau, p.lyDoXuat, l.maKho, k.tenKho, l.ngayDieuPhoi, l.trangThai, nv.hoTen, l.nguoiDieuPhoi
+                ORDER BY l.ngayDieuPhoi DESC, l.maLenh DESC";
+        $st = $this->conn->query($sql);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
 }

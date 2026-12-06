@@ -19,10 +19,41 @@ class cBaoCaoThongKeTP
     }
 
     /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN027)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN027'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    /**
      * Điều phối mặc định: hiển thị trang Dashboard Báo cáo thống kê.
      */
     public function index(): void
     {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $filters = $this->resolveFilterParams($_GET);
         $reportData = $this->model->layDuLieuBaoCao(
             $filters['maKho'],
@@ -44,6 +75,15 @@ class cBaoCaoThongKeTP
     public function filter(): void
     {
         header('Content-Type: application/json; charset=utf-8');
+
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Lỗi phân quyền: Bạn không có quyền xem báo cáo thống kê tổng hợp (CN027)!',
+            ], JSON_UNESCAPED_UNICODE);
+            return;
+        }
 
         try {
             $filters = $this->resolveFilterParams($_GET);
@@ -83,6 +123,13 @@ class cBaoCaoThongKeTP
      */
     public function exportExcel(): void
     {
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Lỗi phân quyền: Bạn không có quyền xuất báo cáo thống kê tổng hợp (CN027)!';
+            return;
+        }
+
         $filters = $this->resolveFilterParams($_GET);
         if ($filters['tuNgay'] > $filters['denNgay']) {
             http_response_code(400);

@@ -17,12 +17,12 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
         <div id="viewDanhSach" class="space-y-4">
             <!-- Breadcrumb & Header -->
             <div>
-                <div class="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
-                    <span>Kho bãi & Xử lý sự cố</span>
-                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    <span class="text-amber-700 font-semibold">Lập phiếu xuất kho tiêu hủy</span>
-                </div>
-                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Lập phiếu xuất kho tiêu hủy</h1>
+                <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                    <span>Kho bãi &amp; Xử lý sự cố</span>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <span class="font-semibold text-slate-800">Lập phiếu xuất kho tiêu hủy</span>
+                </nav>
+                <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu xuất kho tiêu hủy</h1>
                 <p class="text-sm text-slate-500 mt-1">
                     Chọn hồ sơ đề nghị tiêu hủy đã được Ban Giám Đốc phê duyệt để kiểm tra vị trí kệ và xác nhận xuất hủy
                 </p>
@@ -30,26 +30,31 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
 
             <!-- Card Danh Sách -->
             <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-                <!-- Thanh tiêu đề + Bộ lọc -->
-                <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div class="flex items-center gap-2 font-bold text-slate-800 text-sm">
-                        <i class="fa-solid fa-list-ul text-amber-600"></i>
-                        <span>DANH SÁCH ĐỀ NGHỊ TIÊU HỦY</span>
+                <!-- Thanh 2 Tab + Tìm kiếm -->
+                <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+                    <div class="flex items-center gap-1 -mb-px" role="tablist">
+                        <button type="button" id="pxthTabPending" data-tab="CHO_XUAT" role="tab" aria-selected="true"
+                            onclick="switchPxthTab('CHO_XUAT')"
+                            class="pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                            <i class="fa-solid fa-list-check text-sm"></i>
+                            <span>Đề nghị chờ xuất tiêu hủy</span>
+                            <span id="pxthBadgePending" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">0</span>
+                        </button>
+                        <button type="button" id="pxthTabDone" data-tab="DA_HUY" role="tab" aria-selected="false"
+                            onclick="switchPxthTab('DA_HUY')"
+                            class="pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                            <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                            <span>Phiếu xuất tiêu hủy đã lập</span>
+                            <span id="pxthBadgeDone" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums">0</span>
+                        </button>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <select id="filterTrangThai" onchange="onFilterChange()"
-                                class="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:border-amber-500">
-                            <option value="ALL" selected>Tất cả trạng thái</option>
-                            <option value="CHO_XUAT">Chờ xuất tiêu hủy</option>
-                            <option value="DA_HUY">Đã tiêu hủy</option>
-                        </select>
-
-                        <div class="relative">
+                    <div class="flex flex-wrap items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+                        <div class="relative flex-1 sm:w-64">
                             <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
                             <input type="text" id="searchInput" oninput="onFilterChange()"
                                    placeholder="Tìm mã đề nghị, mã lô, tên hàng..."
-                                   class="pl-8 pr-3 py-2 w-64 rounded-lg border border-slate-200 bg-slate-50/70 text-sm text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500">
+                                   class="pl-8 pr-3 py-2 w-full rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-amber-500">
                         </div>
                     </div>
                 </div>
@@ -59,7 +64,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50/80 text-slate-600 text-xs font-semibold border-b border-slate-200/80">
-                                <th class="py-3.5 px-5">Mã đề nghị</th>
+                                <th id="thPxthCol1" class="py-3.5 px-5">Mã đề nghị</th>
                                 <th class="py-3.5 px-4">Mã lô</th>
                                 <th class="py-3.5 px-4">Tên hàng hóa</th>
                                 <th class="py-3.5 px-4">Vị trí kệ</th>
@@ -86,21 +91,19 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
         <div id="viewChiTiet" class="hidden space-y-4">
             <!-- Breadcrumb có nút quay lại -->
             <div>
-                <div class="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
-                    <button type="button" onclick="quayLaiDanhSach()" class="hover:text-amber-700 cursor-pointer">
-                        Kho bãi & Xử lý sự cố
-                    </button>
-                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    <button type="button" onclick="quayLaiDanhSach()" class="hover:text-amber-700 cursor-pointer">
+                <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                    <span>Kho bãi &amp; Xử lý sự cố</span>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <button type="button" onclick="quayLaiDanhSach()" class="hover:text-amber-600 font-medium cursor-pointer transition">
                         Lập phiếu xuất kho tiêu hủy
                     </button>
-                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    <span id="bcMaDeNghi" class="text-slate-800 font-bold">—</span>
-                </div>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <span id="bcMaDeNghi" class="font-semibold text-slate-800">—</span>
+                </nav>
 
                 <div class="flex items-center justify-between gap-3">
                     <div>
-                        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Lập phiếu xuất kho tiêu hủy</h1>
+                        <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu xuất kho tiêu hủy</h1>
                         <p class="text-sm text-slate-500 mt-1">
                             Đối chiếu thông tin lô hàng tại vị trí kệ và xác nhận xuất kho tiêu hủy
                         </p>
@@ -316,16 +319,44 @@ function goToPage(page) {
     renderDanhSach();
 }
 
+let activePxthTab = 'CHO_XUAT';
+
+function switchPxthTab(tab) {
+    activePxthTab = tab === 'DA_HUY' ? 'DA_HUY' : 'CHO_XUAT';
+    currentPage = 1;
+    const isP = activePxthTab === 'CHO_XUAT';
+    const btnP = document.getElementById('pxthTabPending');
+    const btnD = document.getElementById('pxthTabDone');
+    const badgeP = document.getElementById('pxthBadgePending');
+    const badgeD = document.getElementById('pxthBadgeDone');
+    const activeCls = 'pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+    const inactiveCls = 'pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+    if (btnP) { btnP.className = isP ? activeCls : inactiveCls; btnP.setAttribute('aria-selected', isP ? 'true' : 'false'); }
+    if (btnD) { btnD.className = !isP ? activeCls : inactiveCls; btnD.setAttribute('aria-selected', !isP ? 'true' : 'false'); }
+    if (badgeP) badgeP.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+    if (badgeD) badgeD.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+    renderDanhSach();
+}
+
 /**
  * Render bảng danh sách có phân trang 5 dòng/trang
  */
 function renderDanhSach() {
-    const filter = document.getElementById('filterTrangThai').value;
+    const filter = activePxthTab;
+    const thCol1 = document.getElementById('thPxthCol1');
+    if (thCol1) thCol1.textContent = filter === 'DA_HUY' ? 'Mã phiếu xuất TH / Mã đề nghị' : 'Mã đề nghị';
     const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
     const tbody = document.getElementById('tbodyDeNghi');
     const paginationBar = document.getElementById('paginationBar');
     const paginationInfo = document.getElementById('paginationInfo');
     const paginationControls = document.getElementById('paginationControls');
+
+    const pendingCount = window.wmsDeNghiData.filter(item => isChoXuat(item.trangThai)).length;
+    const doneCount = window.wmsDeNghiData.length - pendingCount;
+    const badgeP = document.getElementById('pxthBadgePending');
+    const badgeD = document.getElementById('pxthBadgeDone');
+    if (badgeP) badgeP.textContent = String(pendingCount);
+    if (badgeD) badgeD.textContent = String(doneCount);
 
     const filtered = window.wmsDeNghiData.filter(item => {
         const choXuat = isChoXuat(item.trangThai);
@@ -370,19 +401,19 @@ function renderDanhSach() {
                    <span class="w-2 h-2 rounded-full bg-amber-500"></span> Chờ xuất tiêu hủy
                    <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
                </span>`
-            : `<div class="inline-flex flex-col items-end">
-                   <span class="inline-flex items-center gap-1.5 text-emerald-600 font-semibold">
-                       <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã tiêu hủy
-                       <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
-                   </span>
-                   ${item.maPhieuXuatTH ? `<span class="text-xs text-slate-400 mt-0.5">${item.maPhieuXuatTH}</span>` : ''}
-               </div>`;
+            : `<span class="inline-flex items-center gap-1.5 text-emerald-600 font-semibold">
+                   <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã tiêu hủy
+                   <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
+               </span>`;
 
         return `
             <tr onclick="moChiTietDeNghi('${item.maDeNghi}')"
                 class="hover:bg-amber-50/50 cursor-pointer transition-colors group">
-                <td class="py-3.5 px-5 font-bold text-slate-900 border-l-4 ${choXuat ? 'border-amber-500' : 'border-emerald-500'}">
-                    ${item.maDeNghi}
+                <td class="py-3.5 px-5 border-l-4 ${choXuat ? 'border-amber-500' : 'border-emerald-500'}">
+                    ${!choXuat && item.maPhieuXuatTH
+                        ? `<div class="font-bold text-slate-900">${item.maPhieuXuatTH}</div>
+                           <div class="text-[11px] font-mono text-slate-400 mt-0.5">${item.maDeNghi}</div>`
+                        : `<span class="font-bold text-slate-900">${item.maDeNghi}</span>`}
                 </td>
                 <td class="py-3.5 px-4 text-slate-700">${maLo}</td>
                 <td class="py-3.5 px-4 font-semibold text-slate-900">${item.tenHang}</td>

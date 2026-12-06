@@ -8,8 +8,22 @@ if (!$user) {
     exit();
 }
 
+// Bổ sung tenKho / loaiKho vào session nếu phiên đăng nhập cũ chưa có
+if (!empty($user['maKho']) && (empty($user['tenKho']) || empty($user['loaiKho']))) {
+    $dbConn = Database::getInstance()->getConnection();
+    $stmtKho = $dbConn->prepare("SELECT tenKho, loaiKho, dieuKienBaoQuan FROM kho WHERE maKho = :maKho LIMIT 1");
+    $stmtKho->execute([':maKho' => $user['maKho']]);
+    if ($khoRow = $stmtKho->fetch(PDO::FETCH_ASSOC)) {
+        $user['tenKho'] = $khoRow['tenKho'];
+        $user['loaiKho'] = $khoRow['loaiKho'];
+        $user['dieuKienBaoQuan'] = $khoRow['dieuKienBaoQuan'];
+        $_SESSION['user'] = $user;
+    }
+}
+
 $currentPage = $page ?? ($_GET['page'] ?? 'vDieuPhoiXuatTP');
 $displayRole = $user['vaiTro'] ?? 'Nhân viên';
+require_once __DIR__ . '/pagination.php';
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -151,6 +165,7 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
         }
     </style>
     <script src="assets/js/main.js"></script>
+    <script src="assets/js/notifications.js" defer></script>
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
 
@@ -182,12 +197,45 @@ $displayRole = $user['vaiTro'] ?? 'Nhân viên';
                 <span>Đăng xuất</span>
             </a>
 
-            <!-- Chuông thông báo -->
-            <button onclick="showToast('Không có thông báo mới.')"
-                class="w-9 h-9 rounded-lg flex items-center justify-center text-amber-200/80 hover:text-white hover:bg-[#3d2113] transition relative shrink-0">
-                <i class="fa-regular fa-bell text-base"></i>
-                <span class="absolute top-2 right-2 w-2 h-2 bg-amber-400 rounded-full"></span>
-            </button>
+            <!-- Chuông thông báo thời gian thực (Notification Center) -->
+            <div id="wmsNotifWrap" class="relative shrink-0"
+                data-endpoint="index.php?page=notifications"
+                data-ma-nv="<?= htmlspecialchars((string)($user['maNV'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <button id="wmsNotifBtn" type="button" title="Thông báo" aria-haspopup="true" aria-expanded="false" aria-controls="wmsNotifPanel"
+                    class="w-9 h-9 rounded-lg flex items-center justify-center text-amber-200/80 hover:text-white hover:bg-[#3d2113] transition relative shrink-0 cursor-pointer focus:outline-none">
+                    <i class="fa-regular fa-bell text-base"></i>
+                    <span id="wmsNotifBadge" class="hidden absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-[18px] text-center border border-[#28150c] tabular-nums"></span>
+                </button>
+
+                <div id="wmsNotifPanel" role="dialog" aria-label="Thông báo"
+                    class="hidden absolute right-0 top-full mt-2 w-[360px] sm:w-[400px] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden text-left">
+                    <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-bold text-slate-900">Thông báo</h3>
+                            <span id="wmsNotifTotalBadge" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold tabular-nums">0</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button id="wmsNotifRefresh" type="button" title="Làm mới"
+                                class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer focus:outline-none">
+                                <i class="fa-solid fa-rotate text-xs"></i>
+                            </button>
+                            <button id="wmsNotifMarkAll" type="button"
+                                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 transition cursor-pointer focus:outline-none">
+                                Đánh dấu đã xem
+                            </button>
+                        </div>
+                    </div>
+                    <div class="px-4 py-2 border-b border-slate-100 flex items-center gap-1.5">
+                        <button type="button" data-notif-filter="all" data-label="Tất cả">Tất cả</button>
+                        <button type="button" data-notif-filter="task" data-label="Cần xử lý">Cần xử lý</button>
+                        <button type="button" data-notif-filter="alert" data-label="Cảnh báo">Cảnh báo</button>
+                    </div>
+                    <div id="wmsNotifList" class="max-h-[400px] overflow-y-auto divide-y divide-slate-100">
+                        <div class="px-5 py-8 text-center text-xs text-slate-400">Đang tải thông báo...</div>
+                    </div>
+                    <div id="wmsNotifFooter" class="px-4 py-2 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500">Đang tải...</div>
+                </div>
+            </div>
 
             <!-- Khung thông tin nhân viên ca trực (Ô gọn gàng, không bị khoảng trống thừa bên phải) -->
             <div class="flex items-center gap-3 pl-3 sm:pl-4 border-l border-[#422415] shrink-0">

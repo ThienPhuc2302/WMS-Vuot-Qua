@@ -67,7 +67,8 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 .bwms-dash * { box-sizing: border-box; }
 .bwms-dash .num { font-variant-numeric: tabular-nums; }
-.bwms-dash h1, .bwms-dash h2, .bwms-dash h3, .bwms-dash h4 { margin: 0; text-wrap: balance; }
+.bwms-dash h1 { text-wrap: balance; }
+.bwms-dash h2, .bwms-dash h3, .bwms-dash h4 { margin: 0; text-wrap: balance; }
 .bwms-dash button, .bwms-dash input, .bwms-dash select { font: inherit; color: inherit; }
 .bwms-dash :focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
 
@@ -599,7 +600,7 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
             </div>
         </div>
         <div style="text-align:center; margin-top:8px;">
-            <h1 style="font-size:16px; text-transform:uppercase;">BÁO CÁO TỒN KHO CHI TIẾT</h1>
+            <h1 style="margin:0; font-size:16px; text-transform:uppercase;">BÁO CÁO TỒN KHO CHI TIẾT</h1>
             <p id="tkPrintConditions" style="font-size:11px; margin:4px 0 0;"></p>
         </div>
     </div>
@@ -607,19 +608,20 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     <!-- HEADER -->
     <header class="bwms-no-print flex flex-wrap items-end justify-between gap-4">
         <div>
-            <nav aria-label="Breadcrumb" class="mb-1 flex items-center gap-2 text-xs text-slate-500">
-                <span>Báo cáo &amp; Thống kê</span><i class="fa-solid fa-chevron-right text-[9px]"></i>
-                <span class="font-semibold text-slate-800">Tồn kho</span>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Báo cáo &amp; Thống kê</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Xem báo cáo tồn kho</span>
             </nav>
-            <h1 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Báo cáo tồn kho</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Báo cáo tồn kho</h1>
             <p class="mt-1 text-xs text-slate-500">Nắm nhanh lượng hàng khả dụng, cảnh báo định mức, sức chứa kệ và các lô ưu tiên FEFO.</p>
         </div>
         <div class="flex gap-2">
             <button type="button" id="tkPrint" class="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:text-sm">
                 <i class="fa-solid fa-print mr-1.5 text-slate-500"></i>In báo cáo
             </button>
-            <button type="button" id="tkExport" class="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:text-sm">
-                <i class="fa-solid fa-file-excel mr-1.5"></i>Xuất Excel
+            <button type="button" id="tkExport" style="color:#ffffff" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold !text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:text-sm cursor-pointer">
+                <i class="fa-solid fa-file-excel mr-1.5 !text-white"></i>Xuất Excel
             </button>
         </div>
     </header>
@@ -674,7 +676,7 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 
     <!-- NARRATIVE -->
     <div class="bwms-story">
-        <h2>Điểm cần chú ý hôm nay</h2>
+        <h2 class="flex items-center gap-1.5"><i class="fa-solid fa-circle-exclamation text-amber-600"></i><span>Điểm cần chú ý hôm nay</span></h2>
         <ul id="tkStory"></ul>
     </div>
 
@@ -1171,18 +1173,56 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
         }
         $('tkStory').innerHTML = story.map((x) => `<li>${x}</li>`).join('');
 
-        // HSD Health Box
-        const tot = lots.length || 1;
-        $('tkHsdBox').innerHTML =
-            `<div class="bwms-stack">${['QUA_HAN', 'KHAN_CAP', 'CAN_HAN', 'AN_TOAN'].map((c) => cnt[c]
-                ? `<i style="width:${(cnt[c] / tot) * 100}%;background:${CAT[c][2]}" data-tip="<b>${CATTXT[c]}</b><br>${cnt[c]} dòng · ${fmt(qty[c])} đơn vị tồn"></i>`
-                : '').join('')}</div>` +
-            ['QUA_HAN', 'KHAN_CAP', 'CAN_HAN', 'AN_TOAN'].map((c) => `
-                <div class="bwms-hsdrow" data-tip="<b>${CATTXT[c]}</b><br>${cnt[c]} dòng lô-vị trí<br>${fmt(qty[c])} đơn vị tồn (nhiều ĐVT)">
-                    <span><i class="bwms-dot" style="background:${CAT[c][2]}"></i>${CAT[c][0]} <span class="bwms-pill ${CAT[c][1]}" style="padding:0 6px;margin-left:4px">${ICON[c]}</span></span>
-                    <div class="bwms-track" style="height:10px;border-radius:5px;"><div class="fill" style="width:${lots.length ? (cnt[c] / tot) * 100 : 0}%;background:${CAT[c][2]};border-radius:0 5px 5px 0;"></div></div>
-                    <span class="q num"><b style="color:var(--text)">${cnt[c]}</b> dòng</span>
-                </div>`).join('');
+        // HSD Health Box (Biểu đồ tròn Donut FEFO cỡ lớn + lưới 2x2 cân đối chiều cao card)
+        const tot = lots.length;
+        const r = 82;
+        const circ = 2 * Math.PI * r;
+        let offset = 0;
+        const cats = ['QUA_HAN', 'KHAN_CAP', 'CAN_HAN', 'AN_TOAN'];
+        const slices = tot > 0
+            ? cats.map((c) => {
+                const val = cnt[c] || 0;
+                if (!val) return '';
+                const pct = (val / tot) * 100;
+                const dash = (val / tot) * circ;
+                const seg = `<circle cx="110" cy="110" r="${r}" fill="transparent" stroke="${CAT[c][2]}" stroke-width="32" stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" data-tip="<b>${CATTXT[c]}</b><br>${val} dòng (${fmt(pct, 1)}%)<br>${fmt(qty[c])} đơn vị tồn" style="cursor:pointer;transition:opacity .15s" onmouseover="this.style.opacity=0.82" onmouseout="this.style.opacity=1" />`;
+                offset += dash;
+                return seg;
+            }).join('')
+            : `<circle cx="110" cy="110" r="${r}" fill="transparent" stroke="#e2e8f0" stroke-width="32" />`;
+
+        $('tkHsdBox').innerHTML = `
+            <div class="flex flex-col items-center justify-between gap-5 py-3">
+                <div class="relative shrink-0" style="width:220px;height:220px;">
+                    <svg viewBox="0 0 220 220" class="w-full h-full -rotate-90">
+                        <circle cx="110" cy="110" r="${r}" fill="transparent" stroke="#f1f5f9" stroke-width="32" />
+                        ${slices}
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                        <span class="text-3xl font-extrabold text-slate-900 num leading-none">${tot}</span>
+                        <span class="text-xs font-medium text-slate-500 mt-1">lô - vị trí</span>
+                    </div>
+                </div>
+                <div class="w-full grid grid-cols-2 gap-2.5">
+                    ${cats.map((c) => {
+                        const val = cnt[c] || 0;
+                        const pct = tot > 0 ? (val / tot) * 100 : 0;
+                        return `<div class="rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 hover:bg-white hover:border-slate-300 transition" data-tip="<b>${CATTXT[c]}</b><br>${val} dòng lô-vị trí (${fmt(pct, 1)}%)<br>${fmt(qty[c])} đơn vị tồn">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                    <i class="bwms-dot" style="background:${CAT[c][2]}"></i>
+                                    <span>${CAT[c][0]}</span>
+                                </span>
+                                <span class="bwms-pill ${CAT[c][1]}" style="padding:0 6px">${ICON[c]}</span>
+                            </div>
+                            <div class="mt-1.5 flex items-baseline justify-between">
+                                <span class="text-base font-bold text-slate-900 num">${val} <span class="text-[11px] font-normal text-slate-500">dòng</span></span>
+                                <span class="text-xs font-semibold num" style="color:${CAT[c][2]}">${fmt(pct, 0)}%</span>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </div>`;
 
         // Warehouse Capacity Box
         $('tkCap').innerHTML = dsK.map((k) => {

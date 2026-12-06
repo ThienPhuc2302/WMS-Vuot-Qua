@@ -13,6 +13,15 @@ class RoleMiddleware {
         $allowedPages = PermissionHelper::getAllowedPages($maVaiTro, $rolePermissions);
         $landingPage  = PermissionHelper::getLandingPage($maVaiTro, $rolePermissions);
 
+        if ($maVaiTro === 'VT03') {
+            if (!in_array('vThongTinKho', $allowedPages, true)) {
+                $allowedPages[] = 'vThongTinKho';
+            }
+            $landingPage = 'vThongTinKho';
+        } elseif ($maVaiTro === 'VT02' && in_array('vPhieuYeuCauNhapXuat', $allowedPages, true)) {
+            $landingPage = 'vPhieuYeuCauNhapXuat';
+        }
+
         if (empty($allowedPages) || !$landingPage) {
             die("
                 <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 40px auto; padding: 25px; border: 2px solid #e11d48; border-radius: 12px; background: #fff1f2; color: #9f1239;'>

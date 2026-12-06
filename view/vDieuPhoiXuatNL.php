@@ -123,16 +123,14 @@ foreach ($deXuatFefo as $d) {
                 <span>Quản lý Nguyên liệu</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
                 <?php if ($isDetailView): ?>
-                <a href="<?= $e($listUrl) ?>" class="hover:text-amber-600 font-medium transition">Điều phối xuất nguyên
-                    liệu theo FEFO</a>
+                <a href="<?= $e($listUrl) ?>" class="hover:text-amber-600 font-medium transition">Điều phối xuất NVL FEFO</a>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="text-slate-900 font-bold" aria-current="page"><?= $e($maPhieuYeuCau) ?></span>
+                <span class="font-semibold text-slate-800" aria-current="page"><?= $e($maPhieuYeuCau) ?></span>
                 <?php else: ?>
-                <span class="text-slate-800 font-semibold" aria-current="page">Điều phối xuất nguyên liệu theo
-                    FEFO</span>
+                <span class="font-semibold text-slate-800" aria-current="page">Điều phối xuất NVL FEFO</span>
                 <?php endif; ?>
             </nav>
-            <h1 class="text-xl font-bold text-slate-900">Điều phối xuất nguyên liệu</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Điều phối xuất nguyên liệu</h1>
             <p class="text-sm text-slate-500 mt-1">
                 Ưu tiên xuất nguyên liệu gần hết hạn trước và kiểm tra số lượng còn có thể sử dụng.
             </p>
@@ -147,44 +145,82 @@ foreach ($deXuatFefo as $d) {
     </div>
 
     <!-- ==================== KHỐI 1: DANH SÁCH PHIẾU YÊU CẦU ==================== -->
+    <?php
+    $danhSachLenhDaBanHanh = isset($danhSachLenhDaBanHanh) && is_array($danhSachLenhDaBanHanh) ? $danhSachLenhDaBanHanh : [];
+    $pendingDispatchCount = 0;
+    foreach ($danhSachYeuCau as $rItem) {
+        $lbl = $rItem['trangThaiHienThi'] ?? $rItem['trangThai'];
+        if ($lbl === 'Chờ điều phối') {
+            $pendingDispatchCount++;
+        }
+    }
+    $issuedDispatchCount = count($danhSachLenhDaBanHanh);
+    $initialDispatchTab = ($status !== 'Tất cả' && $status !== 'Chờ điều phối') ? 'issued' : 'pending';
+    ?>
     <section id="dispatchListSection"
         class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden <?= $isDetailView ? 'hidden' : '' ?>">
-        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 flex-wrap">
-                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    DANH SÁCH PHIẾU YÊU CẦU XUẤT NGUYÊN LIỆU
-                </h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" id="dpxNlTabPending" data-tab="pending" role="tab" aria-selected="<?= $initialDispatchTab === 'pending' ? 'true' : 'false' ?>"
+                    class="dpxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $initialDispatchTab === 'pending' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Phiếu yêu cầu chờ điều phối</span>
+                    <span id="dpxNlBadgePending" class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $initialDispatchTab === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $pendingDispatchCount ?></span>
+                </button>
+                <button type="button" id="dpxNlTabIssued" data-tab="issued" role="tab" aria-selected="<?= $initialDispatchTab === 'issued' ? 'true' : 'false' ?>"
+                    class="dpxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $initialDispatchTab === 'issued' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Lệnh điều phối đã ban hành</span>
+                    <span id="dpxNlBadgeIssued" class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $initialDispatchTab === 'issued' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $issuedDispatchCount ?></span>
+                </button>
             </div>
 
-            <form id="dispatchSearchForm" method="get" class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <form id="dispatchSearchForm" method="get" class="flex flex-wrap items-center gap-2.5 pb-2.5 w-full sm:w-auto">
                 <input type="hidden" name="page" value="vDieuPhoiXuatNL">
-                <select name="status" onchange="this.form.submit()"
-                    class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 text-slate-700 focus:outline-none focus:border-amber-500 focus:bg-white">
-                    <?php foreach (array_merge(['Tất cả'], $states) as $s): ?>
-                    <option value="<?= $e($s) ?>" <?= $status === $s ? 'selected' : '' ?>>
-                        <?= $s === 'Tất cả' ? 'Tất cả trạng thái' : $e($s) ?>
-                    </option>
-                    <?php endforeach; ?>
+                <select id="dpxNlPendingStatusFilter" aria-label="Lọc trạng thái phiếu"
+                    class="<?= $initialDispatchTab === 'pending' ? '' : 'hidden ' ?>px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500">
+                    <option value="NEED_DISPATCH" selected>Cần điều phối</option>
+                    <option value="Đã điều phối">Đã điều phối</option>
+                    <option value="ALL">Tất cả trạng thái</option>
+                </select>
+                <select id="dpxNlIssuedStatusFilter" aria-label="Lọc trạng thái lệnh"
+                    class="<?= $initialDispatchTab === 'issued' ? '' : 'hidden ' ?>px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500">
+                    <option value="ALL">Tất cả trạng thái lệnh</option>
+                    <option value="Chờ xuất kho">Chờ xuất kho</option>
+                    <option value="Hoàn tất xuất kho">Hoàn tất xuất kho</option>
+                    <option value="Hoàn tất xuất kho (Thiếu hàng)">Hoàn tất xuất kho (Thiếu hàng)</option>
+                    <option value="Đã hủy">Đã hủy</option>
                 </select>
                 <div class="relative flex-1 sm:w-64">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input id="dispatchSearchInput" type="text" name="search" value="<?= $e($search) ?>"
                         placeholder="Tìm mã phiếu, phân xưởng, nguyên liệu..."
-                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50/70 text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-amber-500">
+                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500">
                 </div>
             </form>
         </div>
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse erp-table">
-                <thead>
+                <thead id="dpxNlHeadPending" class="<?= $initialDispatchTab === 'pending' ? '' : 'hidden' ?>">
                     <tr>
-                        <th class="py-3.5 px-5">Mã phiếu yêu cầu</th>
+                        <th class="py-3.5 px-5">Mã phiếu YC</th>
                         <th class="py-3.5 px-4">Đơn vị yêu cầu</th>
-                        <th class="py-3.5 px-4">Nguyên liệu / Số lượng</th>
+                        <th class="py-3.5 px-4">Nguyên liệu</th>
+                        <th class="py-3.5 px-4 text-right">Số lượng</th>
                         <th class="py-3.5 px-4">Ngày yêu cầu</th>
-                        <th class="py-3.5 px-5">Trạng thái phiếu</th>
+                        <th class="py-3.5 px-5">Trạng thái</th>
+                    </tr>
+                </thead>
+                <thead id="dpxNlHeadIssued" class="<?= $initialDispatchTab === 'issued' ? '' : 'hidden' ?>">
+                    <tr>
+                        <th class="py-3.5 px-5">Mã lệnh ĐP</th>
+                        <th class="py-3.5 px-4">Mã phiếu YC</th>
+                        <th class="py-3.5 px-4">Nguyên liệu xuất</th>
+                        <th class="py-3.5 px-4">Kho xuất</th>
+                        <th class="py-3.5 px-4 text-right">SL phân bổ</th>
+                        <th class="py-3.5 px-4">Thời gian ĐP</th>
+                        <th class="py-3.5 px-5">Trạng thái</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -194,8 +230,10 @@ foreach ($deXuatFefo as $d) {
                         $dotClass = $dotColors[$statusLabel] ?? 'bg-slate-400';
                     ?>
                     <tr class="dispatch-row group cursor-pointer transition-colors hover:bg-amber-50"
+                        data-tab="pending"
+                        data-status="<?= $e($statusLabel) ?>"
                         data-href="<?= $e($url) ?>" tabindex="0">
-                        <td class="py-3.5 px-5 font-semibold text-slate-900">
+                        <td class="py-3.5 px-5 font-semibold text-slate-900 whitespace-nowrap">
                             <div class="flex items-center gap-2.5">
                                 <span
                                     class="w-1.5 h-4 rounded-sm bg-transparent transition-colors group-hover:bg-amber-600"></span>
@@ -203,15 +241,24 @@ foreach ($deXuatFefo as $d) {
                             </div>
                         </td>
                         <td class="py-3.5 px-4 text-slate-800 font-medium"><?= $e($r['donViYeuCau']) ?></td>
-                        <td class="py-3.5 px-4 min-w-64 text-slate-700">
+                        <td class="py-3.5 px-4 min-w-52 text-slate-700">
                             <?php if (!$r['chiTiet']): ?>
                             <span class="text-slate-400">Chưa có nguyên liệu</span>
                             <?php else: ?>
                             <div class="space-y-0.5">
                                 <?php foreach ($r['chiTiet'] as $d): ?>
-                                <div><?= $e($d['tenMatHang']) ?> <strong
-                                        class="text-slate-900"><?= $fmt($d['soLuongYeuCau']) ?>
-                                        <?= $e($d['donViTinh']) ?></strong></div>
+                                <div><?= $e($d['tenMatHang']) ?></div>
+                                <?php endforeach; ?>
+                            </div>
+                            <?php endif; ?>
+                        </td>
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap tabular-nums">
+                            <?php if (!$r['chiTiet']): ?>
+                            <span class="text-slate-400">—</span>
+                            <?php else: ?>
+                            <div class="space-y-0.5">
+                                <?php foreach ($r['chiTiet'] as $d): ?>
+                                <div class="font-semibold text-slate-900"><?= $fmt($d['soLuongYeuCau']) ?> <span class="inline-block w-8 text-left font-normal text-slate-500"><?= $e($d['donViTinh']) ?></span></div>
                                 <?php endforeach; ?>
                             </div>
                             <?php endif; ?>
@@ -230,10 +277,49 @@ foreach ($deXuatFefo as $d) {
                         </td>
                     </tr>
                     <?php endforeach; ?>
-                    <tr id="dispatchNoResultsRow" class="<?= $danhSachYeuCau ? 'hidden' : '' ?>">
-                        <td colspan="5" class="px-5 py-10 text-center text-slate-400">
+
+                    <?php foreach ($danhSachLenhDaBanHanh as $ord):
+                        $ordSt = (string)($ord['trangThai'] ?? 'Chờ xuất kho');
+                        $ordDot = $dispatchDotColors[$ordSt] ?? 'bg-slate-400';
+                        $ordUrl = 'index.php?page=vDieuPhoiXuatNL&maPhieuYeuCau=' . rawurlencode($ord['maPhieuYeuCau']) . '&search=' . rawurlencode($search) . '&status=' . rawurlencode($status);
+                    ?>
+                    <tr class="dispatch-row group cursor-pointer transition-colors hover:bg-amber-50"
+                        data-tab="issued"
+                        data-status="<?= $e($ordSt) ?>"
+                        data-href="<?= $e($ordUrl) ?>" tabindex="0">
+                        <td class="py-3.5 px-5 font-semibold text-slate-900 whitespace-nowrap">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-1.5 h-4 rounded-sm bg-transparent transition-colors group-hover:bg-amber-600"></span>
+                                <span><?= $e($ord['maLenh']) ?></span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap"><?= $e($ord['maPhieuYeuCau']) ?></td>
+                        <td class="py-3.5 px-4 text-slate-700 max-w-[240px]">
+                            <div class="truncate font-medium text-slate-800" title="<?= $e($ord['danhSachMatHang'] ?? '') ?>"><?= $e($ord['danhSachMatHang'] ?: '—') ?></div>
+                            <div class="text-[11px] text-slate-500"><?= (int)($ord['soDongPhanBo'] ?? 0) ?> dòng lô/kệ</div>
+                        </td>
+                        <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">
+                            <div class="font-medium text-slate-800"><?= $e($ord['tenKho']) ?></div>
+                            <div class="text-[11px] text-slate-500 mt-0.5"><i class="fa-regular fa-user text-slate-400 mr-1"></i><?= $e($ord['nguoiPhuTrachKho'] ?: 'Chưa phân công') ?></div>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums"><?= $fmt($ord['tongPhanBo']) ?></td>
+                        <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap"><?= $e(date('d/m/Y H:i', strtotime($ord['ngayDieuPhoi']))) ?></td>
+                        <td class="py-3.5 px-5 whitespace-nowrap">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-2 text-xs font-medium text-slate-800">
+                                    <span class="w-2.5 h-2.5 rounded-full <?= $ordDot ?> shrink-0"></span>
+                                    <?= $e($ordSt) ?>
+                                </span>
+                                <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amber-600 transition" title="Xem chi tiết lệnh"></i>
+                            </div>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+
+                    <tr id="dispatchNoResultsRow" class="<?= ($danhSachYeuCau || $danhSachLenhDaBanHanh) ? 'hidden' : '' ?>">
+                        <td colspan="7" class="px-5 py-10 text-center text-slate-400">
                             <i class="fa-solid fa-box-open text-2xl mb-2 block text-slate-300"></i>
-                            <span>Không tìm thấy phiếu yêu cầu phù hợp.</span>
+                            <span>Không tìm thấy dữ liệu phù hợp.</span>
                         </td>
                     </tr>
                 </tbody>
@@ -243,17 +329,7 @@ foreach ($deXuatFefo as $d) {
         <div
             class="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-5 sm:px-6 py-3 text-xs text-slate-500">
             <span id="rowCount"></span>
-            <div class="flex items-center gap-2">
-                <button id="prev" type="button"
-                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition inline-flex items-center gap-1">
-                    <i class="fa-solid fa-chevron-left text-[10px]"></i><span>Trước</span>
-                </button>
-                <span id="pageNo" class="font-medium text-slate-700 px-1"></span>
-                <button id="next" type="button"
-                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition inline-flex items-center gap-1">
-                    <span>Sau</span><i class="fa-solid fa-chevron-right text-[10px]"></i>
-                </button>
-            </div>
+            <div id="dpxNlPaginationControls" class="flex items-center gap-1.5"></div>
         </div>
     </section>
 
@@ -570,29 +646,77 @@ document.querySelectorAll('.dispatch-row').forEach(r => {
         searchForm = document.getElementById('dispatchSearchForm'),
         searchInput = document.getElementById('dispatchSearchInput'),
         noResultsRow = document.getElementById('dispatchNoResultsRow'),
-        size = 8;
+        tabBtns = [...document.querySelectorAll('.dpxnl-tab-btn')],
+        size = 10;
+    let activeTab = <?= json_encode($initialDispatchTab) ?>;
     let page = 1;
     let filteredRows = rows;
     const totalPages = () => Math.max(1, Math.ceil(filteredRows.length / size));
+    const pendingStatusFilter = document.getElementById('dpxNlPendingStatusFilter');
+    const issuedStatusFilter = document.getElementById('dpxNlIssuedStatusFilter');
+    const headPending = document.getElementById('dpxNlHeadPending');
+    const headIssued = document.getElementById('dpxNlHeadIssued');
+    const updateTabUI = () => {
+        const activeCls = 'dpxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const inactiveCls = 'dpxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const btnP = document.getElementById('dpxNlTabPending');
+        const btnI = document.getElementById('dpxNlTabIssued');
+        const badgeP = document.getElementById('dpxNlBadgePending');
+        const badgeI = document.getElementById('dpxNlBadgeIssued');
+        const isP = activeTab === 'pending';
+        if (btnP && btnI) {
+            btnP.className = isP ? activeCls : inactiveCls;
+            btnP.setAttribute('aria-selected', isP ? 'true' : 'false');
+            btnI.className = !isP ? activeCls : inactiveCls;
+            btnI.setAttribute('aria-selected', !isP ? 'true' : 'false');
+            if (badgeP) badgeP.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+            if (badgeI) badgeI.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        }
+        if (pendingStatusFilter) pendingStatusFilter.classList.toggle('hidden', !isP);
+        if (issuedStatusFilter) issuedStatusFilter.classList.toggle('hidden', isP);
+        if (headPending) headPending.classList.toggle('hidden', !isP);
+        if (headIssued) headIssued.classList.toggle('hidden', isP);
+    };
     const render = () => {
         const total = totalPages();
         page = Math.min(page, total);
         rows.forEach(r => r.classList.add('hidden'));
         filteredRows.slice((page - 1) * size, page * size).forEach(r => r.classList.remove('hidden'));
         if (noResultsRow) noResultsRow.classList.toggle('hidden', filteredRows.length > 0);
-        document.getElementById('rowCount').textContent = 'Hiển thị ' + filteredRows.length + ' phiếu';
-        document.getElementById('pageNo').textContent = 'Trang ' + page + '/' + total;
-        document.getElementById('prev').disabled = page <= 1;
-        document.getElementById('next').disabled = page >= total;
+        document.getElementById('rowCount').textContent = 'Hiển thị ' + filteredRows.length + (activeTab === 'issued' ? ' lệnh' : ' phiếu');
+        if (typeof renderWmsPagination === 'function') {
+            renderWmsPagination(document.getElementById('dpxNlPaginationControls'), page, total, (p) => {
+                page = p;
+                render();
+            });
+        }
     };
     const filterRows = () => {
         const query = searchInput ? searchInput.value.trim().toLocaleLowerCase() : '';
-        filteredRows = query ?
-            rows.filter(r => r.textContent.toLocaleLowerCase().includes(query)) :
-            rows;
+        const pVal = pendingStatusFilter ? pendingStatusFilter.value : 'NEED_DISPATCH';
+        const iVal = issuedStatusFilter ? issuedStatusFilter.value : 'ALL';
+        filteredRows = rows.filter(r => {
+            if (r.dataset.tab !== activeTab) return false;
+            if (activeTab === 'pending') {
+                if (pVal === 'NEED_DISPATCH' && r.dataset.status !== 'Chờ điều phối') return false;
+                if (pVal === 'Đã điều phối' && r.dataset.status === 'Chờ điều phối') return false;
+            } else {
+                if (iVal !== 'ALL' && r.dataset.status !== iVal) return false;
+            }
+            return !query || r.textContent.toLocaleLowerCase().includes(query);
+        });
         page = 1;
         render();
     };
+    if (pendingStatusFilter) pendingStatusFilter.addEventListener('change', filterRows);
+    if (issuedStatusFilter) issuedStatusFilter.addEventListener('change', filterRows);
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            activeTab = btn.dataset.tab || 'pending';
+            updateTabUI();
+            filterRows();
+        });
+    });
     if (searchInput) searchInput.addEventListener('input', filterRows);
     if (searchForm) {
         searchForm.addEventListener('submit', event => {
@@ -600,19 +724,11 @@ document.querySelectorAll('.dispatch-row').forEach(r => {
             filterRows();
         });
     }
-    document.getElementById('prev').onclick = () => {
-        if (page > 1) {
-            page--;
-            render();
-        }
-    };
-    document.getElementById('next').onclick = () => {
-        if (page < totalPages()) {
-            page++;
-            render();
-        }
-    };
-    filterRows();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', filterRows);
+    } else {
+        filterRows();
+    }
 })();
 
 (() => {

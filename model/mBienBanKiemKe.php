@@ -15,6 +15,26 @@ class mBienBanKiemKe {
 
     public function __construct() {
         $this->conn = Database::getInstance()->getConnection();
+        if (!$this->conn) {
+            throw new Exception("LỖI KẾT NỐI CSDL: Không thể kết nối tới cơ sở dữ liệu MySQL quanlykho_vuotqua!");
+        }
+    }
+
+    /**
+     * Truy vấn động kho đầu tiên theo loại ('NL' | 'TP') từ bảng kho trong CSDL
+     */
+    private function getKhoDauTienTheoLoai($loaiHang = 'NL') {
+        $loaiKho = (strtoupper((string)$loaiHang) === 'TP') ? 'Kho Thành phẩm' : 'Kho NVL';
+        $stmt = $this->conn->prepare("
+            SELECT maKho, tenKho, loaiKho
+            FROM kho
+            WHERE loaiKho = :loaiKho
+            ORDER BY (trangThai = 'Hoạt động') DESC, maKho ASC
+            LIMIT 1
+        ");
+        $stmt->execute([':loaiKho' => $loaiKho]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
     }
 
     public function getVaiTroTrongDot($maDotKiemKe, $maNV) {
@@ -61,13 +81,17 @@ class mBienBanKiemKe {
         $thuKho = null;
         if ($maKho !== '') {
             $stmtTK = $this->conn->prepare("
-                SELECT maNV, hoTen
-                FROM nhanvien
-                WHERE vaiTro = 'VT03' AND maKho = :maKho
-                ORDER BY maNV ASC
+                SELECT nv.maNV, nv.hoTen
+                FROM nhanvien nv
+                LEFT JOIN kho k ON k.maKho = :maKho1
+                WHERE nv.maKho = :maKho2 OR k.nguoiQuanLy = nv.maNV
+                ORDER BY (k.nguoiQuanLy = nv.maNV) DESC, nv.maNV ASC
                 LIMIT 1
             ");
-            $stmtTK->execute([':maKho' => $maKho]);
+            $stmtTK->execute([
+                ':maKho1' => $maKho,
+                ':maKho2' => $maKho
+            ]);
             $rowTK = $stmtTK->fetch(PDO::FETCH_ASSOC);
             if ($rowTK) {
                 $thuKho = $rowTK;
@@ -83,8 +107,12 @@ class mBienBanKiemKe {
 
     public function getDanhSachDotTheoLoai($loaiHang = 'NL', $maNV = '') {
         try {
-            $loaiHang = strtoupper($loaiHang) === 'TP' ? 'TP' : 'NL';
+            $loaiHang = strtoupper((string)$loaiHang) === 'TP' ? 'TP' : 'NL';
             $maNV = trim((string)$maNV);
+            $defaultKho = $this->getKhoDauTienTheoLoai($loaiHang);
+            $defaultMaKho = $defaultKho['maKho'] ?? '';
+            $defaultTenKho = $defaultKho['tenKho'] ?? '';
+
             $joinPC = $maNV !== ''
                 ? "INNER JOIN phancongkiemke pc ON d.maDotKiemKe = pc.maDotKiemKe AND pc.maNV = :maNV"
                 : "LEFT JOIN phancongkiemke pc ON d.maDotKiemKe = pc.maDotKiemKe AND pc.maNV = ''";
@@ -94,35 +122,44 @@ class mBienBanKiemKe {
                 $sql = "
                     SELECT d.*,
                            {$selectRole},
-                           COALESCE(bb.maKho, 'KHO_TP_01') AS maKho, 
-                           COALESCE(k.tenKho, 'Kho Thành Phẩm Bánh Quy 1') AS tenKho
+                           COALESCE(bb.maKho, :defaultMaKho) AS maKho, 
+                           COALESCE(k.tenKho, :defaultTenKho) AS tenKho
                     FROM dotkiemke d
                     {$joinPC}
                     LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe
                     LEFT JOIN kho k ON bb.maKho = k.maKho
-                    WHERE d.maDotKiemKe LIKE '%TP%' OR d.tenDotKiemKe LIKE '%thành phẩm%'
+                    WHERE (
+                        k.loaiKho = 'Kho Thành phẩm'
+                        OR (k.loaiKho IS NULL AND (d.maDotKiemKe LIKE '%TP%' OR d.tenDotKiemKe LIKE '%thành phẩm%'))
+                    )
                     ORDER BY d.ngayBatDau DESC
                 ";
             } else {
                 $sql = "
                     SELECT d.*,
                            {$selectRole},
-                           COALESCE(bb.maKho, 'KHO_NVL_01') AS maKho, 
-                           COALESCE(k.tenKho, 'Kho Nguyên Liệu Khô 1') AS tenKho
+                           COALESCE(bb.maKho, :defaultMaKho) AS maKho, 
+                           COALESCE(k.tenKho, :defaultTenKho) AS tenKho
                     FROM dotkiemke d
                     {$joinPC}
                     LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe
                     LEFT JOIN kho k ON bb.maKho = k.maKho
-                    WHERE d.maDotKiemKe NOT LIKE '%TP%' AND d.tenDotKiemKe NOT LIKE '%thành phẩm%'
+                    WHERE (
+                        k.loaiKho = 'Kho NVL'
+                        OR (k.loaiKho IS NULL AND d.maDotKiemKe NOT LIKE '%TP%' AND d.tenDotKiemKe NOT LIKE '%thành phẩm%')
+                    )
                     ORDER BY d.ngayBatDau DESC
                 ";
             }
             $stmt = $this->conn->prepare($sql);
+            $params = [
+                ':defaultMaKho'  => $defaultMaKho,
+                ':defaultTenKho' => $defaultTenKho
+            ];
             if ($maNV !== '') {
-                $stmt->execute([':maNV' => $maNV]);
-            } else {
-                $stmt->execute();
+                $params[':maNV'] = $maNV;
             }
+            $stmt->execute($params);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             throw new Exception("Lỗi truy vấn đợt kiểm kê: " . $e->getMessage());
@@ -131,61 +168,83 @@ class mBienBanKiemKe {
 
     public function getDanhSachKhoTheoLoai($loaiHang = 'NL') {
         try {
-            $loaiHang = strtoupper($loaiHang) === 'TP' ? 'TP' : 'NL';
-            if ($loaiHang === 'TP') {
-                $sql = "SELECT * FROM kho WHERE loaiKho LIKE '%thành phẩm%' OR loaiKho LIKE '%TP%' OR maKho LIKE '%TP%' ORDER BY maKho ASC";
-            } else {
-                $sql = "SELECT * FROM kho WHERE loaiKho LIKE '%nguyên liệu%' OR loaiKho LIKE '%NVL%' OR maKho LIKE '%NVL%' ORDER BY maKho ASC";
-            }
+            $loaiKho = strtoupper((string)$loaiHang) === 'TP' ? 'Kho Thành phẩm' : 'Kho NVL';
+            $sql = "SELECT * FROM kho WHERE loaiKho = :loaiKho ORDER BY (trangThai = 'Hoạt động') DESC, maKho ASC";
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute();
+            $stmt->execute([':loaiKho' => $loaiKho]);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             throw new Exception("Lỗi truy vấn danh sách kho: " . $e->getMessage());
         }
     }
 
-    public function getDotKiemKeTheoMa($maDot, $maNV = '', $maKho = '') {
+    public function getDotKiemKeTheoMa($maDot, $maNV = '', $maKho = '', $loaiHang = '') {
         try {
+            $maDot = trim((string)$maDot);
             $maNV = trim((string)$maNV);
             $maKho = trim((string)$maKho);
+            $loaiHang = trim((string)$loaiHang);
+
             $joinPC = $maNV !== ''
                 ? "INNER JOIN phancongkiemke pc ON d.maDotKiemKe = pc.maDotKiemKe AND pc.maNV = :maNV"
                 : "LEFT JOIN phancongkiemke pc ON d.maDotKiemKe = pc.maDotKiemKe AND pc.maNV = ''";
             $joinBB = $maKho !== ''
                 ? "LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe AND bb.maKho = :maKho"
                 : "LEFT JOIN bienbankiemke bb ON d.maDotKiemKe = bb.maDotKiemKe";
-            $stmt = $this->conn->prepare("
-                SELECT d.*,
-                       COALESCE(pc.vaiTroTrongNhom, '') AS vaiTroTrongNhom,
-                       COALESCE(bb.maKho, :fallbackKho) AS maKho, 
-                       COALESCE(k.tenKho, 'Kho Nguyên Liệu') AS tenKho,
-                       bb.maBienBan,
-                       bb.trangThai AS trangThaiBienBan
-                FROM dotkiemke d
-                {$joinPC}
-                {$joinBB}
-                LEFT JOIN kho k ON COALESCE(bb.maKho, :fallbackKho2) = k.maKho
-                WHERE d.maDotKiemKe = :maDot
-                LIMIT 1
-            ");
-            $fallbackKho = $maKho !== '' ? $maKho : 'KHO_NVL_01';
-            $params = [
-                ':maDot' => $maDot,
-                ':fallbackKho' => $fallbackKho,
-                ':fallbackKho2' => $fallbackKho
-            ];
+
+            $orderBy = "bb.ngayKiemKe DESC, bb.maBienBan DESC";
+            $params = [':maDot' => $maDot];
             if ($maNV !== '') {
                 $params[':maNV'] = $maNV;
             }
             if ($maKho !== '') {
                 $params[':maKho'] = $maKho;
+            } elseif ($loaiHang !== '') {
+                $prefLoaiKho = strtoupper($loaiHang) === 'TP' ? 'Kho Thành phẩm' : 'Kho NVL';
+                $orderBy = "(k.loaiKho = :prefLoaiKho) DESC, " . $orderBy;
+                $params[':prefLoaiKho'] = $prefLoaiKho;
             }
+
+            $stmt = $this->conn->prepare("
+                SELECT d.*,
+                       COALESCE(pc.vaiTroTrongNhom, '') AS vaiTroTrongNhom,
+                       COALESCE(bb.maKho, '') AS bbMaKho,
+                       COALESCE(k.tenKho, '') AS bbTenKho,
+                       bb.maBienBan,
+                       bb.trangThai AS trangThaiBienBan
+                FROM dotkiemke d
+                {$joinPC}
+                {$joinBB}
+                LEFT JOIN kho k ON bb.maKho = k.maKho
+                WHERE d.maDotKiemKe = :maDot
+                ORDER BY {$orderBy}
+                LIMIT 1
+            ");
             $stmt->execute($params);
             $dot = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$dot) {
                 return null;
             }
+
+            if (!empty($dot['bbMaKho'])) {
+                $dot['maKho'] = $dot['bbMaKho'];
+                $dot['tenKho'] = $dot['bbTenKho'];
+            } elseif ($maKho !== '') {
+                $stmtKho = $this->conn->prepare("SELECT maKho, tenKho FROM kho WHERE maKho = ? LIMIT 1");
+                $stmtKho->execute([$maKho]);
+                $khoRow = $stmtKho->fetch(PDO::FETCH_ASSOC);
+                $dot['maKho'] = $khoRow ? $khoRow['maKho'] : $maKho;
+                $dot['tenKho'] = $khoRow ? $khoRow['tenKho'] : '';
+            } else {
+                $detectedLoai = $loaiHang !== ''
+                    ? (strtoupper($loaiHang) === 'TP' ? 'TP' : 'NL')
+                    : ((stripos($maDot, 'TP') !== false || mb_stripos((string)($dot['tenDotKiemKe'] ?? ''), 'thành phẩm', 0, 'UTF-8') !== false) ? 'TP' : 'NL');
+                $khoRow = $this->getKhoDauTienTheoLoai($detectedLoai);
+                $dot['maKho'] = $khoRow['maKho'] ?? '';
+                $dot['tenKho'] = $khoRow['tenKho'] ?? '';
+            }
+            unset($dot['bbMaKho'], $dot['bbTenKho']);
+
             if (empty($dot['maBienBan'])) {
                 $dot['maBienBan'] = '';
                 $dot['trangThaiBienBan'] = $dot['trangThai'] ?? 'Đang thực hiện';
@@ -227,7 +286,18 @@ class mBienBanKiemKe {
         }
 
         if ($maKho === '') {
-            $maKho = (strpos($maDotKiemKe, 'TP') !== false) ? 'KHO_TP_01' : 'KHO_NVL_01';
+            $isTP = (stripos($maDotKiemKe, 'TP') !== false || mb_stripos((string)($dot['tenDotKiemKe'] ?? ''), 'thành phẩm', 0, 'UTF-8') !== false);
+            $khoRow = $this->getKhoDauTienTheoLoai($isTP ? 'TP' : 'NL');
+            if (!$khoRow || empty($khoRow['maKho'])) {
+                throw new Exception("Không tìm thấy kho phù hợp trong hệ thống để khởi tạo biên bản kiểm kê!");
+            }
+            $maKho = $khoRow['maKho'];
+        } else {
+            $stmtKho = $this->conn->prepare("SELECT maKho FROM kho WHERE maKho = ? LIMIT 1");
+            $stmtKho->execute([$maKho]);
+            if (!$stmtKho->fetchColumn()) {
+                throw new Exception("Kho '{$maKho}' không tồn tại trong hệ thống!");
+            }
         }
         $maBienBan = 'BBKK_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(3)));
         $nguoiLap = trim((string)$maNV);

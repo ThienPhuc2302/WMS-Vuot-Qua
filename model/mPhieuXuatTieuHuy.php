@@ -4,12 +4,85 @@ class mPhieuXuatTieuHuy {
 
     public function __construct() {
         $this->conn = Database::getInstance()->getConnection();
+        if (!$this->conn) {
+            throw new Exception("LỖI KẾT NỐI CSDL: Không thể kết nối tới cơ sở dữ liệu MySQL quanlykho_vuotqua!");
+        }
+    }
+
+    /**
+     * Xác định phạm vi kho cho Nhân viên kho (VT03):
+     * - Nếu vai trò là VT03: lọc theo $_SESSION['user']['maKho'] (hoặc tra nhanvien.maKho theo maNV); chưa gán kho -> không thấy/không thao tác kho nào.
+     * - Các vai trò khác (VT01/VT02/...): không giới hạn kho.
+     */
+    private function getAssignedWarehouseScope($maNV = '') {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        $maVaiTro = is_array($user) ? trim((string)($user['maVaiTro'] ?? '')) : '';
+        $maNVClean = trim((string)$maNV);
+
+        if ($maVaiTro === '' && $maNVClean !== '') {
+            $stmtRole = $this->conn->prepare("
+                SELECT COALESCE(tk.maVaiTro, nv.vaiTro) AS maVaiTro, nv.maKho
+                FROM nhanvien nv
+                LEFT JOIN taikhoan tk ON nv.maNV = tk.maNV
+                WHERE nv.maNV = :maNV
+                LIMIT 1
+            ");
+            $stmtRole->execute([':maNV' => $maNVClean]);
+            $info = $stmtRole->fetch(PDO::FETCH_ASSOC);
+            if ($info && trim((string)($info['maVaiTro'] ?? '')) === 'VT03') {
+                $dbKho = trim((string)($info['maKho'] ?? ''));
+                return ['restricted' => true, 'maKho' => ($dbKho !== '' ? $dbKho : null)];
+            }
+            return ['restricted' => false, 'maKho' => null];
+        }
+
+        if ($maVaiTro !== 'VT03') {
+            return ['restricted' => false, 'maKho' => null];
+        }
+
+        if (is_array($user) && array_key_exists('maKho', $user)) {
+            $sessionKho = trim((string)($user['maKho'] ?? ''));
+            return ['restricted' => true, 'maKho' => ($sessionKho !== '' ? $sessionKho : null)];
+        }
+
+        $effectiveMaNV = $maNVClean !== '' ? $maNVClean : (is_array($user) ? trim((string)($user['maNV'] ?? '')) : '');
+        if ($effectiveMaNV !== '') {
+            $stmtKho = $this->conn->prepare("SELECT maKho FROM nhanvien WHERE maNV = :maNV LIMIT 1");
+            $stmtKho->execute([':maNV' => $effectiveMaNV]);
+            $dbKho = $stmtKho->fetchColumn();
+            $dbKhoStr = ($dbKho !== false && $dbKho !== null) ? trim((string)$dbKho) : '';
+            return ['restricted' => true, 'maKho' => ($dbKhoStr !== '' ? $dbKhoStr : null)];
+        }
+
+        return ['restricted' => true, 'maKho' => null];
     }
 
     /**
      * Lấy danh sách đề nghị tiêu hủy (cả chờ xuất và đã tiêu hủy) để hiển thị trên bảng chính
      */
-    public function getDanhSachDeNghiTieuHuy() {
+    public function getDanhSachDeNghiTieuHuy($maNV = '', $maKhoFilter = '') {
+        $scope = $this->getAssignedWarehouseScope($maNV);
+        $params = [];
+        $where = [
+            "dn.trangThai IN ('Đã duyệt', 'Đã duyệt tiêu hủy', 'Chờ xuất kho', 'Đã tiêu hủy', 'Đã thực hiện tiêu hủy')"
+        ];
+
+        if ($scope['restricted']) {
+            if ($scope['maKho'] === null) {
+                return [];
+            }
+            $where[] = "vk.maKho = :assignedKho";
+            $params[':assignedKho'] = $scope['maKho'];
+        } elseif (trim((string)$maKhoFilter) !== '') {
+            $where[] = "vk.maKho = :maKhoFilter";
+            $params[':maKhoFilter'] = trim((string)$maKhoFilter);
+        }
+
+        $whereSql = implode(' AND ', $where);
         $sql = "SELECT 
                     dn.maDeNghi,
                     dn.ngayDeNghi,
@@ -48,7 +121,7 @@ class mPhieuXuatTieuHuy {
                 LEFT JOIN thanhpham tp ON ltp.maTP = tp.maTP
                 LEFT JOIN phieuxuattieuhuy px ON dn.maDeNghi = px.maDeNghi
                 LEFT JOIN nhanvien nvlap ON px.nguoiLap = nvlap.maNV
-                WHERE dn.trangThai IN ('Đã duyệt', 'Đã duyệt tiêu hủy', 'Chờ xuất kho', 'Đã tiêu hủy', 'Đã thực hiện tiêu hủy')
+                WHERE {$whereSql}
                 ORDER BY 
                     CASE WHEN dn.trangThai IN ('Đã duyệt', 'Đã duyệt tiêu hủy', 'Chờ xuất kho') THEN 0 ELSE 1 END,
                     COALESCE(
@@ -60,7 +133,7 @@ class mPhieuXuatTieuHuy {
                     dn.ngayDeNghi DESC";
 
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute();
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -90,13 +163,19 @@ class mPhieuXuatTieuHuy {
         try {
             $this->conn->beginTransaction();
 
-            // Khóa dòng đề nghị + tồn kho để kiểm tra chính xác
+            // Khóa dòng đề nghị + tồn kho + vị trí + lô để kiểm tra và trừ đồng bộ chính xác
             $sqlCheck = "SELECT dn.*, tk.maTonKho, tk.maLoNL, tk.maLoTP, tk.maViTri,
                                 COALESCE(tk.slTon, 0) AS slTon,
                                 COALESCE(tk.soLuongTamGiu, 0) AS soLuongTamGiu,
-                                tk.trangThai AS trangThaiTonKho
+                                tk.trangThai AS trangThaiTonKho,
+                                vk.maKho, vk.sucChuaKhaDung, k.tenKho,
+                                lnl.maNL, ltp.maTP
                          FROM denghitieuhuy dn
                          LEFT JOIN tonkho tk ON dn.maTonKho = tk.maTonKho
+                         LEFT JOIN vitrikho vk ON tk.maViTri = vk.maViTri
+                         LEFT JOIN kho k ON vk.maKho = k.maKho
+                         LEFT JOIN longuyenlieu lnl ON tk.maLoNL = lnl.maLoNL
+                         LEFT JOIN lothanhpham ltp ON tk.maLoTP = ltp.maLoTP
                          WHERE dn.maDeNghi = ?
                          FOR UPDATE";
             $stmtCheck = $this->conn->prepare($sqlCheck);
@@ -105,6 +184,14 @@ class mPhieuXuatTieuHuy {
 
             if (!$dn) {
                 throw new Exception('Không tìm thấy hồ sơ đề nghị tiêu hủy.');
+            }
+
+            // Kiểm tra phạm vi kho nếu người thao tác là Nhân viên kho (VT03)
+            $scope = $this->getAssignedWarehouseScope($maNV);
+            if ($scope['restricted']) {
+                if ($scope['maKho'] === null || $dn['maKho'] !== $scope['maKho']) {
+                    throw new Exception("Từ chối truy cập: Đề nghị tiêu hủy '{$maDeNghi}' thuộc kho '{$dn['tenKho']}' ({$dn['maKho']}), không thuộc kho được phân công cho bạn!");
+                }
             }
 
             $trangThaiHienTai = trim($dn['trangThai'] ?? '');
@@ -169,7 +256,7 @@ class mPhieuXuatTieuHuy {
                     );
                     $stmtCT->execute([$maLoNL, $maLoTP, $dn['maViTri'], $soLuongThucXuat, $ctDaCo['maChiTiet']]);
                 } else {
-                    $maChiTiet = 'CTTH' . date('YmdHis') . rand(10, 99);
+                    $maChiTiet = 'CTTH' . date('YmdHis') . random_int(10, 99);
                     $stmtCT = $this->conn->prepare(
                         "INSERT INTO chitietphieuxuattieuhuy (maChiTiet, maPhieuXuatTH, maLoNL, maLoTP, maViTri, soLuongXuat)
                          VALUES (?, ?, ?, ?, ?, ?)"
@@ -186,7 +273,7 @@ class mPhieuXuatTieuHuy {
                 $stmtPX->execute([$maPhieuXuat, $maDeNghi, $ngayXuat, $maNV, $soLuongThucXuat]);
 
                 // 2B. Lưu ChiTietPhieuXuatTieuHuy
-                $maChiTiet = 'CTTH' . date('YmdHis') . rand(10, 99);
+                $maChiTiet = 'CTTH' . date('YmdHis') . random_int(10, 99);
                 $stmtCT = $this->conn->prepare(
                     "INSERT INTO chitietphieuxuattieuhuy (maChiTiet, maPhieuXuatTH, maLoNL, maLoTP, maViTri, soLuongXuat)
                      VALUES (?, ?, ?, ?, ?, ?)"
@@ -197,7 +284,21 @@ class mPhieuXuatTieuHuy {
             // 3. Trừ tồn kho & giải phóng tạm giữ theo đúng CHECK chk_tk_tt ('Khả dụng' | 'Đang giữ' | 'Chờ hủy')
             $slTonMoi    = max(0, round($slTon - $soLuongThucXuat, 2));
             $slTamGiuMoi = max(0, round($slTamGiu - $soLuongThucXuat, 2));
-            $trangThaiTonMoi = ($slTamGiuMoi <= 0) ? 'Khả dụng' : ($dn['trangThaiTonKho'] ?: 'Khả dụng');
+
+            $stmtOtherTH = $this->conn->prepare(
+                "SELECT COUNT(*) FROM denghitieuhuy
+                 WHERE maTonKho = ? AND maDeNghi <> ? AND trangThai IN ('Nháp', 'Chờ duyệt', 'Đã duyệt', 'Đã duyệt tiêu hủy', 'Chờ xuất kho')"
+            );
+            $stmtOtherTH->execute([$dn['maTonKho'], $maDeNghi]);
+            $hasOtherPendingTH = ((int)$stmtOtherTH->fetchColumn() > 0);
+
+            if ($hasOtherPendingTH) {
+                $trangThaiTonMoi = 'Chờ hủy';
+            } elseif ($slTamGiuMoi > 0) {
+                $trangThaiTonMoi = 'Đang giữ';
+            } else {
+                $trangThaiTonMoi = 'Khả dụng';
+            }
 
             $stmtTon = $this->conn->prepare(
                 "UPDATE tonkho
@@ -206,32 +307,68 @@ class mPhieuXuatTieuHuy {
             );
             $stmtTon->execute([$slTonMoi, $slTamGiuMoi, $trangThaiTonMoi, $ngayXuat, $dn['maTonKho']]);
 
-            // 4. Trừ tồn trên bảng lô (LoNguyenLieu hoặc LoThanhPham)
+            // 4. Trừ đồng bộ tồn trên bảng lô (longuyenlieu/lothanhpham) và danh mục hàng hóa (nguyenlieu/thanhpham)
             if ($maLoNL !== null) {
+                if (empty($dn['maNL'])) {
+                    throw new Exception("Không tìm thấy mã nguyên liệu của lô '{$maLoNL}'.");
+                }
                 $stmtLo = $this->conn->prepare(
-                    "UPDATE longuyenlieu SET soLuongTon = GREATEST(0, soLuongTon - ?) WHERE maLoNL = ?"
+                    "UPDATE longuyenlieu SET soLuongTon = GREATEST(0, ROUND(soLuongTon - ?, 2)) WHERE maLoNL = ?"
                 );
                 $stmtLo->execute([$soLuongThucXuat, $maLoNL]);
+
+                $stmtNL = $this->conn->prepare(
+                    "UPDATE nguyenlieu SET soLuongTon = GREATEST(0, ROUND(soLuongTon - ?, 2)) WHERE maNL = ?"
+                );
+                $stmtNL->execute([$soLuongThucXuat, $dn['maNL']]);
             } elseif ($maLoTP !== null) {
+                if (empty($dn['maTP'])) {
+                    throw new Exception("Không tìm thấy mã thành phẩm của lô '{$maLoTP}'.");
+                }
                 $stmtLo = $this->conn->prepare(
-                    "UPDATE lothanhpham SET soLuongTon = GREATEST(0, soLuongTon - ?) WHERE maLoTP = ?"
+                    "UPDATE lothanhpham SET soLuongTon = GREATEST(0, ROUND(soLuongTon - ?, 2)) WHERE maLoTP = ?"
                 );
                 $stmtLo->execute([$soLuongThucXuat, $maLoTP]);
+
+                $stmtTP = $this->conn->prepare(
+                    "UPDATE thanhpham SET soLuongTon = GREATEST(0, ROUND(soLuongTon - ?, 2)) WHERE maTP = ?"
+                );
+                $stmtTP->execute([$soLuongThucXuat, $dn['maTP']]);
+            } else {
+                throw new Exception("Bản ghi tồn kho '{$dn['maTonKho']}' không liên kết lô nguyên liệu hoặc thành phẩm hợp lệ.");
             }
 
-            // 5. Nếu kệ không còn tồn hàng nào > 0 thì giải phóng vị trí về 'Trống'
+            // 5. Giảm sức chứa hiện tại của kho tương ứng
+            if (empty($dn['maKho'])) {
+                throw new Exception("Không xác định được kho chứa vị trí '{$dn['maViTri']}'.");
+            }
+            $stmtKho = $this->conn->prepare(
+                "UPDATE kho SET sucChuaHienTai = GREATEST(0, ROUND(sucChuaHienTai - ?)) WHERE maKho = ?"
+            );
+            $stmtKho->execute([$soLuongThucXuat, $dn['maKho']]);
+
+            // 6. Tính lại trạng thái sử dụng vị trí kệ ('Trống' / 'Đang chứa' / 'Đầy')
             $stmtCheckKe = $this->conn->prepare(
                 "SELECT COALESCE(SUM(slTon), 0) FROM tonkho WHERE maViTri = ?"
             );
             $stmtCheckKe->execute([$dn['maViTri']]);
-            if ((float)$stmtCheckKe->fetchColumn() <= 0) {
+            $tongTonTrenKe = round((float)$stmtCheckKe->fetchColumn(), 2);
+            $sucChuaKe     = round((float)($dn['sucChuaKhaDung'] ?? 0), 2);
+
+            if ($tongTonTrenKe <= 0) {
                 $stmtKe = $this->conn->prepare(
                     "UPDATE vitrikho SET trangThaiSuDung = 'Trống', trangThaiChuaHang = 'Khả dụng' WHERE maViTri = ?"
                 );
                 $stmtKe->execute([$dn['maViTri']]);
+            } else {
+                $trangThaiSuDungMoi = ($tongTonTrenKe >= $sucChuaKe) ? 'Đầy' : 'Đang chứa';
+                $stmtKe = $this->conn->prepare(
+                    "UPDATE vitrikho SET trangThaiSuDung = ? WHERE maViTri = ?"
+                );
+                $stmtKe->execute([$trangThaiSuDungMoi, $dn['maViTri']]);
             }
 
-            // 6. Cập nhật trạng thái DeNghiTieuHuy theo đúng CHECK constraint
+            // 7. Cập nhật trạng thái DeNghiTieuHuy theo đúng CHECK constraint
             $stmtDN = $this->conn->prepare(
                 "UPDATE denghitieuhuy SET trangThai = 'Đã tiêu hủy' WHERE maDeNghi = ?"
             );
@@ -246,8 +383,8 @@ class mPhieuXuatTieuHuy {
                 'slTonMoi'      => $slTonMoi,
                 'message'       => "Lập phiếu xuất kho tiêu hủy {$maPhieuXuat} thành công!"
             ];
-        } catch (Exception $e) {
-            if ($this->conn->inTransaction()) {
+        } catch (Throwable $e) {
+            if ($this->conn && $this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
             return [

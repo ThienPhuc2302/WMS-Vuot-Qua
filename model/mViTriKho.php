@@ -13,6 +13,7 @@ class mViTriKho {
     public function getKhoDuocPhanBo($maNV = '') {
         $sql = "SELECT k.maKho, k.tenKho, k.loaiKho, k.diaChi,
                        k.sucChuaToiDa, k.sucChuaHienTai, k.trangThai,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
                        'Xưởng sản xuất' AS tenXuong,
                        COUNT(vt.maViTri) AS soViTriHienCo,
                        COALESCE(SUM(CASE WHEN vt.trangThaiSuDung = 'Trống' THEN 1 ELSE 0 END), 0) AS soViTriTrong
@@ -241,7 +242,8 @@ class mViTriKho {
                        DATEDIFF(COALESCE(lnl.hanSuDung, ltp.hanSuDung), CURDATE()) AS soNgayConLai,
                        COALESCE(nl.donViTinh, tp.donViTinh, 'Đơn vị') AS donViTinh,
                        vt.maViTri, vt.day, vt.ke, vt.tang, vt.sucChuaKhaDung, vt.trangThaiSuDung, vt.trangThaiChuaHang,
-                       k.maKho, k.tenKho, k.loaiKho, k.dieuKienBaoQuan
+                       k.maKho, k.tenKho, k.loaiKho, k.dieuKienBaoQuan,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho
                 FROM tonkho tk
                 INNER JOIN vitrikho vt ON vt.maViTri = tk.maViTri
                 INNER JOIN kho k ON k.maKho = vt.maKho

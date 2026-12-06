@@ -40,14 +40,37 @@ $tinhTrangHienThi = static function (int $current, int $total, int $maxVisible =
 // Xác định đang ở Trang 1 (Danh sách) hay Trang 2 (Chi tiết lô kiểm định)
 $isTrangChiTiet = isset($_GET['maLo']) && trim((string)$_GET['maLo']) !== '' && !empty($loDangChon);
 
-// Phân trang danh sách phiếu yêu cầu nhập thành phẩm (6 dòng / trang)
-$pageSizePhieu = 6;
+// Phân loại 2 Tab: Phiếu chờ kiểm định | Lịch sử đã kiểm định
+$danhSachPhieuChoKD = [];
+$danhSachPhieuLichSu = [];
+foreach ($danhSachPhieu as $phItem) {
+    if ((int)($phItem['soLoChoKD'] ?? 0) > 0) {
+        $danhSachPhieuChoKD[] = $phItem;
+    } else {
+        $danhSachPhieuLichSu[] = $phItem;
+    }
+}
+$countPhieuChoKD = count($danhSachPhieuChoKD);
+$countPhieuLichSu = count($danhSachPhieuLichSu);
+
+if (isset($_GET['tab']) && in_array($_GET['tab'], ['pending', 'history'], true)) {
+    $activeQcTab = $_GET['tab'];
+} elseif (!empty($phieuDangChon)) {
+    $activeQcTab = ((int)($phieuDangChon['soLoChoKD'] ?? 0) > 0) ? 'pending' : 'history';
+} else {
+    $activeQcTab = 'pending';
+}
+
+$danhSachPhieuTab = ($activeQcTab === 'history') ? $danhSachPhieuLichSu : $danhSachPhieuChoKD;
+
+// Phân trang danh sách phiếu yêu cầu nhập thành phẩm (10 dòng / trang)
+$pageSizePhieu = 10;
 $currentPagePhieu = isset($_GET['p']) ? max(1, (int)$_GET['p']) : 1;
-$totalPhieu = count($danhSachPhieu);
+$totalPhieu = count($danhSachPhieuTab);
 $totalPagesPhieu = max(1, (int)ceil($totalPhieu / $pageSizePhieu));
 
 if (!empty($phieuDangChon) && !isset($_GET['p'])) {
-    foreach ($danhSachPhieu as $idx => $item) {
+    foreach ($danhSachPhieuTab as $idx => $item) {
         if ($item['maPhieuYeuCau'] === $phieuDangChon['maPhieuYeuCau']) {
             $currentPagePhieu = (int)floor($idx / $pageSizePhieu) + 1;
             break;
@@ -59,7 +82,7 @@ if ($currentPagePhieu > $totalPagesPhieu) {
 }
 
 $startIndexPhieu = ($currentPagePhieu - 1) * $pageSizePhieu;
-$danhSachPhieuTrang = array_slice($danhSachPhieu, $startIndexPhieu, $pageSizePhieu);
+$danhSachPhieuTrang = array_slice($danhSachPhieuTab, $startIndexPhieu, $pageSizePhieu);
 
 // Phân trang cho danh sách lô thành phẩm của phiếu đang chọn (5 lô / trang)
 $pageSizeLo = 5;
@@ -84,6 +107,7 @@ $danhSachLoTrang = isset($danhSachLoCuaPhieu) ? array_slice($danhSachLoCuaPhieu,
 // URL quay lại Trang 1 (giữ đúng phiếu, từ khóa và số trang đang xem)
 $urlQuayLaiDanhSach = 'index.php?' . http_build_query([
     'page' => 'vKiemDinhTP',
+    'tab' => $activeQcTab,
     'q' => $tuKhoa,
     'maPhieu' => $phieuDangChon['maPhieuYeuCau'] ?? '',
     'p' => $currentPagePhieu,
@@ -111,7 +135,12 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
              TRANG 1: DANH SÁCH PHIẾU YÊU CẦU & DANH SÁCH LÔ THÀNH PHẨM
         ================================================================== -->
         <div>
-            <h1 class="text-xl font-bold text-slate-900">
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Kiểm định chất lượng</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Kiểm định thành phẩm</span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
                 Lập biên bản kiểm định thành phẩm
             </h1>
 
@@ -121,35 +150,45 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
         </div>
 
         <!-- BƯỚC 1: DANH SÁCH PHIẾU YÊU CẦU NHẬP THÀNH PHẨM -->
+        <?php
+        $urlTabPending = 'index.php?' . http_build_query(['page' => 'vKiemDinhTP', 'tab' => 'pending', 'q' => $tuKhoa]);
+        $urlTabHistory = 'index.php?' . http_build_query(['page' => 'vKiemDinhTP', 'tab' => 'history', 'q' => $tuKhoa]);
+        ?>
         <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div
-                class="px-5 py-4 border-b border-slate-200
-                       flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-            >
-                <div class="flex items-center gap-2">
-                    <i class="fa-solid fa-file-invoice text-amber-600"></i>
-                    <h2 class="font-bold text-slate-900">
-                        Danh sách phiếu yêu cầu nhập thành phẩm
-                    </h2>
+            <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+                <div class="flex items-center gap-1 -mb-px" role="tablist">
+                    <a href="<?= $e($urlTabPending) ?>" role="tab" aria-selected="<?= $activeQcTab === 'pending' ? 'true' : 'false' ?>"
+                        class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeQcTab === 'pending' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                        <i class="fa-solid fa-list-check text-sm"></i>
+                        <span>Phiếu chờ kiểm định</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $activeQcTab === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countPhieuChoKD ?></span>
+                    </a>
+                    <a href="<?= $e($urlTabHistory) ?>" role="tab" aria-selected="<?= $activeQcTab === 'history' ? 'true' : 'false' ?>"
+                        class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeQcTab === 'history' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                        <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                        <span>Lịch sử đã kiểm định</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $activeQcTab === 'history' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countPhieuLichSu ?></span>
+                    </a>
                 </div>
 
-                <form method="get" action="index.php" class="flex gap-2 w-full sm:w-auto">
+                <form method="get" action="index.php" class="flex gap-2 pb-2.5 w-full sm:w-auto">
                     <input type="hidden" name="page" value="vKiemDinhTP">
+                    <input type="hidden" name="tab" value="<?= $e($activeQcTab) ?>">
 
                     <input
                         type="text"
                         name="q"
                         value="<?= $e($tuKhoa) ?>"
                         placeholder="Tìm mã phiếu, kế hoạch SX, lô, thành phẩm..."
-                        class="w-full sm:w-72 px-3 py-1.5 text-xs sm:text-sm
-                               bg-slate-50 border border-slate-300
-                               rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        class="w-full sm:w-72 px-3 py-2 text-xs
+                               bg-white border border-slate-200
+                               rounded-lg focus:outline-none focus:border-amber-500"
                     >
 
                     <button
                         type="submit"
-                        class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700
-                               text-white text-xs sm:text-sm font-semibold transition-all shadow-sm cursor-pointer"
+                        class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700
+                               text-white text-xs font-semibold transition-all shadow-sm cursor-pointer"
                     >
                         <i class="fa-solid fa-magnifying-glass"></i>
                     </button>
@@ -175,6 +214,7 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
                             $dangChon = $phieu['maPhieuYeuCau'] === ($phieuDangChon['maPhieuYeuCau'] ?? '');
                             $urlChonPhieu = 'index.php?' . http_build_query([
                                 'page' => 'vKiemDinhTP',
+                                'tab' => $activeQcTab,
                                 'q' => $tuKhoa,
                                 'maPhieu' => $phieu['maPhieuYeuCau'],
                                 'p' => $currentPagePhieu
@@ -255,12 +295,14 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
                         <?php
                         $urlPrev = 'index.php?' . http_build_query([
                             'page' => 'vKiemDinhTP',
+                            'tab' => $activeQcTab,
                             'q' => $tuKhoa,
                             'maPhieu' => $phieuDangChon['maPhieuYeuCau'] ?? '',
                             'p' => max(1, $currentPagePhieu - 1)
                         ]);
                         $urlNext = 'index.php?' . http_build_query([
                             'page' => 'vKiemDinhTP',
+                            'tab' => $activeQcTab,
                             'q' => $tuKhoa,
                             'maPhieu' => $phieuDangChon['maPhieuYeuCau'] ?? '',
                             'p' => min($totalPagesPhieu, $currentPagePhieu + 1)
@@ -283,6 +325,7 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
                             <?php
                             $urlPage = 'index.php?' . http_build_query([
                                 'page' => 'vKiemDinhTP',
+                                'tab' => $activeQcTab,
                                 'q' => $tuKhoa,
                                 'maPhieu' => $phieuDangChon['maPhieuYeuCau'] ?? '',
                                 'p' => $i
@@ -488,22 +531,24 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
         ================================================================== -->
         <div class="space-y-2">
             <!-- Breadcrumb -->
-            <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                <a href="<?= $e($urlQuayLaiDanhSach) ?>" class="hover:text-amber-700 transition-colors">
+            <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Kiểm định chất lượng</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <a href="<?= $e($urlQuayLaiDanhSach) ?>" class="hover:text-amber-700 font-medium transition-colors">
                     Kiểm định thành phẩm
                 </a>
-                <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                <a href="<?= $e($urlQuayLaiDanhSach) ?>" class="hover:text-amber-700 transition-colors">
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <a href="<?= $e($urlQuayLaiDanhSach) ?>" class="hover:text-amber-700 font-medium transition-colors">
                     <?= $e($phieuDangChon['maPhieuYeuCau'] ?? '') ?>
                 </a>
-                <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                <span class="font-bold text-slate-800"><?= $e($loDangChon['maLoTP']) ?></span>
-            </div>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800"><?= $e($loDangChon['maLoTP']) ?></span>
+            </nav>
 
             <!-- Tiêu đề + Nút quay lại danh sách -->
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
-                    <h1 class="text-xl font-bold text-slate-900">
+                    <h1 class="text-2xl font-bold text-slate-900 mt-1">
                         <?= $daKiemDinhLo ? 'Chi tiết biên bản kiểm định thành phẩm' : 'Lập biên bản kiểm định thành phẩm' ?>
                     </h1>
                     <p class="text-sm text-slate-500 mt-0.5">

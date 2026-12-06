@@ -89,12 +89,12 @@ if (!empty($chiTiet['maLenh'])) {
                 <?php if ($isDetailView): ?>
                 <a href="<?= $e($listUrl) ?>" class="font-medium transition hover:text-amber-600">Lập phiếu xuất nguyên liệu</a>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="font-bold text-slate-900" aria-current="page"><?= $e($maLenhChon) ?></span>
+                <span class="font-semibold text-slate-800" aria-current="page"><?= $e($maLenhChon) ?></span>
                 <?php else: ?>
                 <span class="font-semibold text-slate-800" aria-current="page">Lập phiếu xuất nguyên liệu</span>
                 <?php endif; ?>
             </nav>
-            <h1 class="text-xl font-bold text-slate-900">Lập phiếu xuất nguyên liệu</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu xuất nguyên liệu</h1>
             <p class="mt-1 text-sm text-slate-500">Kiểm tra số lượng đã lấy tại kệ và xác nhận phiếu xuất nguyên liệu.</p>
         </div>
         <?php if ($isDetailView): ?>
@@ -111,35 +111,55 @@ if (!empty($chiTiet['maLenh'])) {
         data-type="<?= $e(isset($thongBao['type']) ? ($thongBao['type'] === 'success' ? 'success' : 'error') : '') ?>">
     </div>
 
-    <!-- ==================== BẢNG 1: DANH SÁCH LỆNH ĐIỀU PHỐI XUẤT NGUYÊN LIỆU ==================== -->
-    <div id="ordersListSection"
+    <!-- ==================== DANH SÁCH GỘP 2 TAB: LỆNH CHỜ XUẤT KHO & PHIẾU XUẤT ĐÃ LẬP ==================== -->
+    <div id="exportUnifiedSection"
         class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden <?= $isDetailView ? 'hidden' : '' ?>">
-        <div
-            class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amber-600 text-lg"></i>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH LỆNH ĐIỀU PHỐI XUẤT
-                    NGUYÊN LIỆU</h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" id="pxNlTabOrders" data-tab="orders" role="tab" aria-selected="true"
+                    class="pxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Lệnh chờ xuất kho</span>
+                    <span id="pxNlBadgeOrders" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums"><?= count($dsDieuPhoiXuat) ?></span>
+                </button>
+                <button type="button" id="pxNlTabReceipts" data-tab="receipts" role="tab" aria-selected="false"
+                    class="pxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-receipt text-sm"></i>
+                    <span>Phiếu xuất đã lập</span>
+                    <span id="pxNlBadgeReceipts" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums"><?= count($dsPhieuDaLap) ?></span>
+                </button>
             </div>
 
-            <form id="issueSearchForm" method="GET" class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-                <input type="hidden" name="page" value="vPhieuXuatNL">
-                <select id="issueStatusFilter" name="status"
-                    class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 text-slate-700 focus:outline-none focus:border-amber-500 focus:bg-white">
-                    <?php foreach (array_merge(['Tất cả'], $cmdStates) as $s): ?>
-                    <option value="<?= $e($s) ?>" <?= $status === $s ? 'selected' : '' ?>>
-                        <?= $s === 'Tất cả' ? 'Tất cả trạng thái' : $e($stateLabel($s)) ?>
-                    </option>
-                    <?php endforeach; ?>
-                </select>
-                <div class="relative flex-1 sm:w-64">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                    <input id="issueSearchInput" type="text" name="search" value="<?= $e($search) ?>"
-                        placeholder="Tìm mã lệnh, phiếu, kho, nguyên liệu..."
-                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50/70 text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-amber-500">
-                </div>
-            </form>
+            <div class="flex flex-wrap items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+                <form id="issueSearchForm" method="GET" class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                    <input type="hidden" name="page" value="vPhieuXuatNL">
+                    <select id="issueStatusFilter" name="status"
+                        class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500">
+                        <?php foreach (array_merge(['Tất cả'], $cmdStates) as $s): ?>
+                        <option value="<?= $e($s) ?>" <?= $status === $s ? 'selected' : '' ?>>
+                            <?= $s === 'Tất cả' ? 'Tất cả trạng thái' : $e($stateLabel($s)) ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select id="receiptStatusFilter" name="receiptStatus"
+                        class="hidden px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500">
+                        <?php foreach (array_merge(['Tất cả'], $receiptStates) as $s): ?>
+                        <option value="<?= $e($s) ?>" <?= $receiptStatus === $s ? 'selected' : '' ?>>
+                            <?= $s === 'Tất cả' ? 'Tất cả trạng thái' : $e($stateLabel($s)) ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="relative flex-1 sm:w-64">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input id="issueSearchInput" type="text" name="search" value="<?= $e($search) ?>"
+                            placeholder="Tìm mã lệnh, phiếu, kho, nguyên liệu..."
+                            class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500">
+                    </div>
+                </form>
+            </div>
         </div>
+
+        <div id="ordersTabPanel">
 
         <div class="overflow-x-auto">
             <table class="w-full table-fixed text-left border-collapse erp-table">
@@ -216,15 +236,82 @@ if (!empty($chiTiet['maLenh'])) {
         <div
             class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-2.5 text-xs text-slate-500">
             <span id="ordersCount"></span>
-            <div class="flex items-center gap-2">
-                <button id="ordersPrev" type="button"
-                    class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Trước</button>
-                <span id="ordersPage"></span>
-                <button id="ordersNext" type="button"
-                    class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Sau</button>
-            </div>
+            <div id="ordersPaginationControls" class="flex items-center gap-1.5"></div>
         </div>
     </div>
+
+    <!-- ==================== TAB 2: LỊCH SỬ PHIẾU XUẤT NGUYÊN LIỆU ĐÃ LẬP ==================== -->
+    <div id="receiptsTabPanel" class="hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full table-fixed text-left border-collapse erp-table">
+                <thead>
+                    <tr>
+                        <th class="w-[27%] py-3.5 px-6">Mã phiếu xuất / Mã lệnh ĐP</th>
+                        <th class="w-[28%] py-3.5 px-4">Đơn vị nhận</th>
+                        <th class="w-[15%] py-3.5 px-4">Ngày giờ xuất</th>
+                        <th class="w-[12%] py-3.5 px-4 text-right">Thực xuất</th>
+                        <th class="w-[18%] py-3.5 px-6">Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <?php if (!empty($dsPhieuDaLap)): ?>
+                    <?php foreach ($dsPhieuDaLap as $r):
+                            $url = 'index.php?page=vPhieuXuatNL&maLenh=' . rawurlencode($r['maLenh']) . '&search=' . rawurlencode($search) . '&status=' . rawurlencode($status) . '&receiptStatus=' . rawurlencode($receiptStatus);
+                            $rowStatus = $r['trangThaiPhieu'] === 'Đã hủy'
+                                ? 'Đã hủy'
+                                : ($r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)'
+                                    ? 'Hoàn tất xuất kho (Thiếu hàng)'
+                                    : $r['trangThaiPhieu']);
+                        ?>
+                    <tr data-href="<?= $e($url) ?>" data-status="<?= $e($rowStatus) ?>"
+                        data-search="<?= $e(implode(' ', [$r['cacKhoNguon'] ?? '', $r['tenKho'] ?? ''])) ?>" tabindex="0"
+                        class="receipt-row group cursor-pointer transition-colors hover:bg-amber-50">
+                        <td class="py-3.5 px-6 font-semibold text-slate-900 whitespace-nowrap">
+                            <div class="flex items-center gap-2.5">
+                                <span class="h-4 w-1.5 rounded-sm bg-transparent transition-colors group-hover:bg-amber-600"></span>
+                                <div>
+                                    <div><?= $e($r['maPXK']) ?></div>
+                                    <div class="mt-1 text-xs font-normal text-slate-500"><?= $e($r['maLenh']) ?></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="text-slate-800 font-medium"><?= $e($r['donViNhan']) ?></div>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <div class="text-slate-800"><?= $e(date('d/m/Y', strtotime($r['ngayXuat']))) ?></div>
+                            <div class="mt-1 text-xs text-slate-500"><?= $e(date('H:i', strtotime($r['ngayXuat']))) ?></div>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-semibold whitespace-nowrap">
+                            <?= $fmt($r['tongSoLuong']) ?></td>
+                        <td class="py-3.5 px-6 whitespace-nowrap">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-2 text-sm font-medium text-slate-800 whitespace-nowrap">
+                                    <span class="w-2.5 h-2.5 rounded-full <?= $r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)' ? 'bg-rose-500' : ($r['trangThaiPhieu'] === 'Hoàn tất' ? 'bg-emerald-500' : 'bg-slate-400') ?> shrink-0"></span>
+                                    <?= $e($r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)' ? $stateLabel($r['trangThaiLenh']) : $r['trangThaiPhieu']) ?>
+                                </span>
+                                <i class="fa-solid fa-chevron-right text-xs text-slate-300 transition group-hover:text-amber-600"
+                                    title="Xem phiếu xuất"></i>
+                            </div>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                    <?php endif; ?>
+                    <tr id="receiptsNoResultsRow" class="<?= !empty($dsPhieuDaLap) ? 'hidden' : '' ?>">
+                        <td colspan="5" class="py-6 px-6 text-center text-slate-500">Chưa có phiếu xuất nguyên liệu nào
+                            phù hợp.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div
+            class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-2.5 text-xs text-slate-500">
+            <span id="receiptsCount"></span>
+            <div id="receiptsPaginationControls" class="flex items-center gap-1.5"></div>
+        </div>
+    </div>
+</div>
 
     <div id="issueDetailView" class="<?= $isDetailView ? 'space-y-5 view-transition-in' : 'hidden space-y-5' ?>">
     <?php if ($chiTiet): ?>
@@ -528,115 +615,14 @@ if (!empty($chiTiet['maLenh'])) {
         <a href="<?= $e($listUrl) ?>" class="ml-auto shrink-0 font-semibold text-rose-900 hover:underline">Quay lại danh sách</a>
     </div>
     <?php endif; ?>
-    </div>
-
-    <!-- ==================== BẢNG 2: LỊCH SỬ PHIẾU XUẤT NGUYÊN LIỆU ĐÃ LẬP ==================== -->
-    <div id="receiptsListSection"
-        class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden <?= $isDetailView ? 'hidden' : '' ?>">
-        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-receipt text-amber-600 text-lg"></i>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH PHIẾU XUẤT NGUYÊN LIỆU
-                    ĐÃ LẬP</h2>
-            </div>
-
-            <form id="receiptSearchForm" method="GET" class="flex items-center gap-2">
-                <input type="hidden" name="page" value="vPhieuXuatNL">
-                <input type="hidden" name="search" value="<?= $e($search) ?>">
-                <input type="hidden" name="status" value="<?= $e($status) ?>">
-                <select id="receiptStatusFilter" name="receiptStatus"
-                    class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 text-slate-700 focus:outline-none focus:border-amber-500 focus:bg-white">
-                    <?php foreach (array_merge(['Tất cả'], $receiptStates) as $s): ?>
-                    <option value="<?= $e($s) ?>" <?= $receiptStatus === $s ? 'selected' : '' ?>>
-                        <?= $s === 'Tất cả' ? 'Tất cả trạng thái' : $e($stateLabel($s)) ?>
-                    </option>
-                    <?php endforeach; ?>
-                </select>
-            </form>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="w-full table-fixed text-left border-collapse erp-table">
-                <thead>
-                    <tr>
-                        <th class="w-[27%] py-3.5 px-6">Mã phiếu xuất / Mã lệnh ĐP</th>
-                        <th class="w-[28%] py-3.5 px-4">Đơn vị nhận</th>
-                        <th class="w-[15%] py-3.5 px-4">Ngày giờ xuất</th>
-                        <th class="w-[12%] py-3.5 px-4 text-right">Thực xuất</th>
-                        <th class="w-[18%] py-3.5 px-6">Trạng thái</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    <?php if (!empty($dsPhieuDaLap)): ?>
-                    <?php foreach ($dsPhieuDaLap as $r):
-                            $url = 'index.php?page=vPhieuXuatNL&maLenh=' . rawurlencode($r['maLenh']) . '&search=' . rawurlencode($search) . '&status=' . rawurlencode($status) . '&receiptStatus=' . rawurlencode($receiptStatus);
-                            $rowStatus = $r['trangThaiPhieu'] === 'Đã hủy'
-                                ? 'Đã hủy'
-                                : ($r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)'
-                                    ? 'Hoàn tất xuất kho (Thiếu hàng)'
-                                    : $r['trangThaiPhieu']);
-                        ?>
-                    <tr data-href="<?= $e($url) ?>" data-status="<?= $e($rowStatus) ?>"
-                        data-search="<?= $e(implode(' ', [$r['cacKhoNguon'] ?? '', $r['tenKho'] ?? ''])) ?>" tabindex="0"
-                        class="receipt-row group cursor-pointer transition-colors hover:bg-amber-50">
-                        <td class="py-3.5 px-6 font-semibold text-slate-900 whitespace-nowrap">
-                            <div class="flex items-center gap-2.5">
-                                <span class="h-4 w-1.5 rounded-sm bg-transparent transition-colors group-hover:bg-amber-600"></span>
-                                <div>
-                                    <div><?= $e($r['maPXK']) ?></div>
-                                    <div class="mt-1 text-xs font-normal text-slate-500"><?= $e($r['maLenh']) ?></div>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="py-3.5 px-4">
-                            <div class="text-slate-800 font-medium"><?= $e($r['donViNhan']) ?></div>
-                        </td>
-                        <td class="py-3.5 px-4 whitespace-nowrap">
-                            <div class="text-slate-800"><?= $e(date('d/m/Y', strtotime($r['ngayXuat']))) ?></div>
-                            <div class="mt-1 text-xs text-slate-500"><?= $e(date('H:i', strtotime($r['ngayXuat']))) ?></div>
-                        </td>
-                        <td class="py-3.5 px-4 text-right font-semibold whitespace-nowrap">
-                            <?= $fmt($r['tongSoLuong']) ?></td>
-                        <td class="py-3.5 px-6 whitespace-nowrap">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="inline-flex items-center gap-2 text-sm font-medium text-slate-800 whitespace-nowrap">
-                                    <span class="w-2.5 h-2.5 rounded-full <?= $r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)' ? 'bg-rose-500' : ($r['trangThaiPhieu'] === 'Hoàn tất' ? 'bg-emerald-500' : 'bg-slate-400') ?> shrink-0"></span>
-                                    <?= $e($r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)' ? $stateLabel($r['trangThaiLenh']) : $r['trangThaiPhieu']) ?>
-                                </span>
-                                <i class="fa-solid fa-chevron-right text-xs text-slate-300 transition group-hover:text-amber-600"
-                                    title="Xem phiếu xuất"></i>
-                            </div>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                    <?php endif; ?>
-                    <tr id="receiptsNoResultsRow" class="<?= !empty($dsPhieuDaLap) ? 'hidden' : '' ?>">
-                        <td colspan="5" class="py-6 px-6 text-center text-slate-500">Chưa có phiếu xuất nguyên liệu nào
-                            phù hợp.</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <div
-            class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-2.5 text-xs text-slate-500">
-            <span id="receiptsCount"></span>
-            <div class="flex items-center gap-2">
-                <button id="receiptsPrev" type="button"
-                    class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Trước</button>
-                <span id="receiptsPage"></span>
-                <button id="receiptsNext" type="button"
-                    class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Sau</button>
-            </div>
-        </div>
-    </div>
+</div>
 </div>
 
 <script>
 const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
     const rows = [...document.querySelectorAll(selector)];
     const emptyRow = document.getElementById(emptyRowId);
-    const size = 8;
+    const size = 10;
     let page = 1;
     let filteredRows = rows;
 
@@ -645,12 +631,19 @@ const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
         const total = totalPages();
         page = Math.min(page, total);
         rows.forEach(row => row.classList.add('hidden'));
-        filteredRows.slice((page - 1) * size, page * size).forEach(row => row.classList.remove('hidden'));
+        const start = (page - 1) * size;
+        filteredRows.slice(start, start + size).forEach(row => row.classList.remove('hidden'));
         if (emptyRow) emptyRow.classList.toggle('hidden', filteredRows.length > 0);
-        document.getElementById(prefix + 'Count').textContent = 'Tổng ' + filteredRows.length + ' bản ghi';
-        document.getElementById(prefix + 'Page').textContent = 'Trang ' + page + '/' + total;
-        document.getElementById(prefix + 'Prev').disabled = page <= 1;
-        document.getElementById(prefix + 'Next').disabled = page >= total;
+        const fromNum = filteredRows.length === 0 ? 0 : start + 1;
+        const toNum = Math.min(filteredRows.length, start + size);
+        const unitLabel = prefix === 'receipts' ? 'phiếu' : 'lệnh';
+        document.getElementById(prefix + 'Count').textContent = `Hiển thị ${fromNum}–${toNum} trên tổng số ${filteredRows.length} ${unitLabel}`;
+        if (typeof window.renderWmsPagination === 'function') {
+            window.renderWmsPagination(document.getElementById(prefix + 'PaginationControls'), page, total, (p) => {
+                page = p;
+                render();
+            });
+        }
     };
 
     rows.forEach(r => {
@@ -672,18 +665,6 @@ const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
         };
     });
 
-    document.getElementById(prefix + 'Prev').onclick = () => {
-        if (page > 1) {
-            page--;
-            render();
-        }
-    };
-    document.getElementById(prefix + 'Next').onclick = () => {
-        if (page < totalPages()) {
-            page++;
-            render();
-        }
-    };
     return {
         filter(query, status) {
             const normalized = query.trim().toLocaleLowerCase();
@@ -701,12 +682,40 @@ const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
 
 (() => {
     const searchForm = document.getElementById('issueSearchForm');
-    const receiptForm = document.getElementById('receiptSearchForm');
     const searchInput = document.getElementById('issueSearchInput');
     const orderStatusInput = document.getElementById('issueStatusFilter');
     const receiptStatusInput = document.getElementById('receiptStatusFilter');
+    const ordersTabPanel = document.getElementById('ordersTabPanel');
+    const receiptsTabPanel = document.getElementById('receiptsTabPanel');
+    const btnOrders = document.getElementById('pxNlTabOrders');
+    const btnReceipts = document.getElementById('pxNlTabReceipts');
+    const badgeOrders = document.getElementById('pxNlBadgeOrders');
+    const badgeReceipts = document.getElementById('pxNlBadgeReceipts');
     const orderPager = setupPagedRows('.order-row', 'orders', 'ordersNoResultsRow', searchInput);
     const receiptPager = setupPagedRows('.receipt-row', 'receipts', 'receiptsNoResultsRow', searchInput);
+
+    const switchExportTab = (tab) => {
+        const isOrders = tab === 'orders';
+        const activeCls = 'pxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const inactiveCls = 'pxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        if (ordersTabPanel) ordersTabPanel.classList.toggle('hidden', !isOrders);
+        if (receiptsTabPanel) receiptsTabPanel.classList.toggle('hidden', isOrders);
+        if (orderStatusInput) orderStatusInput.classList.toggle('hidden', !isOrders);
+        if (receiptStatusInput) receiptStatusInput.classList.toggle('hidden', isOrders);
+        if (btnOrders) {
+            btnOrders.className = isOrders ? activeCls : inactiveCls;
+            btnOrders.setAttribute('aria-selected', isOrders ? 'true' : 'false');
+        }
+        if (btnReceipts) {
+            btnReceipts.className = !isOrders ? activeCls : inactiveCls;
+            btnReceipts.setAttribute('aria-selected', !isOrders ? 'true' : 'false');
+        }
+        if (badgeOrders) badgeOrders.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isOrders ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        if (badgeReceipts) badgeReceipts.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isOrders ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+    };
+    document.querySelectorAll('.pxnl-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchExportTab(btn.dataset.tab || 'orders'));
+    });
     const filter = () => {
         const query = searchInput ? searchInput.value : '';
         const orderStatus = orderStatusInput ? orderStatusInput.value : 'Tất cả';
@@ -736,16 +745,28 @@ const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
     if (searchForm) {
         searchForm.addEventListener('submit', event => {
             event.preventDefault();
-            filter();
+            if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', filter);
+    } else {
+        filter();
+    }
         });
     }
     if (receiptForm) {
         receiptForm.addEventListener('submit', event => {
             event.preventDefault();
-            filter();
+            if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', filter);
+    } else {
+        filter();
+    }
         });
     }
-    filter();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', filter);
+    } else {
+        filter();
+    }
 })();
 
 (() => {

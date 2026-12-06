@@ -14,9 +14,45 @@ class mPhieuXuatNL {
         $this->conn = Database::getInstance()->getConnection();
     }
 
+    private function resolveVt03WarehouseScope(): array {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+        $user = $_SESSION['user'] ?? null;
+        if (!is_array($user)) {
+            return ['scoped' => false, 'maKho' => null];
+        }
+        $maVaiTro = trim((string)($user['maVaiTro'] ?? ''));
+        if ($maVaiTro !== 'VT03') {
+            return ['scoped' => false, 'maKho' => null];
+        }
+        if (array_key_exists('maKho', $user)) {
+            $maKho = $user['maKho'] !== null ? trim((string)$user['maKho']) : '';
+            return ['scoped' => true, 'maKho' => ($maKho !== '' ? $maKho : null)];
+        }
+        $maNV = trim((string)($user['maNV'] ?? ''));
+        if ($maNV !== '') {
+            $stmt = $this->conn->prepare('SELECT maKho FROM nhanvien WHERE maNV = :maNV LIMIT 1');
+            $stmt->execute([':maNV' => $maNV]);
+            $dbKho = $stmt->fetchColumn();
+            $maKho = ($dbKho !== false && $dbKho !== null) ? trim((string)$dbKho) : '';
+            return ['scoped' => true, 'maKho' => ($maKho !== '' ? $maKho : null)];
+        }
+        return ['scoped' => true, 'maKho' => null];
+    }
+
     public function selectAllLenhDieuPhoiXuat(string $search = '', string $status = 'Tất cả'): array {
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return [];
+        }
+
         $where = ["p.loaiYeuCau = 'Xuất nguyên liệu'"];
         $params = [];
+        if ($scope['scoped']) {
+            $where[] = 'l.maKho = :vt03Kho';
+            $params[':vt03Kho'] = $scope['maKho'];
+        }
         $valid = ['Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)', 'Đã hủy'];
         if (in_array($status, $valid, true)) {
             $where[] = 'l.trangThai = :status';
@@ -58,6 +94,18 @@ class mPhieuXuatNL {
     }
 
     public function selectChiTietDieuPhoiXuat(string $id): ?array {
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return null;
+        }
+
+        $params = [':id' => $id];
+        $whereScope = '';
+        if ($scope['scoped']) {
+            $whereScope = ' AND l.maKho = :vt03Kho';
+            $params[':vt03Kho'] = $scope['maKho'];
+        }
+
         $sql = 'SELECT l.*, p.xuongYeuCau AS donViYeuCau, p.lyDoXuat, p.nguoiYeuCau, k.tenKho,
                 (SELECT GROUP_CONCAT(DISTINCT ks.tenKho ORDER BY ks.tenKho SEPARATOR \' / \')
                  FROM chitietdieuphoixuat d2
@@ -69,14 +117,28 @@ class mPhieuXuatNL {
             JOIN phieuyeucauxuat p ON p.maPhieuYeuCau = l.maPhieuYeuCau
             LEFT JOIN kho k ON k.maKho = l.maKho
             LEFT JOIN nhanvien nv ON nv.maNV = l.nguoiDieuPhoi
-            WHERE l.maLenh = :id AND p.loaiYeuCau = \'Xuất nguyên liệu\'';
+            WHERE l.maLenh = :id AND p.loaiYeuCau = \'Xuất nguyên liệu\'' . $whereScope;
         $st = $this->conn->prepare($sql);
-        $st->execute([':id' => $id]);
+        $st->execute($params);
         $r = $st->fetch(PDO::FETCH_ASSOC);
         return $r ?: null;
     }
 
     public function selectDanhSachChiTietXuat(string $id): array {
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return [];
+        }
+
+        $params = [':id' => $id];
+        $joinScope = '';
+        $whereScope = '';
+        if ($scope['scoped']) {
+            $joinScope = ' JOIN lenhdieuphoixuat ldp_sc ON ldp_sc.maLenh = d.maLenh';
+            $whereScope = ' AND ldp_sc.maKho = :vt03Kho';
+            $params[':vt03Kho'] = $scope['maKho'];
+        }
+
         $sql = "SELECT d.maChiTiet, d.maLoNL AS maLo, d.maViTri, d.soLuongPhanBo AS soLuongDuKien,
                 n.maNL, n.tenNL, n.donViTinh, l.hanSuDung, l.trangThai AS trangThaiLo,
                 v.day, v.ke, v.tang, v.maKho, k.tenKho,
@@ -99,22 +161,31 @@ class mPhieuXuatNL {
                       AND c3.maLoNL = d.maLoNL
                       AND c3.maViTri = d.maViTri
                 ) AS lyDoDong
-            FROM chitietdieuphoixuat d
+            FROM chitietdieuphoixuat d{$joinScope}
             JOIN longuyenlieu l ON l.maLoNL = d.maLoNL
             JOIN nguyenlieu n ON n.maNL = l.maNL
             JOIN vitrikho v ON v.maViTri = d.maViTri
             JOIN kho k ON k.maKho = v.maKho
             LEFT JOIN tonkho t ON t.maLoNL = d.maLoNL AND t.maViTri = d.maViTri
-            WHERE d.maLenh = :id
+            WHERE d.maLenh = :id{$whereScope}
             ORDER BY l.hanSuDung ASC, l.ngaySanXuat ASC, d.maLoNL ASC, d.maViTri ASC";
         $st = $this->conn->prepare($sql);
-        $st->execute([':id' => $id]);
+        $st->execute($params);
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function selectAllPhieuXuat(string $search = '', string $status = 'Tất cả'): array {
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return [];
+        }
+
         $where = ["p.loaiYeuCau = 'Xuất nguyên liệu'"];
         $params = [];
+        if ($scope['scoped']) {
+            $where[] = 'x.maKho = :vt03Kho';
+            $params[':vt03Kho'] = $scope['maKho'];
+        }
         if ($status === 'Hoàn tất') {
             $where[] = 'x.trangThai = :status';
             $where[] = "l.trangThai = 'Hoàn tất xuất kho'";
@@ -178,6 +249,10 @@ class mPhieuXuatNL {
             $order = $st->fetch(PDO::FETCH_ASSOC);
             if (!$order) {
                 throw new DomainException('Không tìm thấy lệnh điều phối xuất nguyên liệu.');
+            }
+            $scope = $this->resolveVt03WarehouseScope();
+            if ($scope['scoped'] && ($scope['maKho'] === null || $order['maKho'] !== $scope['maKho'])) {
+                throw new DomainException('Lệnh điều phối này không thuộc kho được phân công cho bạn.');
             }
             if ($order['trangThai'] !== 'Chờ xuất kho') {
                 throw new DomainException('Lệnh này đã được xử lý hoặc không còn ở trạng thái Chờ xuất kho.');

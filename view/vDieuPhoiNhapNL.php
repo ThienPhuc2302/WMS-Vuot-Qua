@@ -34,11 +34,11 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             <nav id="dpTopBreadcrumb" aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>Quản lý Nguyên liệu</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span id="dpBreadcrumbCurrentList" class="text-slate-800 font-semibold">Điều phối nhập nguyên liệu</span>
+                <span id="dpBreadcrumbCurrentList" class="font-semibold text-slate-800">Điều phối nhập nguyên liệu</span>
                 <span id="dpBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
-                <span id="dpBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
+                <span id="dpBreadcrumbDetailMa" class="hidden font-semibold text-slate-800"></span>
             </nav>
-            <h1 class="text-xl font-bold text-slate-900">Điều phối nhập nguyên liệu</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Điều phối nhập nguyên liệu</h1>
             <p class="text-sm text-slate-500 mt-1">
                 Tiếp nhận lô nguyên liệu đạt kiểm định QC và phân bổ vào kho bảo quản tương thích (Kho khô / Kho mát / Kho lạnh)
             </p>
@@ -59,14 +59,14 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
                 <div class="flex items-center gap-1 -mb-px" role="tablist">
                     <button type="button" id="dpTabRequests" data-tab="requests" role="tab" aria-selected="true"
-                        class="dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer">
+                        class="dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
                         <i class="fa-solid fa-list-check text-sm"></i>
                         <span>Phiếu yêu cầu chờ điều phối</span>
                         <span id="dpTabCountRequests" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">0</span>
                     </button>
 
                     <button type="button" id="dpTabOrders" data-tab="orders" role="tab" aria-selected="false"
-                        class="dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer">
+                        class="dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
                         <i class="fa-solid fa-clock-rotate-left text-sm"></i>
                         <span>Lệnh điều phối đã ban hành</span>
                         <span id="dpTabCountOrders" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums">0</span>
@@ -122,7 +122,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3.5 gap-2">
                         <div class="flex items-center gap-2.5">
                             <i class="fa-solid fa-file-invoice text-amber-600 text-base"></i>
-                            <h3 class="text-base font-bold text-slate-900">Chi Tiết Phiếu Yêu Cầu Nhập</h3>
+                            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">CHI TIẾT PHIẾU YÊU CẦU NHẬP</h2>
                         </div>
                     </div>
 
@@ -136,10 +136,10 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
 
             <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200/80 shadow-sm flex flex-col">
                 <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
-                    <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">
                         <i class="fa-solid fa-warehouse text-amber-600"></i>
-                        Kho Tiếp Nhận Đang Hoạt Động
-                    </h3>
+                        <span>KHO TIẾP NHẬN ĐANG HOẠT ĐỘNG</span>
+                    </h2>
                     <span id="dpWarehouseCountLabel" class="text-xs font-medium text-slate-500">
                         <?= count($dsKhoHoatDong) ?> kho khả dụng
                     </span>
@@ -154,9 +154,9 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
                     <i class="fa-solid fa-boxes-stacked text-amber-600 text-base"></i>
-                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">
+                    <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">
                         DANH SÁCH LÔ NGUYÊN LIỆU CẦN PHÂN BỔ KHO TIẾP NHẬN
-                    </h3>
+                    </h2>
                 </div>
                 <span id="dpLotHeaderMeta" class="text-xs text-slate-500"></span>
             </div>
@@ -337,6 +337,18 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         setTimeout(() => toast.remove(), 4500);
     }
 
+    function getKhoPendingCap(kho) {
+        return Math.max(0, Number(kho && kho.sucChuaChoNhap ? kho.sucChuaChoNhap : 0) || 0);
+    }
+
+    function getKhoFreeCap(kho) {
+        if (!kho) return 0;
+        if (kho.sucChuaConLai !== undefined && kho.sucChuaConLai !== null) {
+            return Math.max(0, Number(kho.sucChuaConLai) || 0);
+        }
+        return Math.max(0, (Number(kho.sucChuaToiDa) || 0) - (Number(kho.sucChuaHienTai) || 0) - getKhoPendingCap(kho));
+    }
+
     // ==================== 1. RENDER CARD SỨC CHỨA KHO TIẾP NHẬN ====================
     function renderWarehouseCapacityCards() {
         const container = document.getElementById('dpWarehouseCapacityList');
@@ -354,8 +366,9 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         container.innerHTML = warehouses.map(kho => {
             const maxCap = Number(kho.sucChuaToiDa) || 0;
             const curCap = Number(kho.sucChuaHienTai) || 0;
-            const freeCap = Math.max(0, maxCap - curCap);
-            const pct = maxCap > 0 ? Math.min(100, Math.round((curCap / maxCap) * 100)) : 0;
+            const pendingCap = getKhoPendingCap(kho);
+            const freeCap = getKhoFreeCap(kho);
+            const pct = maxCap > 0 ? Math.min(100, Math.round(((curCap + pendingCap) / maxCap) * 100)) : 0;
             const isKhoLoi = kho.loaiKho === 'Kho Hàng lỗi';
 
             let barColor = 'bg-emerald-500';
@@ -374,6 +387,9 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                                 ${escapeHtml(kho.maKho)} • ${escapeHtml(kho.loaiKho)}
                                 ${kho.dieuKienBaoQuan ? ` • <span class="font-medium text-amber-800">${escapeHtml(kho.dieuKienBaoQuan)}</span>` : ''}
                             </div>
+                            <div class="text-[11px] text-slate-500 mt-1 truncate" title="${escapeHtml(kho.nguoiPhuTrachKho || 'Chưa phân công')}">
+                                <i class="fa-regular fa-user text-slate-400 mr-1"></i>Phụ trách: <span class="font-medium text-slate-700">${escapeHtml(kho.nguoiPhuTrachKho || 'Chưa phân công')}</span>
+                            </div>
                         </div>
                         <div class="text-right shrink-0">
                             <span class="text-[11px] font-medium text-slate-500 block">Còn trống</span>
@@ -384,7 +400,10 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                         <div class="h-full ${barColor} rounded-full transition-all" style="width: ${pct}%"></div>
                     </div>
                     <div class="flex items-center justify-between text-xs text-slate-500">
-                        <span>Đã dùng: <span class="font-medium text-slate-700 tabular-nums">${formatNumberVN(curCap)}</span> / <span class="tabular-nums">${formatNumberVN(maxCap)}</span></span>
+                        <span>
+                            Đã dùng: <span class="font-medium text-slate-700 tabular-nums">${formatNumberVN(curCap)}</span> / <span class="tabular-nums">${formatNumberVN(maxCap)}</span>
+                            ${pendingCap > 0 ? ` • <span class="text-amber-700 font-medium">Chờ nhập: <span class="tabular-nums">${formatNumberVN(pendingCap)}</span></span>` : ''}
+                        </span>
                         <span class="font-medium text-slate-600 tabular-nums">${pct}%</span>
                     </div>
                 </div>
@@ -466,18 +485,18 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         const searchInp = document.getElementById('dpSearchInput');
 
         if (tabName === 'requests') {
-            btnReq.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer';
+            btnReq.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
             btnReq.setAttribute('aria-selected', 'true');
-            btnOrd.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer';
+            btnOrd.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
             btnOrd.setAttribute('aria-selected', 'false');
 
             selReq.classList.remove('hidden');
             selOrd.classList.add('hidden');
             searchInp.placeholder = 'Tìm mã phiếu, mã lô, nguyên liệu, NCC...';
         } else {
-            btnOrd.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer';
+            btnOrd.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
             btnOrd.setAttribute('aria-selected', 'true');
-            btnReq.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer';
+            btnReq.className = 'dp-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
             btnReq.setAttribute('aria-selected', 'false');
 
             selOrd.classList.remove('hidden');
@@ -657,7 +676,10 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                         <td class="py-3.5 px-4 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">${escapeHtml(ldp.maLenhDieuPhoi)}</td>
                         <td class="py-3.5 px-3 font-mono text-xs font-semibold text-amber-800 whitespace-nowrap">${escapeHtml(ldp.maLoNL)}</td>
                         <td class="py-3.5 px-4">${escapeHtml(`${ldp.maNL || ''} - ${ldp.tenNL || ''}`)}</td>
-                        <td class="py-3.5 px-3 font-medium whitespace-nowrap">${escapeHtml(ldp.tenKho || ldp.maKhoTiepNhan)}</td>
+                        <td class="py-3.5 px-3 whitespace-nowrap">
+                            <div class="font-medium text-slate-800">${escapeHtml(ldp.tenKho || ldp.maKhoTiepNhan)}</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5"><i class="fa-regular fa-user text-slate-400 mr-1"></i>${escapeHtml(ldp.nguoiPhuTrachKho || 'Chưa phân công')}</div>
+                        </td>
                         <td class="py-3.5 px-3 text-right font-bold tabular-nums whitespace-nowrap">
                             ${formatNumberVN(ldp.soLuongPhanBo)} ${escapeHtml(ldp.donViTinh || '')}
                         </td>
@@ -683,7 +705,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
 
         (window.wmsData.warehouses || []).forEach(kho => {
             const compatible = isKhoCompatibleWithLot(kho, lo);
-            const freeCap = Math.max(0, (Number(kho.sucChuaToiDa) || 0) - (Number(kho.sucChuaHienTai) || 0));
+            const freeCap = getKhoFreeCap(kho);
             const isSelected = Boolean(selectedMaKho && selectedMaKho === kho.maKho);
             const isTaken = !isSelected && excludeKhos.includes(kho.maKho);
 
@@ -771,14 +793,14 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             const qtyInp = aRow ? aRow.querySelector('.dp-alloc-qty') : null;
             if (qtyInp && !qtyInp.disabled) {
                 const khoObj = (window.wmsData.warehouses || []).find(k => k.maKho === cur);
-                const freeCap = khoObj ? Math.max(0, (Number(khoObj.sucChuaToiDa) || 0) - (Number(khoObj.sucChuaHienTai) || 0)) : Number(lo.soLuongLo);
+                const freeCap = khoObj ? getKhoFreeCap(khoObj) : Number(lo.soLuongLo);
                 const maxAllowed = Math.max(0.01, Math.min(Number(lo.soLuongLo) || 0, freeCap));
                 qtyInp.setAttribute('max', String(maxAllowed));
             }
         });
 
         const compatibleCount = (window.wmsData.warehouses || []).filter(k =>
-            isKhoCompatibleWithLot(k, lo) && ((Number(k.sucChuaToiDa) || 0) - (Number(k.sucChuaHienTai) || 0)) > 0
+            isKhoCompatibleWithLot(k, lo) && getKhoFreeCap(k) > 0
         ).length;
 
         const btnSplit = row.querySelector('.dp-btn-split-lot');
@@ -799,7 +821,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
     function createAllocationRowHtml(lo, maKho = '', soLuong = 0, isFirst = true, disabled = false, excludeKhos = []) {
         const totalLot = Number(lo.soLuongLo) || 0;
         const khoObj = (window.wmsData.warehouses || []).find(k => k.maKho === maKho);
-        const freeCap = khoObj ? Math.max(0, (Number(khoObj.sucChuaToiDa) || 0) - (Number(khoObj.sucChuaHienTai) || 0)) : totalLot;
+        const freeCap = khoObj ? getKhoFreeCap(khoObj) : totalLot;
         const maxAttr = Math.max(0.01, Math.min(totalLot, freeCap));
 
         return `
@@ -808,7 +830,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                     class="dp-warehouse-select flex-1 min-w-0 px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-lg ${disabled ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-800'} focus:outline-none focus:border-amber-500">
                     ${buildWarehouseOptionsForLot(lo, maKho, excludeKhos)}
                 </select>
-                <input type="number" step="0.01" min="0.01" max="${maxAttr}" value="${soLuong}" ${disabled ? 'disabled' : ''}
+                <input type="number" step="0.01" min="0.01" max="${maxAttr}" value="${(soLuong !== '' && soLuong !== null && Number(soLuong) > 0) ? soLuong : ''}" placeholder="Nhập SL" ${disabled ? 'disabled' : ''}
                     class="dp-alloc-qty w-24 shrink-0 px-2 py-1.5 text-xs font-bold text-right border border-slate-300 rounded-lg ${disabled ? 'bg-slate-100 text-slate-600' : 'bg-white text-slate-900'} focus:outline-none focus:border-amber-500 tabular-nums">
                 ${disabled ? '' : (isFirst ? `
                     <button type="button" title="Tách lượng nhập vào thêm kho khác"
@@ -848,7 +870,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             const aRow = inp.closest('.dp-alloc-row');
             const sel = aRow ? aRow.querySelector('.dp-warehouse-select') : null;
             const khoObj = sel ? (window.wmsData.warehouses || []).find(k => k.maKho === sel.value) : null;
-            const freeCap = khoObj ? Math.max(0, (Number(khoObj.sucChuaToiDa) || 0) - (Number(khoObj.sucChuaHienTai) || 0)) : totalLot;
+            const freeCap = khoObj ? getKhoFreeCap(khoObj) : totalLot;
 
             if (Number.isNaN(val) || val <= 0) {
                 showToast(`Lô ${lo.maLoNL}: Số lượng phân bổ phải lớn hơn 0 (không được nhập số âm hoặc bằng 0).`, 'error');
@@ -880,7 +902,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         const remainLot = Math.max(0, Number((totalLot - otherAllocated).toFixed(2)));
         const khoObj = (window.wmsData.warehouses || []).find(k => k.maKho === sel.value);
         const freeCap = khoObj
-            ? Math.max(0, (Number(khoObj.sucChuaToiDa) || 0) - (Number(khoObj.sucChuaHienTai) || 0))
+            ? getKhoFreeCap(khoObj)
             : remainLot;
 
         const suggested = Number(Math.min(remainLot, freeCap).toFixed(2));
@@ -937,17 +959,17 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                     const nextKho = (window.wmsData.warehouses || [])
                         .filter(k =>
                             isKhoCompatibleWithLot(k, lo) &&
-                            ((Number(k.sucChuaToiDa) || 0) - (Number(k.sucChuaHienTai) || 0)) > 0 &&
+                            getKhoFreeCap(k) > 0 &&
                             !chosenKhos.includes(k.maKho)
                         )
-                        .sort((a, b) => ((Number(b.sucChuaToiDa) - Number(b.sucChuaHienTai)) - (Number(a.sucChuaToiDa) - Number(a.sucChuaHienTai))))[0];
+                        .sort((a, b) => (getKhoFreeCap(b) - getKhoFreeCap(a)))[0];
 
                     if (!nextKho) {
                         showToast('Không còn kho tương thích điều kiện bảo quản thứ 2 để tách lô.', 'info');
                         return;
                     }
 
-                    const nextKhoFree = Math.max(0, (Number(nextKho.sucChuaToiDa) || 0) - (Number(nextKho.sucChuaHienTai) || 0));
+                    const nextKhoFree = getKhoFreeCap(nextKho);
                     const defaultSplitQty = Number(Math.min(remain, nextKhoFree).toFixed(2));
 
                     const temp = document.createElement('div');
@@ -1029,10 +1051,15 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
         container.querySelectorAll('.dp-alloc-row').forEach(aRow => {
             const sel = aRow.querySelector('.dp-warehouse-select');
             const inp = aRow.querySelector('.dp-alloc-qty');
-            const val = Number(inp ? inp.value : 0);
+            const rawStr = inp ? String(inp.value).trim() : '';
+            const val = rawStr === '' ? NaN : Number(rawStr);
 
             if (inp) {
                 inp.classList.remove('border-rose-500', 'bg-rose-50', 'text-rose-700');
+            }
+
+            if (rawStr === '') {
+                return;
             }
 
             if (Number.isNaN(val) || val <= 0) {
@@ -1049,7 +1076,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             const maKho = sel ? sel.value : '';
             const khoObj = (window.wmsData.warehouses || []).find(k => k.maKho === maKho);
             if (khoObj) {
-                const freeCap = Math.max(0, (Number(khoObj.sucChuaToiDa) || 0) - (Number(khoObj.sucChuaHienTai) || 0));
+                const freeCap = getKhoFreeCap(khoObj);
                 const totalAllocatedToKho = usedTotals[maKho] || 0;
                 if (val > freeCap + 0.001) {
                     if (inp) inp.classList.add('border-rose-500', 'bg-rose-50', 'text-rose-700');
@@ -1263,6 +1290,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
     }
 
     function renderAll() {
+        updateTabBadges();
         const listEl = document.getElementById('dpListSection');
         const detailEl = document.getElementById('dpDetailViewWrapper');
         const bcList = document.getElementById('dpBreadcrumbCurrentList');
@@ -1289,7 +1317,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             if (listEl) listEl.classList.remove('hidden');
 
             if (bcList) {
-                bcList.className = 'text-slate-800 font-semibold';
+                bcList.className = 'font-semibold text-slate-800';
                 bcList.onclick = null;
             }
             if (bcSep) bcSep.classList.add('hidden');
@@ -1366,7 +1394,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                     return;
                 }
 
-                const freeCap = Math.max(0, (Number(khoObj.sucChuaToiDa) || 0) - (Number(khoObj.sucChuaHienTai) || 0)) - (usedCapacitySession[maKho] || 0);
+                const freeCap = getKhoFreeCap(khoObj) - (usedCapacitySession[maKho] || 0);
                 if (qty > freeCap + 0.001) {
                     validationError = `Sức chứa còn lại của ${khoObj.tenKho} (${formatNumberVN(Math.max(0, freeCap))}) không đủ cho số lượng ${formatNumberVN(qty)}. Vui lòng chọn kho khác hoặc tách lượng nhập.`;
                     row.classList.add('bg-red-50');

@@ -14,7 +14,37 @@ class cPhieuXuatNL {
         $this->model = new mPhieuXuatNL();
     }
 
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN007)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN007'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $search = trim((string)($_GET['search'] ?? ''));
         $status = trim((string)($_GET['status'] ?? 'Tất cả'));
         if (!in_array($status, ['Tất cả', 'Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'], true)) {
@@ -48,9 +78,8 @@ class cPhieuXuatNL {
             exit;
         }
 
-        $perm = $_SESSION['permissions']['CN007'] ?? [];
-        if (empty($perm['them'])) {
-            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Bạn không có quyền lập phiếu xuất nguyên liệu.'];
+        if (!$this->checkPermission('them')) {
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Bạn không có quyền lập phiếu xuất nguyên liệu (CN007).'];
             header('Location: index.php?page=vPhieuXuatNL');
             exit;
         }
@@ -73,7 +102,7 @@ class cPhieuXuatNL {
             $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => $e->getMessage()];
         } catch (Throwable $e) {
             error_log('CN007_ISSUE_ERROR: ' . $e->getMessage());
-            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Không thể lưu phiếu xuất. Dữ liệu tồn kho được giữ nguyên; hãy tải lại và kiểm tra.'];
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Không thể lưu phiếu xuất: ' . $e->getMessage()];
         }
 
         $q = ['page' => 'vPhieuXuatNL'];

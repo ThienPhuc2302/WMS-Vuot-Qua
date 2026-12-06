@@ -18,8 +18,42 @@ class cKiemDinhNL
         $this->model = new mKiemDinhNL();
     }
 
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN017)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN017'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'save') {
+            return !empty($cnPerm['them']) || !empty($cnPerm['duyet']);
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
     public function index()
     {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $tuKhoa = isset($_GET['q']) && is_string($_GET['q'])
             ? trim($_GET['q'])
             : '';
@@ -94,20 +128,13 @@ class cKiemDinhNL
             ], 405);
         }
 
-        $user = $_SESSION['user'] ?? [];
-        $maVaiTro = (string)($user['maVaiTro'] ?? '');
-        $tenVaiTro = (string)($user['vaiTro'] ?? '');
-        $quyenHopLe = ['VT05', 'QC', 'Bộ phận QC', 'KCS/QC', 'KCS'];
-
-        if (
-            (!in_array($maVaiTro, $quyenHopLe, true) && !in_array($tenVaiTro, $quyenHopLe, true))
-            || empty($user['maNV'])
-        ) {
+        if (!$this->checkPermission('save')) {
             $this->traJson([
                 'success' => false,
-                'message' => 'Chỉ tài khoản QC được xác nhận biên bản.'
+                'message' => 'Lỗi phân quyền (403): Bạn không có quyền xác nhận biên bản kiểm định nguyên liệu (CN017).'
             ], 403);
         }
+        $user = $_SESSION['user'] ?? [];
 
         $clientToken = $_POST['csrf_token'] ?? '';
         $sessionToken = $_SESSION['csrf_token'] ?? '';
@@ -150,7 +177,7 @@ class cKiemDinhNL
             error_log('KIEM_DINH_NL_SAVE: ' . $e->getMessage());
             $this->traJson([
                 'success' => false,
-                'message' => 'Không thể lưu biên bản do lỗi hệ thống. Chi tiết đã được ghi vào nhật ký PHP.'
+                'message' => 'Không thể lưu biên bản kiểm định nguyên liệu: ' . $e->getMessage()
             ], 500);
         }
     }

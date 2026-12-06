@@ -19,9 +19,48 @@ class mPhieuNhapNL {
     }
 
     /**
+     * Xác định ràng buộc phạm vi kho cho Nhân viên kho (VT03).
+     * VT01/VT02/VT06 không bị giới hạn kho; VT03 chỉ thao tác trong kho được phân công.
+     */
+    private function resolveVt03WarehouseScope(): array {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+        $user = $_SESSION['user'] ?? null;
+        if (!is_array($user)) {
+            return ['scoped' => false, 'maKho' => null];
+        }
+        $maVaiTro = trim((string)($user['maVaiTro'] ?? ''));
+        if ($maVaiTro !== 'VT03') {
+            return ['scoped' => false, 'maKho' => null];
+        }
+        if (array_key_exists('maKho', $user)) {
+            $maKho = $user['maKho'] !== null ? trim((string)$user['maKho']) : '';
+            return ['scoped' => true, 'maKho' => ($maKho !== '' ? $maKho : null)];
+        }
+        $maNV = trim((string)($user['maNV'] ?? ''));
+        if ($maNV !== '') {
+            $stmt = $this->conn->prepare("SELECT maKho FROM nhanvien WHERE maNV = :maNV LIMIT 1");
+            $stmt->execute([':maNV' => $maNV]);
+            $dbKho = $stmt->fetchColumn();
+            $maKho = ($dbKho !== false && $dbKho !== null) ? trim((string)$dbKho) : '';
+            return ['scoped' => true, 'maKho' => ($maKho !== '' ? $maKho : null)];
+        }
+        return ['scoped' => true, 'maKho' => null];
+    }
+
+    /**
      * Lấy danh sách Lệnh điều phối nhập nguyên liệu kèm chi tiết kệ đã nhập (nếu hoàn tất)
      */
     public function getDanhSachLenhDieuPhoi($tuKhoa = '', $maKhoFilter = '') {
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return [];
+        }
+        if ($scope['scoped'] && $maKhoFilter !== '' && $maKhoFilter !== $scope['maKho']) {
+            return [];
+        }
+
         $sql = "
             SELECT 
                 ldp.maLenhDieuPhoi,
@@ -29,6 +68,7 @@ class mPhieuNhapNL {
                 ldp.maLoNL,
                 ldp.maKhoTiepNhan,
                 k.tenKho,
+                k.loaiKho,
                 k.dieuKienBaoQuan,
                 ldp.soLuongPhanBo,
                 ldp.ngayDieuPhoi,
@@ -78,6 +118,11 @@ class mPhieuNhapNL {
             $params[':kw2'] = $kw;
             $params[':kw3'] = $kw;
             $params[':kw4'] = $kw;
+        }
+
+        if ($scope['scoped']) {
+            $sql .= " AND ldp.maKhoTiepNhan = :vt03Kho";
+            $params[':vt03Kho'] = $scope['maKho'];
         }
 
         if ($maKhoFilter !== '') {
@@ -134,11 +179,24 @@ class mPhieuNhapNL {
      * Lấy danh sách ô kệ thuộc Kho NVL và Kho Hàng lỗi (để phục vụ cả lệnh điều phối hàng không đạt QC)
      */
     public function getViTriKhoKhaDung() {
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return [];
+        }
+
+        $params = [];
+        $whereScope = '';
+        if ($scope['scoped']) {
+            $whereScope = " AND vt.maKho = :vt03Kho";
+            $params[':vt03Kho'] = $scope['maKho'];
+        }
+
         $sql = "
             SELECT 
                 vt.maViTri,
                 vt.maKho,
                 k.tenKho,
+                k.loaiKho,
                 vt.day,
                 vt.ke,
                 vt.tang,
@@ -151,9 +209,9 @@ class mPhieuNhapNL {
             INNER JOIN kho k ON vt.maKho = k.maKho
             LEFT JOIN tonkho tk ON tk.maViTri = vt.maViTri
             WHERE k.loaiKho IN ('Kho NVL', 'Kho Hàng lỗi')
-              AND k.trangThai = 'Hoạt động'
+              AND k.trangThai = 'Hoạt động'{$whereScope}
             GROUP BY 
-                vt.maViTri, vt.maKho, k.tenKho, vt.day, vt.ke, vt.tang,
+                vt.maViTri, vt.maKho, k.tenKho, k.loaiKho, vt.day, vt.ke, vt.tang,
                 vt.sucChuaKhaDung, vt.trangThaiSuDung, vt.trangThaiChuaHang
             ORDER BY 
                 (vt.trangThaiChuaHang = 'Khả dụng' AND vt.trangThaiSuDung <> 'Đầy') DESC,
@@ -162,7 +220,7 @@ class mPhieuNhapNL {
                 vt.maViTri ASC
         ";
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute();
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -172,6 +230,18 @@ class mPhieuNhapNL {
     public function getChiTietPhieuNhap($maPNK) {
         if ($maPNK === '') {
             throw new Exception("Thiếu mã phiếu nhập kho cần tra cứu.");
+        }
+
+        $scope = $this->resolveVt03WarehouseScope();
+        if ($scope['scoped'] && $scope['maKho'] === null) {
+            return null;
+        }
+
+        $params = [':maPNK' => $maPNK];
+        $whereScope = '';
+        if ($scope['scoped']) {
+            $whereScope = " AND ldp.maKhoTiepNhan = :vt03Kho";
+            $params[':vt03Kho'] = $scope['maKho'];
         }
 
         $sql = "
@@ -207,11 +277,11 @@ class mPhieuNhapNL {
             LEFT JOIN nhanvien nvLap ON pnk.nguoiLap = nvLap.maNV
             LEFT JOIN nhanvien nvDP ON ldp.nguoiDieuPhoi = nvDP.maNV
             WHERE pnk.maPNK = :maPNK
-              AND ldp.maLoNL IS NOT NULL
+              AND ldp.maLoNL IS NOT NULL{$whereScope}
             LIMIT 1
         ";
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':maPNK' => $maPNK]);
+        $stmt->execute($params);
         $header = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$header) {
@@ -377,7 +447,7 @@ class mPhieuNhapNL {
 
             // 1. Khóa Lệnh điều phối nhập
             $stmtLenh = $this->conn->prepare("
-                SELECT ldp.*, lnl.maNL, nl.tenNL, nl.donViTinh, k.tenKho, k.trangThai AS trangThaiKho
+                SELECT ldp.*, lnl.maNL, nl.tenNL, nl.donViTinh, k.tenKho, k.loaiKho, k.trangThai AS trangThaiKho
                 FROM lenhdieuphoinhap ldp
                 INNER JOIN longuyenlieu lnl ON ldp.maLoNL = lnl.maLoNL
                 INNER JOIN nguyenlieu nl ON lnl.maNL = nl.maNL
@@ -391,14 +461,19 @@ class mPhieuNhapNL {
             if (!$lenh || empty($lenh['maLoNL'])) {
                 throw new Exception("Không tìm thấy lệnh điều phối nhập nguyên liệu '{$maLenh}'.");
             }
+            $scope = $this->resolveVt03WarehouseScope();
+            if ($scope['scoped'] && ($scope['maKho'] === null || $lenh['maKhoTiepNhan'] !== $scope['maKho'])) {
+                throw new Exception("Từ chối truy cập: Lệnh '{$maLenh}' thuộc '{$lenh['tenKho']}', không thuộc kho được phân công cho bạn.");
+            }
             if (($lenh['trangThaiKho'] ?? '') !== 'Hoạt động') {
                 throw new Exception("Kho tiếp nhận '{$lenh['tenKho']}' đang ở trạng thái '{$lenh['trangThaiKho']}', không thể lập phiếu nhập.");
             }
             if ($lenh['trangThai'] !== 'Chờ nhập kho') {
                 throw new Exception("Lệnh '{$maLenh}' đã được xử lý trước đó (Trạng thái: {$lenh['trangThai']}).");
             }
-            if ($lenh['maKhoTiepNhan'] === 'KHO_LOI_01' && $slHongCachLy > 0) {
-                throw new Exception("Lệnh điều phối đã chỉ định thẳng vào Kho Hàng Lỗi (KHO_LOI_01), không cần nhập riêng số lượng hàng hỏng tách cách ly.");
+            $isKhoLoiTarget = (($lenh['loaiKho'] ?? '') === 'Kho Hàng lỗi');
+            if ($isKhoLoiTarget && $slHongCachLy > 0) {
+                throw new Exception("Lệnh điều phối đã chỉ định thẳng vào {$lenh['tenKho']} ({$lenh['maKhoTiepNhan']}), không cần nhập riêng số lượng hàng hỏng tách cách ly.");
             }
 
             $soLuongPhanBo = round((float)$lenh['soLuongPhanBo'], 2);
@@ -495,7 +570,6 @@ class mPhieuNhapNL {
 
             $updatedShelves = [];
             $chiTietKeOut   = [];
-            $isKhoLoiTarget = ($lenh['maKhoTiepNhan'] === 'KHO_LOI_01');
 
             foreach ($keHopLe as $maViTri => $soLuongXepKe) {
                 $maChiTiet = $this->generateNextCode('chitietphieunhap', 'maChiTiet', $prefixCTPN, 3);
@@ -506,7 +580,7 @@ class mPhieuNhapNL {
                     ':soLuongNhap' => $soLuongXepKe
                 ]);
 
-                // Nếu lệnh điều phối thẳng vào KHO_LOI_01 -> khóa tồn 'Chờ hủy'
+                // Nếu lệnh điều phối thẳng vào Kho Hàng lỗi -> khóa tồn 'Chờ hủy'
                 $this->upsertTonKhoNL(
                     $lenh['maLoNL'],
                     $maViTri,
@@ -522,17 +596,18 @@ class mPhieuNhapNL {
                 ];
             }
 
-            // 5. Nếu phát hiện hàng hỏng khi nhập kho thường -> Tách cách ly sang KHO_LOI_01
+            // 5. Nếu phát hiện hàng hỏng khi nhập kho thường -> Tách cách ly động sang Kho Hàng lỗi đang hoạt động
             $viTriCachLy = null;
             if ($slHongCachLy > 0) {
                 $stmtVTLoiList = $this->conn->prepare("
-                    SELECT vt.maViTri, vt.sucChuaKhaDung
+                    SELECT vt.maViTri, vt.maKho, vt.sucChuaKhaDung, k.tenKho, k.sucChuaToiDa, k.sucChuaHienTai
                     FROM vitrikho vt
                     INNER JOIN kho k ON vt.maKho = k.maKho
-                    WHERE vt.maKho = 'KHO_LOI_01'
+                    WHERE k.loaiKho = 'Kho Hàng lỗi'
                       AND k.trangThai = 'Hoạt động'
                       AND vt.trangThaiChuaHang = 'Khả dụng'
-                    ORDER BY vt.maViTri ASC
+                      AND vt.trangThaiSuDung <> 'Đầy'
+                    ORDER BY (vt.trangThaiSuDung = 'Trống') DESC, vt.maKho ASC, vt.maViTri ASC
                     FOR UPDATE
                 ");
                 $stmtVTLoiList->execute();
@@ -543,34 +618,38 @@ class mPhieuNhapNL {
                     $stmtDangChua->execute([':maViTri' => $cand['maViTri']]);
                     $dangChuaLoi = round(array_sum(array_map('floatval', $stmtDangChua->fetchAll(PDO::FETCH_COLUMN))), 2);
                     $trongLoi    = round((float)$cand['sucChuaKhaDung'] - $dangChuaLoi, 2);
-                    if ($trongLoi + 0.001 >= $slHongCachLy) {
+                    $trongKhoLoi = round((float)$cand['sucChuaToiDa'] - (float)$cand['sucChuaHienTai'], 2);
+                    if ($trongLoi + 0.001 >= $slHongCachLy && $trongKhoLoi + 0.001 >= $slHongCachLy) {
                         $vtLoi = $cand;
                         break;
                     }
                 }
 
                 if (!$vtLoi) {
-                    throw new Exception("Kho Hàng Lỗi & Cách Ly (KHO_LOI_01) không còn đủ vị trí trống để cách ly {$slHongCachLy} {$lenh['donViTinh']} hàng hỏng.");
+                    throw new Exception("Các Kho Hàng lỗi đang hoạt động không còn đủ vị trí trống để cách ly {$slHongCachLy} {$lenh['donViTinh']} hàng hỏng.");
                 }
 
                 $viTriCachLy = $vtLoi['maViTri'];
+                $maKhoCachLy = $vtLoi['maKho'];
                 $this->upsertTonKhoNL($lenh['maLoNL'], $viTriCachLy, $slHongCachLy, $slHongCachLy, 'Chờ hủy');
                 $updatedShelves[] = $this->capNhatTrangThaiViTri($viTriCachLy, $vtLoi['sucChuaKhaDung']);
 
-                $stmtKhoLoi = $this->conn->prepare("UPDATE kho SET sucChuaHienTai = sucChuaHienTai + :sl WHERE maKho = 'KHO_LOI_01'");
-                $stmtKhoLoi->execute([':sl' => $slHongCachLy]);
+                $stmtKhoLoi = $this->conn->prepare("UPDATE kho SET sucChuaHienTai = sucChuaHienTai + :sl WHERE maKho = :maKhoLoi");
+                $stmtKhoLoi->execute([
+                    ':sl'       => $slHongCachLy,
+                    ':maKhoLoi' => $maKhoCachLy
+                ]);
             }
 
-            // Điều chỉnh sức chứa hiện tại của kho tiếp nhận nếu thực nhập khác phân bổ ban đầu
-            $chenhLechGiuCho = $slThucNhap - $soLuongPhanBo;
-            if (abs($chenhLechGiuCho) > 0.001) {
+            // Cộng tăng sức chứa hiện tại của kho tiếp nhận bằng đúng số lượng thực nhập (khớp mPhieuNhapTP)
+            if ($slThucNhap > 0 && !empty($lenh['maKhoTiepNhan'])) {
                 $stmtAdjKho = $this->conn->prepare("
                     UPDATE kho
-                    SET sucChuaHienTai = GREATEST(0, sucChuaHienTai + :delta)
+                    SET sucChuaHienTai = sucChuaHienTai + :sl
                     WHERE maKho = :maKho
                 ");
                 $stmtAdjKho->execute([
-                    ':delta' => $chenhLechGiuCho,
+                    ':sl'    => $slThucNhap,
                     ':maKho' => $lenh['maKhoTiepNhan']
                 ]);
             }

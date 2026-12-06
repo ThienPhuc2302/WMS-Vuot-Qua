@@ -19,10 +19,41 @@ class cTonKho
     }
 
     /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN026)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN026'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    /**
      * Điều phối mặc định: hiển thị màn hình Báo cáo Tồn kho.
      */
     public function index(): void
     {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $filters = $this->resolveFilterParams($_GET);
         $reportData = $this->model->getBaoCaoTonKho($filters);
         $currentUser = $_SESSION['user'] ?? null;
@@ -38,6 +69,15 @@ class cTonKho
     public function filter(): void
     {
         header('Content-Type: application/json; charset=utf-8');
+
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Lỗi phân quyền: Bạn không có quyền xem báo cáo tồn kho (CN026)!',
+            ], JSON_UNESCAPED_UNICODE);
+            return;
+        }
 
         try {
             $filters = $this->resolveFilterParams($_GET);
@@ -61,6 +101,13 @@ class cTonKho
      */
     public function exportExcel(): void
     {
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Lỗi phân quyền: Bạn không có quyền xuất báo cáo tồn kho (CN026)!';
+            return;
+        }
+
         $filters = $this->resolveFilterParams($_GET);
         $data = $this->model->getBaoCaoTonKho($filters);
 
@@ -239,208 +286,159 @@ class cTonKho
         $files = [];
         $contentTypes = [
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
-    '
-    <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />',
-    '
-    <Default Extension="xml" ContentType="application/xml" />',
-    '
-    <Override PartName="/xl/workbook.xml"
-        ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml" />',
-    '
-    <Override PartName="/xl/styles.xml"
-        ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml" />',
-    ];
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+            '<Default Extension="xml" ContentType="application/xml"/>',
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>',
+        ];
 
-    $wbSheets = [];
-    $wbRels = [];
-    foreach ($sheets as $idx => $sheet) {
-    $num = $idx + 1;
-    $sheetName = htmlspecialchars($sheet['name'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
-    $contentTypes[] = '
-    <Override PartName="/xl/worksheets/sheet' . $num . '.xml"
-        ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" />';
-    $wbSheets[] = '
-    <sheet name="' . $sheetName . '" sheetId="' . $num . '" r:id="rId' . $num . '" />';
-    $wbRels[] = '
-    <Relationship Id="rId' . $num . '"
-        Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
-        Target="worksheets/sheet' . $num . '.xml" />';
-    $files["xl/worksheets/sheet{$num}.xml"] = $this->buildWorksheetXml($sheet['rows']);
+        $wbSheets = [];
+        $wbRels = [];
+        foreach ($sheets as $idx => $sheet) {
+            $num = $idx + 1;
+            $sheetName = htmlspecialchars($sheet['name'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $contentTypes[] = '<Override PartName="/xl/worksheets/sheet' . $num . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+            $wbSheets[] = '<sheet name="' . $sheetName . '" sheetId="' . $num . '" r:id="rId' . $num . '"/>';
+            $wbRels[] = '<Relationship Id="rId' . $num . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $num . '.xml"/>';
+            $files["xl/worksheets/sheet{$num}.xml"] = $this->buildWorksheetXml($sheet['rows']);
+        }
+        $stylesRelId = count($sheets) + 1;
+        $wbRels[] = '<Relationship Id="rId' . $stylesRelId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+        $contentTypes[] = '</Types>';
+
+        $files['[Content_Types].xml'] = implode('', $contentTypes);
+        $files['_rels/.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '</Relationships>';
+        $files['xl/workbook.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets>' . implode('', $wbSheets) . '</sheets>'
+            . '</workbook>';
+        $files['xl/_rels/workbook.xml.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . implode('', $wbRels)
+            . '</Relationships>';
+        $files['xl/styles.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<fonts count="2">'
+            . '<font><sz val="11"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="11"/><name val="Calibri"/></font>'
+            . '</fonts>'
+            . '<fills count="2">'
+            . '<fill><patternFill patternType="none"/></fill>'
+            . '<fill><patternFill patternType="gray125"/></fill>'
+            . '</fills>'
+            . '<borders count="1">'
+            . '<border><left/><right/><top/><bottom/><diagonal/></border>'
+            . '</borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="2">'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '</cellXfs>'
+            . '</styleSheet>';
+
+        return $this->packZipStore($files);
     }
-    $stylesRelId = count($sheets) + 1;
-    $wbRels[] = '
-    <Relationship Id="rId' . $stylesRelId . '"
-        Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml" />';
-    $contentTypes[] = '
-</Types>';
 
-$files['[Content_Types].xml'] = implode('', $contentTypes);
-$files['_rels/.rels'] = '
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-. '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-    . '
-    <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
-        Target="xl/workbook.xml" />'
-    . '
-</Relationships>';
-$files['xl/workbook.xml'] = '
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-. '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-    . '<sheets>' . implode('', $wbSheets) . '</sheets>'
-    . '</workbook>';
-$files['xl/_rels/workbook.xml.rels'] = '
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-. '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-    . implode('', $wbRels)
-    . '</Relationships>';
-$files['xl/styles.xml'] = '
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-. '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    . '<fonts count="2">
-        <font>
-            <sz val="11" />
-            <name val="Calibri" />
-        </font>
-        <font><b />
-            <sz val="11" />
-            <name val="Calibri" />
-        </font>
-    </fonts>'
-    . '<fills count="2">
-        <fill>
-            <patternFill patternType="none" />
-        </fill>
-        <fill>
-            <patternFill patternType="gray125" />
-        </fill>
-    </fills>'
-    . '<borders count="1">
-        <border>
-            <left />
-            <right />
-            <top />
-            <bottom />
-            <diagonal />
-        </border>
-    </borders>'
-    . '<cellStyleXfs count="1">
-        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" />
-    </cellStyleXfs>'
-    . '<cellXfs count="2">
-        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" />
-        <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" />
-    </cellXfs>'
-    . '</styleSheet>';
-
-return $this->packZipStore($files);
-}
-
-private function buildWorksheetXml(array $rows): string
-{
-$xml = '
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-. '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    . '<sheetData>';
+    private function buildWorksheetXml(array $rows): string
+    {
+        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<sheetData>';
 
         foreach ($rows as $rIdx => $row) {
-        $rowNum = $rIdx + 1;
-        $styleAttr = ($rIdx === 0) ? ' s="1"' : '';
-        $xml .= '<row r="' . $rowNum . '">';
+            $rowNum = $rIdx + 1;
+            $styleAttr = ($rIdx === 0) ? ' s="1"' : '';
+            $xml .= '<row r="' . $rowNum . '">';
             foreach ($row as $cIdx => $val) {
-            $colRef = $this->colLetter($cIdx) . $rowNum;
-            if (is_int($val) || is_float($val)) {
-            $xml .= '<c r="' . $colRef . '"' . $styleAttr . '>
-                <v>' . $val . '</v>
-            </c>';
-            } else {
-            $escaped = htmlspecialchars((string)$val, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-            $xml .= '<c r="' . $colRef . '" t="inlineStr"' . $styleAttr . '>
-                <is>
-                    <t>' . $escaped . '</t>
-                </is>
-            </c>';
-            }
+                $colRef = $this->colLetter($cIdx) . $rowNum;
+                if (is_int($val) || is_float($val)) {
+                    $xml .= '<c r="' . $colRef . '"' . $styleAttr . '><v>' . $val . '</v></c>';
+                } else {
+                    $escaped = htmlspecialchars((string)$val, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                    $xml .= '<c r="' . $colRef . '" t="inlineStr"' . $styleAttr . '><is><t>' . $escaped . '</t></is></c>';
+                }
             }
             $xml .= '</row>';
         }
 
-        return $xml . '</sheetData>
-</worksheet>';
-}
+        return $xml . '</sheetData></worksheet>';
+    }
 
-private function colLetter(int $index): string
-{
-$letter = '';
-$n = $index + 1;
-while ($n > 0) {
-$rem = ($n - 1) % 26;
-$letter = chr(65 + $rem) . $letter;
-$n = intdiv($n - 1, 26);
-}
-return $letter;
-}
+    private function colLetter(int $index): string
+    {
+        $letter = '';
+        $n = $index + 1;
+        while ($n > 0) {
+            $rem = ($n - 1) % 26;
+            $letter = chr(65 + $rem) . $letter;
+            $n = intdiv($n - 1, 26);
+        }
+        return $letter;
+    }
 
-private function packZipStore(array $files): string
-{
-$dataBlock = '';
-$centralDir = '';
-$offset = 0;
+    private function packZipStore(array $files): string
+    {
+        $dataBlock = '';
+        $centralDir = '';
+        $offset = 0;
 
-foreach ($files as $name => $content) {
-$len = strlen($content);
-$crc = crc32($content);
-$nameLen = strlen($name);
+        foreach ($files as $name => $content) {
+            $len = strlen($content);
+            $crc = crc32($content);
+            $nameLen = strlen($name);
 
-$localHeader = "\x50\x4b\x03\x04"
-. pack('v', 20)
-. pack('v', 0x0800)
-. pack('v', 0)
-. pack('v', 0)
-. pack('v', 0x5421)
-. pack('V', $crc)
-. pack('V', $len)
-. pack('V', $len)
-. pack('v', $nameLen)
-. pack('v', 0)
-. $name;
+            $localHeader = "\x50\x4b\x03\x04"
+                . pack('v', 20)
+                . pack('v', 0x0800)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('v', 0x5421)
+                . pack('V', $crc)
+                . pack('V', $len)
+                . pack('V', $len)
+                . pack('v', $nameLen)
+                . pack('v', 0)
+                . $name;
 
-$dataBlock .= $localHeader . $content;
+            $dataBlock .= $localHeader . $content;
 
-$centralHeader = "\x50\x4b\x01\x02"
-. pack('v', 20)
-. pack('v', 20)
-. pack('v', 0x0800)
-. pack('v', 0)
-. pack('v', 0)
-. pack('v', 0x5421)
-. pack('V', $crc)
-. pack('V', $len)
-. pack('V', $len)
-. pack('v', $nameLen)
-. pack('v', 0)
-. pack('v', 0)
-. pack('v', 0)
-. pack('v', 0)
-. pack('V', 0)
-. pack('V', $offset)
-. $name;
+            $centralHeader = "\x50\x4b\x01\x02"
+                . pack('v', 20)
+                . pack('v', 20)
+                . pack('v', 0x0800)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('v', 0x5421)
+                . pack('V', $crc)
+                . pack('V', $len)
+                . pack('V', $len)
+                . pack('v', $nameLen)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('V', 0)
+                . pack('V', $offset)
+                . $name;
 
-$centralDir .= $centralHeader;
-$offset += strlen($localHeader) + $len;
-}
+            $centralDir .= $centralHeader;
+            $offset += strlen($localHeader) + $len;
+        }
 
-$count = count($files);
-$eocd = "\x50\x4b\x05\x06"
-. pack('v', 0)
-. pack('v', 0)
-. pack('v', $count)
-. pack('v', $count)
-. pack('V', strlen($centralDir))
-. pack('V', $offset)
-. pack('v', 0);
+        $count = count($files);
+        $eocd = "\x50\x4b\x05\x06"
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', $count)
+            . pack('v', $count)
+            . pack('V', strlen($centralDir))
+            . pack('V', $offset)
+            . pack('v', 0);
 
-return $dataBlock . $centralDir . $eocd;
-}
+        return $dataBlock . $centralDir . $eocd;
+    }
 }

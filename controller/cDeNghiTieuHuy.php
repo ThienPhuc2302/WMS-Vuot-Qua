@@ -15,22 +15,28 @@ class cDeNghiTieuHuy {
     }
 
     /**
-     * Kiểm tra quyền truy cập Quản lý kho ở phía Server (Mục 6.1: Chỉ Quản lý kho)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN013)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $maVaiTro = $user['maVaiTro'] ?? '';
-        $tenVaiTro = $user['vaiTro'] ?? '';
-        $allowed = ['VT02', 'QuanLyKho', 'Quản lý kho'];
-        return in_array($maVaiTro, $allowed, true) || in_array($tenVaiTro, $allowed, true);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN013'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
@@ -38,7 +44,7 @@ class cDeNghiTieuHuy {
      * Mặc định hiển thị tab 'TP' (Thành phẩm) theo Mục 3.1
      */
     public function index() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -105,7 +111,7 @@ class cDeNghiTieuHuy {
      * Hiển thị trang riêng: Lập đề xuất xử lý hàng hư hỏng / tiêu hủy (UC 4.4)
      */
     public function create() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('them')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -163,7 +169,7 @@ class cDeNghiTieuHuy {
      * Hiển thị trang riêng: Xem chi tiết & chỉnh sửa gửi lại Đề nghị tiêu hủy bị từ chối
      */
     public function edit() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -230,12 +236,12 @@ class cDeNghiTieuHuy {
     public function handleGetStockDetail() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Quản lý kho mới có quyền lập đề xuất xử lý hàng hư hỏng!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền xem thông tin tồn kho xử lý hàng hư hỏng (CN013)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -261,7 +267,8 @@ class cDeNghiTieuHuy {
 
             echo json_encode(['success' => true, 'data' => $item], JSON_UNESCAPED_UNICODE);
         } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => 'Lỗi truy vấn dữ liệu tồn kho!'], JSON_UNESCAPED_UNICODE);
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Lỗi truy vấn dữ liệu tồn kho: ' . $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
         exit();
     }
@@ -280,12 +287,12 @@ class cDeNghiTieuHuy {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('them')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Quản lý kho mới có quyền trình phê duyệt và khóa hàng hư hỏng!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền trình phê duyệt và khóa hàng hư hỏng (CN013)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -326,12 +333,12 @@ class cDeNghiTieuHuy {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('sua')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Quản lý kho mới có quyền chỉnh sửa và gửi lại đề nghị xử lý hàng hư hỏng!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền chỉnh sửa và gửi lại đề nghị xử lý hàng hư hỏng (CN013)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -369,7 +376,7 @@ class cDeNghiTieuHuy {
      * Truy xuất file minh chứng an toàn (ngăn truy cập file tùy ý ngoài thư mục minh chứng)
      */
     public function viewMinhChung() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
             exit('Không có quyền truy cập file minh chứng.');
         }

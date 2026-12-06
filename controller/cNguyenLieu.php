@@ -17,29 +17,39 @@ class cNguyenLieu {
     }
 
     /**
-     * Kiểm tra quyền truy cập Quản lý kho / Admin (RBAC)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN002)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $rawRole = $user['maVaiTro'] ?? ($user['vaiTro'] ?? '');
-        $allowed = ['VT02', 'QuanLyKho', 'VT01', 'Admin'];
-        return in_array($rawRole, $allowed, true);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN002'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'disable') {
+            return !empty($cnPerm['sua']) || !empty($cnPerm['xoa']);
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
      * Hiển thị giao diện chính Quản lý nguyên liệu (GET index)
      */
     public function index() {
-        if (!$this->checkPermission()) {
-            header("Location: index.php?error=forbidden");
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
 
@@ -58,9 +68,9 @@ class cNguyenLieu {
     public function handleGetMaterials() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập chức năng này!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập chức năng này (CN002)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -155,9 +165,9 @@ class cNguyenLieu {
     public function handleCreate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('them')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thêm mới nguyên liệu!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thêm mới nguyên liệu (CN002)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -188,9 +198,9 @@ class cNguyenLieu {
     public function handleUpdate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('sua')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền cập nhật thông tin nguyên liệu!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền cập nhật thông tin nguyên liệu (CN002)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -226,9 +236,9 @@ class cNguyenLieu {
     public function handleDeactivate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('disable')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền ngừng sử dụng nguyên liệu!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền ngừng sử dụng nguyên liệu (CN002)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -257,9 +267,9 @@ class cNguyenLieu {
     public function handleReactivate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('sua')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền kích hoạt lại nguyên liệu!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền kích hoạt lại nguyên liệu (CN002)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -286,9 +296,9 @@ class cNguyenLieu {
      * Action: Xuất Excel danh mục nguyên liệu chuẩn doanh nghiệp theo bộ lọc hiện tại
      */
     public function handleExportExcel() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            exit('Bạn không có quyền xuất dữ liệu!');
+            exit('Bạn không có quyền xuất dữ liệu (CN002)!');
         }
 
         $keyword     = trim($_GET['keyword'] ?? '');
@@ -297,7 +307,7 @@ class cNguyenLieu {
         $stockFilter = trim($_GET['stockFilter'] ?? 'ALL');
 
         $rows     = $this->model->getAllNguyenLieu($keyword, $loaiKho, $trangThai, $stockFilter);
-        $nguoiXuat = $_SESSION['user']['hoTen'] ?? 'Quản lý kho';
+        $nguoiXuat = trim((string)($_SESSION['user']['hoTen'] ?? $_SESSION['user']['tenDangNhap'] ?? $_SESSION['user']['maNV'] ?? ''));
         $fileName  = 'DanhMucNguyenLieu_' . date('Ymd_His') . '.xls';
 
         header('Content-Type: application/vnd.ms-excel; charset=UTF-8');

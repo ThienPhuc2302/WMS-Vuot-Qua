@@ -45,10 +45,12 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
         <!-- HEADER: TIÊU ĐỀ VÀ 3 NÚT TAB -->
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
             <div>
-                <div class="text-xs text-slate-400 font-medium mb-1">
-                    Kho bãi &amp; Xử lý sự cố <i class="fa-solid fa-chevron-right text-[10px] mx-1"></i> <span class="text-slate-600">Quản lý vị trí hàng hóa</span>
-                </div>
-                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Quản lý vị trí hàng hóa</h1>
+                <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                    <span>Kho bãi &amp; Xử lý sự cố</span>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <span class="font-semibold text-slate-800">Quản lý vị trí hàng hóa</span>
+                </nav>
+                <h1 class="text-2xl font-bold text-slate-900 mt-1">Quản lý vị trí hàng hóa</h1>
             </div>
 
             <div class="flex items-center gap-1.5 flex-nowrap shrink-0 overflow-x-auto pb-1 xl:pb-0">
@@ -205,6 +207,9 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
                                                 <?php endif; ?>
                                                 <span><?= $e($item['tenKho']) ?></span>
+                                            </div>
+                                            <div class="text-[11px] text-slate-400 mt-0.5">
+                                                <i class="fa-regular fa-user mr-1"></i><?= $e($item['nguoiPhuTrachKho'] ?: 'Chưa phân công') ?>
                                             </div>
                                         </td>
                                         <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">

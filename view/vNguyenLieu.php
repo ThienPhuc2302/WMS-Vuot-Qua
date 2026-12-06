@@ -52,12 +52,12 @@
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>Quản lý Nguyên liệu</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span id="nlBreadcrumbListLabel" class="text-slate-800 font-semibold">Danh mục nguyên liệu</span>
+                <span id="nlBreadcrumbListLabel" class="font-semibold text-slate-800">Danh mục nguyên liệu</span>
                 <span id="nlBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
-                <span id="nlBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
+                <span id="nlBreadcrumbDetailMa" class="hidden font-semibold text-slate-800"></span>
             </nav>
             <div class="flex flex-wrap items-center gap-3">
-                <h1 id="nlMainTitle" class="text-xl font-bold text-slate-900">Quản lý nguyên liệu</h1>
+                <h1 id="nlMainTitle" class="text-2xl font-bold text-slate-900 mt-1">Quản lý nguyên liệu</h1>
             </div>
             <p id="nlPageDesc" class="text-sm text-slate-500 mt-1">Quản lý danh mục nguyên liệu sản xuất, điều kiện bảo quản (nhiệt độ / độ ẩm) và định mức tồn tối thiểu</p>
         </div>
@@ -80,7 +80,7 @@
     <div id="nlListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
             <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amberbrand-500 text-base"></i>
+                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
                 <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH NGUYÊN LIỆU HIỆN CÓ</h2>
             </div>
 
@@ -866,7 +866,7 @@
             if (detailEl) detailEl.classList.add('hidden');
             if (listEl) listEl.classList.remove('hidden');
             if (bcList) {
-                bcList.className = 'text-slate-800 font-semibold';
+                bcList.className = 'font-semibold text-slate-800';
                 bcList.onclick   = null;
             }
             if (bcSep) bcSep.classList.add('hidden');

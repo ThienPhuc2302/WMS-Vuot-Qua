@@ -8,6 +8,55 @@ $maVaiTro    = $user['maVaiTro'] ?? '';
 $currentPage = $page ?? ($_GET['page'] ?? '');
 $perms       = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($maVaiTro);
 $displayList = PermissionHelper::getSidebarMenu($maVaiTro, $perms);
+
+// Lọc menu Sidebar cho VT03 theo loaiKho phụ trách
+if ($maVaiTro === 'VT03' && !empty($user['loaiKho'])) {
+    $loaiKho = trim((string)$user['loaiKho']);
+    $hiddenIds = [];
+    if ($loaiKho === 'Kho NVL') {
+        $hiddenIds = ['vPhieuNhapTP', 'vPhieuXuatTP'];
+    } elseif ($loaiKho === 'Kho Thành phẩm') {
+        $hiddenIds = ['vPhieuNhapNL', 'vPhieuXuatNL'];
+    } elseif ($loaiKho === 'Kho Hàng lỗi') {
+        $hiddenIds = ['vPhieuXuatNL', 'vPhieuXuatTP'];
+    }
+    if (!empty($hiddenIds)) {
+        $filteredList = [];
+        foreach ($displayList as $fn) {
+            if (!empty($fn['isGroup'])) {
+                $fn['items'] = array_values(array_filter($fn['items'] ?? [], function ($sub) use ($hiddenIds) {
+                    return !in_array($sub['id'] ?? '', $hiddenIds, true);
+                }));
+                if (!empty($fn['items'])) {
+                    $filteredList[] = $fn;
+                }
+            } else {
+                if (!in_array($fn['id'] ?? '', $hiddenIds, true)) {
+                    $filteredList[] = $fn;
+                }
+            }
+        }
+        $displayList = $filteredList;
+    }
+}
+
+// Đặt mục "Thông tin kho phụ trách" lên vị trí đầu tiên trên Sidebar cho VT03
+if ($maVaiTro === 'VT03') {
+    $hasThongTinKho = false;
+    foreach ($displayList as $fn) {
+        if (($fn['id'] ?? '') === 'vThongTinKho') {
+            $hasThongTinKho = true;
+            break;
+        }
+    }
+    if (!$hasThongTinKho) {
+        array_unshift($displayList, [
+            'id'    => 'vThongTinKho',
+            'title' => 'Thông tin kho phụ trách',
+            'icon'  => 'fa-solid fa-warehouse'
+        ]);
+    }
+}
 ?>
 <aside id="leftSidebar" class="w-80 bg-white border-r border-stone-200 shadow-sm shrink-0 transition-all duration-300 ease-in-out overflow-y-auto overflow-x-hidden">
     <nav id="sidebarMenu" class="py-5 pr-3 pl-2 space-y-1.5">

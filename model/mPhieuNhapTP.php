@@ -15,10 +15,53 @@ class mPhieuNhapTP {
     }
 
     /**
+     * Xác định ràng buộc phạm vi kho cho Nhân viên kho (VT03).
+     * VT01/VT02/VT06 không bị giới hạn kho; VT03 chỉ thao tác trong kho được phân công.
+     */
+    private function resolveVt03WarehouseScope(): array {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+        $user = $_SESSION['user'] ?? null;
+        if (!is_array($user)) {
+            return ['scoped' => false, 'maKho' => null];
+        }
+        $maVaiTro = trim((string)($user['maVaiTro'] ?? ''));
+        if ($maVaiTro !== 'VT03') {
+            return ['scoped' => false, 'maKho' => null];
+        }
+        if (array_key_exists('maKho', $user)) {
+            $maKho = $user['maKho'] !== null ? trim((string)$user['maKho']) : '';
+            return ['scoped' => true, 'maKho' => ($maKho !== '' ? $maKho : null)];
+        }
+        $maNV = trim((string)($user['maNV'] ?? ''));
+        if ($maNV !== '') {
+            $stmt = $this->conn->prepare("SELECT maKho FROM nhanvien WHERE maNV = :maNV LIMIT 1");
+            $stmt->execute([':maNV' => $maNV]);
+            $dbKho = $stmt->fetchColumn();
+            $maKho = ($dbKho !== false && $dbKho !== null) ? trim((string)$dbKho) : '';
+            return ['scoped' => true, 'maKho' => ($maKho !== '' ? $maKho : null)];
+        }
+        return ['scoped' => true, 'maKho' => null];
+    }
+
+    /**
      * Lấy danh sách Lệnh điều phối tiếp nhận thành phẩm + chi tiết đa kệ đã nhập (nếu có)
      */
     public function getDanhSachLenhDieuPhoi() {
         try {
+            $scope = $this->resolveVt03WarehouseScope();
+            if ($scope['scoped'] && $scope['maKho'] === null) {
+                return [];
+            }
+
+            $params = [];
+            $whereScope = '';
+            if ($scope['scoped']) {
+                $whereScope = ' AND l.maKhoTiepNhan = :vt03Kho';
+                $params[':vt03Kho'] = $scope['maKho'];
+            }
+
             $sql = "
                 SELECT 
                     l.maLenhDieuPhoi,
@@ -54,7 +97,7 @@ class mPhieuNhapTP {
                 LEFT JOIN kho k ON l.maKhoTiepNhan = k.maKho
                 LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
                 LEFT JOIN phieunhapkho pnk ON l.maLenhDieuPhoi = pnk.maLenhDieuPhoi
-                WHERE l.maLoTP IS NOT NULL
+                WHERE l.maLoTP IS NOT NULL{$whereScope}
                 ORDER BY 
                     CASE 
                         WHEN l.trangThai = 'Chờ nhập kho' THEN 0 
@@ -64,7 +107,7 @@ class mPhieuNhapTP {
                     l.maLenhDieuPhoi ASC
             ";
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute();
+            $stmt->execute($params);
             $orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             // Nạp chi tiết các ô kệ đã lưu từ bảng chitietphieunhap cho các lệnh đã có phiếu nhập
@@ -114,6 +157,17 @@ class mPhieuNhapTP {
      */
     public function getViTriKhoKhaDung($maKho = null) {
         try {
+            $scope = $this->resolveVt03WarehouseScope();
+            if ($scope['scoped']) {
+                if ($scope['maKho'] === null) {
+                    return [];
+                }
+                if (!empty($maKho) && $maKho !== $scope['maKho']) {
+                    return [];
+                }
+                $maKho = $scope['maKho'];
+            }
+
             $sql = "
                 SELECT 
                     v.maViTri,
@@ -194,6 +248,12 @@ class mPhieuNhapTP {
             if (!$lenh) {
                 $this->conn->rollBack();
                 return ['success' => false, 'message' => 'Không tìm thấy lệnh điều phối tiếp nhận trong CSDL!'];
+            }
+
+            $scope = $this->resolveVt03WarehouseScope();
+            if ($scope['scoped'] && ($scope['maKho'] === null || $lenh['maKhoTiepNhan'] !== $scope['maKho'])) {
+                $this->conn->rollBack();
+                return ['success' => false, 'message' => "Từ chối truy cập: Lệnh điều phối '{$maLenhDieuPhoi}' không thuộc kho được phân công cho bạn!"];
             }
 
             $trangThaiHopLe = ['Chờ nhập kho', 'Chờ tiếp nhận'];
@@ -498,6 +558,18 @@ class mPhieuNhapTP {
      */
     public function getChiTietPhieuNhap($maPNK) {
         try {
+            $scope = $this->resolveVt03WarehouseScope();
+            if ($scope['scoped'] && $scope['maKho'] === null) {
+                return null;
+            }
+
+            $params = [':maPNK' => $maPNK];
+            $whereScope = '';
+            if ($scope['scoped']) {
+                $whereScope = ' AND l.maKhoTiepNhan = :vt03Kho';
+                $params[':vt03Kho'] = $scope['maKho'];
+            }
+
             $sql = "
                 SELECT 
                     pnk.*,
@@ -519,11 +591,11 @@ class mPhieuNhapTP {
                 LEFT JOIN kehoachsanxuat kh ON lotp.maKeHoach = kh.maKeHoach
                 LEFT JOIN kho k ON l.maKhoTiepNhan = k.maKho
                 LEFT JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
-                WHERE pnk.maPNK = :maPNK
+                WHERE pnk.maPNK = :maPNK{$whereScope}
                 LIMIT 1
             ";
             $stmt = $this->conn->prepare($sql);
-            $stmt->execute([':maPNK' => $maPNK]);
+            $stmt->execute($params);
             $data = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($data) {

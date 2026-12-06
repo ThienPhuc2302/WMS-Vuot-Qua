@@ -98,6 +98,7 @@ class mDieuPhoiNhapTP {
             LEFT JOIN lenhdieuphoinhap ldp
                 ON ldp.maPhieuYeuCau = ct.maPhieuYeuCau
                 AND ldp.maLoTP = ct.maLo
+                AND ldp.trangThai <> 'Đã hủy'
             WHERE ct.maPhieuYeuCau = :maPhieu
               AND ct.maTP IS NOT NULL
             ORDER BY ct.maChiTiet ASC
@@ -136,31 +137,84 @@ class mDieuPhoiNhapTP {
 
     /**
      * Lấy danh sách kho tiếp nhận thành phẩm & hàng lỗi đang hoạt động
+     * Kèm sức chứa còn trống dự kiến = sucChuaToiDa - sucChuaHienTai - SUM(lenhdieuphoinhap.soLuongPhanBo WHERE trangThai = 'Chờ nhập kho')
      */
     public function getDSKhoTiepNhanHoatDong() {
         $sql = "
             SELECT
-                maKho,
-                tenKho,
-                loaiKho,
-                dieuKienBaoQuan,
-                diaChi,
-                sucChuaToiDa,
-                sucChuaHienTai,
-                trangThai
-            FROM kho
-            WHERE trangThai = 'Hoạt động'
-              AND loaiKho IN ('Kho Thành phẩm', 'Kho Hàng lỗi')
+                k.maKho,
+                k.tenKho,
+                k.loaiKho,
+                k.dieuKienBaoQuan,
+                k.diaChi,
+                k.sucChuaToiDa,
+                k.sucChuaHienTai,
+                COALESCE(pending.slChoNhap, 0) AS sucChuaChoNhap,
+                GREATEST(0, k.sucChuaToiDa - k.sucChuaHienTai - COALESCE(pending.slChoNhap, 0)) AS sucChuaConLai,
+                (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
+                k.trangThai
+            FROM kho k
+            LEFT JOIN (
+                SELECT maKhoTiepNhan, COALESCE(SUM(soLuongPhanBo), 0) AS slChoNhap
+                FROM lenhdieuphoinhap
+                WHERE trangThai = 'Chờ nhập kho'
+                GROUP BY maKhoTiepNhan
+            ) pending ON pending.maKhoTiepNhan = k.maKho
+            WHERE k.trangThai = 'Hoạt động'
+              AND k.loaiKho IN ('Kho Thành phẩm', 'Kho Hàng lỗi')
             ORDER BY
-                CASE WHEN loaiKho = 'Kho Thành phẩm' THEN 0 ELSE 1 END ASC,
-                maKho ASC
+                CASE WHEN k.loaiKho = 'Kho Thành phẩm' THEN 0 ELSE 1 END ASC,
+                k.maKho ASC
         ";
         $stmt = $this->conn->query($sql);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($rows as &$row) {
-            $row['sucChuaToiDa'] = (int)$row['sucChuaToiDa'];
+            $row['sucChuaToiDa']   = (int)$row['sucChuaToiDa'];
             $row['sucChuaHienTai'] = (int)$row['sucChuaHienTai'];
+            $row['sucChuaChoNhap'] = (float)$row['sucChuaChoNhap'];
+            $row['sucChuaConLai']  = (float)$row['sucChuaConLai'];
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * Lấy toàn bộ danh sách Lệnh điều phối nhập thành phẩm đã ban hành (Tab 2)
+     */
+    public function getDanhSachLenhDieuPhoiTP() {
+        $sql = "
+            SELECT
+                ldp.maLenhDieuPhoi,
+                ldp.maPhieuYeuCau,
+                ldp.maLoTP,
+                tp.maTP,
+                tp.tenTP,
+                tp.donViTinh,
+                ldp.maKhoTiepNhan,
+                k.tenKho,
+                (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
+                ldp.soLuongPhanBo,
+                ldp.ngayDieuPhoi,
+                ldp.nguoiDieuPhoi,
+                COALESCE(nv.hoTen, tk.tenDangNhap, ldp.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
+                ldp.lyDoGiaiTrinh,
+                ldp.trangThai
+            FROM lenhdieuphoinhap ldp
+            INNER JOIN lothanhpham ltp ON ldp.maLoTP = ltp.maLoTP
+            INNER JOIN thanhpham tp ON ltp.maTP = tp.maTP
+            LEFT JOIN kho k ON ldp.maKhoTiepNhan = k.maKho
+            LEFT JOIN nhanvien nv ON ldp.nguoiDieuPhoi = nv.maNV
+            LEFT JOIN taikhoan tk ON ldp.nguoiDieuPhoi = tk.maNV
+            WHERE ldp.maLoTP IS NOT NULL
+            ORDER BY ldp.ngayDieuPhoi DESC, ldp.maLenhDieuPhoi DESC
+        ";
+        $stmt = $this->conn->query($sql);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as &$row) {
+            $row['soLuongPhanBo'] = (float)$row['soLuongPhanBo'];
         }
         unset($row);
 
@@ -202,17 +256,22 @@ class mDieuPhoiNhapTP {
                 throw new Exception("Phiếu '{$maPhieuYeuCau}' đang ở trạng thái '{$phieu['trangThai']}', không thể điều phối lại!");
             }
 
-            // 2. Lấy map kho hoạt động
-            $stmtKho = $this->conn->query("
-                SELECT maKho, tenKho, loaiKho
+            // 2. Chuẩn bị truy vấn khóa kho & kiểm tra sức chứa còn trống dự kiến
+            $stmtKho = $this->conn->prepare("
+                SELECT maKho, tenKho, loaiKho, sucChuaToiDa, sucChuaHienTai, trangThai
                 FROM kho
-                WHERE trangThai = 'Hoạt động'
-                  AND loaiKho IN ('Kho Thành phẩm', 'Kho Hàng lỗi')
+                WHERE maKho = :maKho
+                FOR UPDATE
             ");
-            $khoMap = [];
-            foreach ($stmtKho->fetchAll(PDO::FETCH_ASSOC) as $k) {
-                $khoMap[$k['maKho']] = $k;
-            }
+            $stmtPendingKho = $this->conn->prepare("
+                SELECT COALESCE(SUM(soLuongPhanBo), 0)
+                FROM lenhdieuphoinhap
+                WHERE maKhoTiepNhan = :maKho
+                  AND trangThai = 'Chờ nhập kho'
+                FOR UPDATE
+            ");
+            $khoCache = [];
+            $tongCongDonKho = [];
 
             // 3. Chuẩn bị các câu lệnh truy vấn/cập nhật
             $stmtCheckLo = $this->conn->prepare("
@@ -309,11 +368,19 @@ class mDieuPhoiNhapTP {
                     throw new Exception("Lô '{$maLoTP}' đã được điều phối trước đó!");
                 }
 
-                if (!isset($khoMap[$maKhoTiepNhan])) {
-                    throw new Exception("Kho tiếp nhận '{$maKhoTiepNhan}' không tồn tại hoặc không ở trạng thái Hoạt động!");
+                if (!isset($khoCache[$maKhoTiepNhan])) {
+                    $stmtKho->execute([':maKho' => $maKhoTiepNhan]);
+                    $khoRow = $stmtKho->fetch(PDO::FETCH_ASSOC);
+                    if (!$khoRow || $khoRow['trangThai'] !== 'Hoạt động' || !in_array($khoRow['loaiKho'], ['Kho Thành phẩm', 'Kho Hàng lỗi'], true)) {
+                        throw new Exception("Kho tiếp nhận '{$maKhoTiepNhan}' không tồn tại hoặc không ở trạng thái Hoạt động!");
+                    }
+                    $stmtPendingKho->execute([':maKho' => $maKhoTiepNhan]);
+                    $khoRow['slChoNhap'] = (float)$stmtPendingKho->fetchColumn();
+                    $khoCache[$maKhoTiepNhan] = $khoRow;
                 }
+                $khoInfo = $khoCache[$maKhoTiepNhan];
 
-                $loaiKho = $khoMap[$maKhoTiepNhan]['loaiKho'];
+                $loaiKho = $khoInfo['loaiKho'];
                 if ($qcStatus === 'Đạt' && $loaiKho !== 'Kho Thành phẩm') {
                     throw new Exception("Lô '{$maLoTP}' đạt chuẩn bắt buộc phải điều phối về Kho Thành phẩm.");
                 }
@@ -321,9 +388,19 @@ class mDieuPhoiNhapTP {
                     throw new Exception("Lô '{$maLoTP}' không đạt chuẩn bắt buộc phải điều phối về Kho Hàng lỗi.");
                 }
 
+                $soLuongPhanBo = (float)$loRow['soLuongYeuCau'];
+                $daCapTrongPhien = $tongCongDonKho[$maKhoTiepNhan] ?? 0.0;
+                $sucChuaConLai = (float)$khoInfo['sucChuaToiDa'] - (float)$khoInfo['sucChuaHienTai'] - (float)$khoInfo['slChoNhap'] - $daCapTrongPhien;
+                if ($sucChuaConLai + 0.001 < $soLuongPhanBo) {
+                    throw new Exception(
+                        "Sức chứa còn lại của {$khoInfo['tenKho']} (" . number_format(max(0, $sucChuaConLai), 2, ',', '.') . ") " .
+                        "không đủ cho lô '{$maLoTP}' (" . number_format($soLuongPhanBo, 2, ',', '.') . ")."
+                    );
+                }
+                $tongCongDonKho[$maKhoTiepNhan] = round($daCapTrongPhien + $soLuongPhanBo, 2);
+
                 $seq++;
                 $maLenhMoi = $todayPrefix . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
-                $soLuongPhanBo = (float)$loRow['soLuongYeuCau'];
 
                 $stmtInsertLenh->execute([
                     ':maLenhDieuPhoi' => $maLenhMoi,

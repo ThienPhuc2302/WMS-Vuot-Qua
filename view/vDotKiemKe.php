@@ -19,9 +19,13 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
     <!-- HEADER TRANG -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-            <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
-                <i class="fa-solid fa-calendar-check text-amber-600"></i>
-                <span>Ban hành kế hoạch đợt kiểm kê</span>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Phê duyệt &amp; Kiểm kê</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Ban hành kế hoạch kiểm kê</span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
+                Ban hành kế hoạch đợt kiểm kê
             </h1>
             <p class="text-sm text-slate-500 mt-1">
                 Lập kế hoạch kiểm kê kho định kỳ hoặc đột xuất, chốt tồn kho sổ sách tại thời điểm ban hành và phân công Nhóm kiểm kê
@@ -29,11 +33,6 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
         </div>
 
         <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
-            <a href="index.php?page=vDotKiemKe&action=danhSach"
-                class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition whitespace-nowrap">
-                <i class="fa-solid fa-clock-rotate-left text-slate-500"></i>
-                <span>Xem lịch sử</span>
-            </a>
             <button type="button" onclick="window.location.href='index.php?page=vDotKiemKe'"
                 class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer whitespace-nowrap">
                 <i class="fa-solid fa-rotate text-slate-500"></i>
@@ -64,12 +63,19 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
     <!-- KHỐI 1: FORM BAN HÀNH KẾ HOẠCH ĐỢT KIỂM KÊ (MỤC 4, 5 & 6)           -->
     <!-- =================================================================== -->
     <div id="publishPlanCard" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-file-pen text-amber-600 text-base"></i>
-                <h2 class="text-base font-bold text-slate-900 uppercase tracking-tight">
-                    LẬP KẾ HOẠCH ĐỢT KIỂM KÊ MỚI
-                </h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <a href="index.php?page=vDotKiemKe" role="tab" aria-selected="true"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-file-pen text-sm"></i>
+                    <span>Lập kế hoạch đợt mới</span>
+                </a>
+                <a href="index.php?page=vDotKiemKe&action=danhSach" role="tab" aria-selected="false"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Đợt kiểm kê đã ban hành</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums"><?= (int)($totalDotBanHanh ?? 0) ?></span>
+                </a>
             </div>
         </div>
 

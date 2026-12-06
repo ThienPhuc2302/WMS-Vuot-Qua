@@ -32,21 +32,22 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($limit) {
 
     <!-- HEADER TRANG -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-start sm:items-center gap-3">
-            <a href="<?= $backUrl ?>"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition shrink-0">
-                <i class="fa-solid fa-arrow-left text-slate-500"></i>
-                <span>Trở lại</span>
-            </a>
-            <div>
-                <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
-                    <i class="fa-solid fa-list-check text-amber-600"></i>
-                    <span>Danh sách kế hoạch đợt kiểm kê</span>
-                </h1>
-                <p class="text-sm text-slate-500 mt-0.5">
-                    Theo dõi các đợt kiểm kê đã ban hành, phạm vi kho, thời gian thực hiện và nhóm kiểm kê được phân công
-                </p>
-            </div>
+        <div>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Phê duyệt &amp; Kiểm kê</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <a href="<?= $backUrl ?>" class="hover:text-amber-600 font-medium transition">
+                    Ban hành kế hoạch kiểm kê
+                </a>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Danh sách kế hoạch đợt kiểm kê</span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
+                Danh sách kế hoạch đợt kiểm kê
+            </h1>
+            <p class="text-sm text-slate-500 mt-1">
+                Theo dõi các đợt kiểm kê đã ban hành, phạm vi kho, thời gian thực hiện và nhóm kiểm kê được phân công
+            </p>
         </div>
 
         <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
@@ -60,12 +61,19 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($limit) {
 
     <!-- DANH SÁCH ĐỢT KIỂM KÊ ĐÃ BAN HÀNH -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
-                <h2 class="text-base font-bold text-slate-900 uppercase tracking-tight">
-                    DANH SÁCH KẾ HOẠCH ĐỢT KIỂM KÊ
-                </h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <a href="index.php?page=vDotKiemKe" role="tab" aria-selected="false"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-file-pen text-sm"></i>
+                    <span>Lập kế hoạch đợt mới</span>
+                </a>
+                <a href="index.php?page=vDotKiemKe&action=danhSach" role="tab" aria-selected="true"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Đợt kiểm kê đã ban hành</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums"><?= (int)$totalRecords ?></span>
+                </a>
             </div>
         </div>
 
@@ -190,62 +198,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($limit) {
             </div>
 
             <?php if ($totalRecords > 0): ?>
-                <nav class="flex items-center gap-1" aria-label="Phân trang đợt kiểm kê">
-                    <?php if ($currentPage <= 1): ?>
-                        <button type="button" disabled
-                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                            Trang trước
-                        </button>
-                    <?php else: ?>
-                        <a href="<?= htmlspecialchars($buildListUrl($currentPage - 1), ENT_QUOTES, 'UTF-8') ?>"
-                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                            Trang trước
-                        </a>
-                    <?php endif; ?>
-
-                    <?php
-                    $pagesToShow = [];
-                    if ($totalPages <= 7) {
-                        for ($i = 1; $i <= $totalPages; $i++) $pagesToShow[] = $i;
-                    } else {
-                        $pagesToShow[] = 1;
-                        if ($currentPage > 3) $pagesToShow[] = '...';
-                        $start = max(2, $currentPage - 1);
-                        $end = min($totalPages - 1, $currentPage + 1);
-                        for ($i = $start; $i <= $end; $i++) $pagesToShow[] = $i;
-                        if ($currentPage < $totalPages - 2) $pagesToShow[] = '...';
-                        $pagesToShow[] = $totalPages;
-                    }
-
-                    foreach ($pagesToShow as $item):
-                        if ($item === '...'): ?>
-                            <span class="px-2 py-1 text-slate-400">...</span>
-                        <?php elseif ((int)$item === $currentPage): ?>
-                            <span aria-current="page"
-                                class="px-2.5 py-1 rounded-md border border-slate-800 bg-slate-800 text-white font-semibold">
-                                <?= (int)$item ?>
-                            </span>
-                        <?php else: ?>
-                            <a href="<?= htmlspecialchars($buildListUrl((int)$item), ENT_QUOTES, 'UTF-8') ?>"
-                                class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                                <?= (int)$item ?>
-                            </a>
-                        <?php endif;
-                    endforeach;
-                    ?>
-
-                    <?php if ($currentPage >= $totalPages): ?>
-                        <button type="button" disabled
-                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                            Trang tiếp theo
-                        </button>
-                    <?php else: ?>
-                        <a href="<?= htmlspecialchars($buildListUrl($currentPage + 1), ENT_QUOTES, 'UTF-8') ?>"
-                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                            Trang tiếp theo
-                        </a>
-                    <?php endif; ?>
-                </nav>
+                <?php renderWmsPaginationLinks($currentPage, $totalPages, $buildListUrl, 'Phân trang đợt kiểm kê'); ?>
             <?php endif; ?>
         </div>
     </div>

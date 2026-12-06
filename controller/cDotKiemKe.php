@@ -15,29 +15,38 @@ class cDotKiemKe {
     }
 
     /**
-     * Kiểm tra quyền truy cập Ban giám đốc ở phía Server (RBAC: VT07 / BanGiamDoc)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN025)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $maVaiTro = $user['maVaiTro'] ?? '';
-        $tenVaiTro = $user['vaiTro'] ?? '';
-        $allowed = ['VT06', 'BanGiamDoc', 'Ban giám đốc'];
-        return in_array($maVaiTro, $allowed, true) || in_array($tenVaiTro, $allowed, true);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN025'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'publish') {
+            return !empty($cnPerm['them']) || !empty($cnPerm['duyet']);
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
      * Hiển thị giao diện chính UC 4.5 - Ban hành kế hoạch đợt kiểm kê
      */
     public function index() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -52,6 +61,9 @@ class cDotKiemKe {
         $firstKho = !empty($danhSachKhoHoatDong) ? $danhSachKhoHoatDong[0]['maKho'] : '';
         $maDotGoiY = $this->model->taoMaDotKiemKeDeXuat('THANG', $firstKho, date('Y-m-d'));
 
+        // Đếm số đợt kiểm kê đã ban hành cho badge Tab
+        $totalDotBanHanh = count($this->model->getDanhSachDotKiemKe());
+
         // Nhúng layout chuẩn của nhóm và View
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vDotKiemKe.php';
@@ -62,14 +74,14 @@ class cDotKiemKe {
      * Hiển thị trang riêng: Danh sách kế hoạch đợt kiểm kê đã ban hành
      */
     public function danhSach() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
 
-        $allowedLimits = [5, 10, 20, 50];
-        $rawLimit = (int)($_GET['limit'] ?? 5);
-        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 5;
+        $allowedLimits = [10, 20, 50];
+        $rawLimit = (int)($_GET['limit'] ?? 10);
+        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 10;
         $currentPage = max(1, (int)($_GET['pg'] ?? 1));
 
         $allDotKiemKe = $this->model->getDanhSachDotKiemKe();
@@ -94,9 +106,9 @@ class cDotKiemKe {
     public function handleGenerateCode() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Chỉ Ban giám đốc mới có quyền thực hiện!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền thực hiện chức năng này (CN025)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -120,12 +132,12 @@ class cDotKiemKe {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('publish')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Ban giám đốc mới có quyền ban hành kế hoạch đợt kiểm kê!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền ban hành kế hoạch đợt kiểm kê (CN025)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }

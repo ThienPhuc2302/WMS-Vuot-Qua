@@ -18,6 +18,26 @@ class mDieuPhoiXuatTP {
     }
 
     /**
+     * Tải danh sách Kho Thành phẩm đang hoạt động trực tiếp từ CSDL (hỗ trợ đa kho 12 kho)
+     */
+    public function getDanhSachKhoThanhPhamHoatDong() {
+        try {
+            $sql = "
+                SELECT maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai
+                FROM kho
+                WHERE loaiKho = 'Kho Thành phẩm'
+                  AND trangThai = 'Hoạt động'
+                ORDER BY maKho ASC
+            ";
+            $stmt = $this->conn->query($sql);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Lỗi mDieuPhoiXuatTP::getDanhSachKhoThanhPhamHoatDong: " . $e->getMessage());
+            throw new Exception("Lỗi khi tải danh sách kho thành phẩm từ CSDL: " . $e->getMessage());
+        }
+    }
+
+    /**
      * Xây dựng điều kiện WHERE dùng chung cho đếm và lấy danh sách Phiếu yêu cầu xuất TP
      */
     private function buildWhereDanhSachPhieuYeuCau($keyword = '', $trangThai = '') {
@@ -376,9 +396,11 @@ class mDieuPhoiXuatTP {
             WHERE tk.maLoTP IS NOT NULL
               AND lotp.maTP = :maTP
               AND lotp.trangThaiKiemDinh = 'Đạt'
-              AND lotp.trangThai = 'Đã lưu kho'
-              AND (lotp.hanSuDung IS NULL OR lotp.hanSuDung >= CURDATE())
-              AND tk.trangThai = 'Khả dụng'
+              AND lotp.trangThai IN ('Đã lưu kho', 'Đang xuất kho')
+              AND lotp.soLuongTon > 0
+              AND lotp.hanSuDung >= CURDATE()
+              AND tk.trangThai <> 'Chờ hủy'
+              AND vk.trangThaiChuaHang = 'Khả dụng'
               AND k.trangThai = 'Hoạt động'
               AND k.loaiKho = 'Kho Thành phẩm'
               AND (tk.slTon - tk.soLuongTamGiu) > 0{$keHoachFilter}
@@ -566,9 +588,11 @@ class mDieuPhoiXuatTP {
                 WHERE tk.maLoTP IS NOT NULL
                   AND lotp.maTP = :maTP
                   AND lotp.trangThaiKiemDinh = 'Đạt'
-                  AND lotp.trangThai = 'Đã lưu kho'
-                  AND (lotp.hanSuDung IS NULL OR lotp.hanSuDung >= CURDATE())
-                  AND tk.trangThai = 'Khả dụng'
+                  AND lotp.trangThai IN ('Đã lưu kho', 'Đang xuất kho')
+                  AND lotp.soLuongTon > 0
+                  AND lotp.hanSuDung >= CURDATE()
+                  AND tk.trangThai <> 'Chờ hủy'
+                  AND vk.trangThaiChuaHang = 'Khả dụng'
                   AND k.trangThai = 'Hoạt động'
                   AND k.loaiKho = 'Kho Thành phẩm'
                   AND (tk.slTon - tk.soLuongTamGiu) > 0{$keHoachFilter}
@@ -629,7 +653,7 @@ class mDieuPhoiXuatTP {
             }
 
             if (!$primaryKho) {
-                $primaryKho = 'KHO_TP_01';
+                throw new Exception("Không xác định được Kho Thành phẩm đang hoạt động để lập lệnh điều phối!");
             }
 
             // 4. Sinh mã Lệnh điều phối xuất kho duy nhất: LDPX_TP_YYYYMMDD_XXX
@@ -691,10 +715,21 @@ class mDieuPhoiXuatTP {
             $sqlUpdateTon = "
                 UPDATE tonkho 
                 SET soLuongTamGiu = soLuongTamGiu + :alloc,
+                    trangThai = 'Đang giữ',
                     ngayCapNhat = NOW()
                 WHERE maTonKho = :maTonKho
+                  AND trangThai <> 'Chờ hủy'
+                  AND (slTon - soLuongTamGiu) >= :checkAlloc
             ";
             $stmtUpdateTon = $this->conn->prepare($sqlUpdateTon);
+
+            $stmtUpdateLoTP = $this->conn->prepare("
+                UPDATE lothanhpham
+                SET trangThai = 'Đang xuất kho'
+                WHERE maLoTP = :maLoTP
+                  AND trangThai IN ('Đã lưu kho', 'Đang xuất kho')
+            ");
+            $lotsTouched = [];
 
             foreach ($allocationList as $row) {
                 $maChiTiet = $prefixCT . str_pad($seqCT++, 4, '0', STR_PAD_LEFT);
@@ -707,9 +742,19 @@ class mDieuPhoiXuatTP {
                 ]);
 
                 $stmtUpdateTon->execute([
-                    ':alloc'    => $row['soLuongPhanBo'],
-                    ':maTonKho' => $row['maTonKho']
+                    ':alloc'      => $row['soLuongPhanBo'],
+                    ':maTonKho'   => $row['maTonKho'],
+                    ':checkAlloc' => $row['soLuongPhanBo']
                 ]);
+                if ($stmtUpdateTon->rowCount() !== 1) {
+                    throw new Exception("Tồn kho khả dụng tại vị trí '{$row['maViTri']}' vừa thay đổi. Vui lòng tải lại trang và điều phối lại!");
+                }
+
+                $lotsTouched[$row['maLo']] = $row['maLo'];
+            }
+
+            foreach ($lotsTouched as $maLoTouch) {
+                $stmtUpdateLoTP->execute([':maLoTP' => $maLoTouch]);
             }
 
             // 7. Cập nhật trạng thái phiếu yêu cầu xuất thành 'Đã điều phối'
@@ -808,5 +853,28 @@ class mDieuPhoiXuatTP {
             error_log("Lỗi mDieuPhoiXuatTP::getThongTinInLenhDieuPhoi: " . $e->getMessage());
             throw new Exception("Lỗi khi tải thông tin in lệnh: " . $e->getMessage());
         }
+    }
+
+    public function getDanhSachLenhDieuPhoiDaBanHanh(): array {
+        $sql = "SELECT l.maLenh, l.maPhieuYeuCau, p.xuongYeuCau AS donViYeuCau,
+                       p.lyDoXuat, l.maKho, COALESCE(k.tenKho, l.maKho) AS tenKho,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = l.maKho) AS nguoiPhuTrachKho,
+                       l.ngayDieuPhoi, l.trangThai,
+                       COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
+                       COUNT(DISTINCT ct.maChiTiet) AS soDongPhanBo,
+                       COALESCE(SUM(ct.soLuongPhanBo), 0) AS tongPhanBo,
+                       GROUP_CONCAT(DISTINCT tp.tenTP ORDER BY tp.tenTP SEPARATOR ', ') AS danhSachMatHang
+                FROM lenhdieuphoixuat l
+                INNER JOIN phieuyeucauxuat p ON p.maPhieuYeuCau = l.maPhieuYeuCau
+                LEFT JOIN kho k ON k.maKho = l.maKho
+                LEFT JOIN nhanvien nv ON nv.maNV = l.nguoiDieuPhoi
+                LEFT JOIN chitietdieuphoixuat ct ON ct.maLenh = l.maLenh
+                LEFT JOIN lothanhpham lotp ON lotp.maLoTP = ct.maLoTP
+                LEFT JOIN thanhpham tp ON tp.maTP = lotp.maTP
+                WHERE p.loaiYeuCau = 'Xuất thành phẩm'
+                GROUP BY l.maLenh, l.maPhieuYeuCau, p.xuongYeuCau, p.lyDoXuat, l.maKho, k.tenKho, l.ngayDieuPhoi, l.trangThai, nv.hoTen, l.nguoiDieuPhoi
+                ORDER BY l.ngayDieuPhoi DESC, l.maLenh DESC";
+        $st = $this->conn->query($sql);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 }

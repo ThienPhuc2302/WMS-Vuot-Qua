@@ -16,9 +16,45 @@ class cPhieuYeuCauNhapXuat {
     }
 
     /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN001)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN001'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'approve') {
+            return !empty($cnPerm['sua']) || !empty($cnPerm['duyet']);
+        }
+        if ($requiredCap === 'cancel') {
+            return !empty($cnPerm['xoa']) || !empty($cnPerm['sua']);
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    /**
      * Hiển thị giao diện chính UC 1.1
      */
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $dsPhieuNhap = $this->model->getDSPhieuYeuCauNhap();
         $dsPhieuXuat = $this->model->getDSPhieuYeuCauXuat();
         $currentUser = $_SESSION['user'] ?? null;
@@ -34,6 +70,11 @@ class cPhieuYeuCauNhapXuat {
      */
     public function getList() {
         header('Content-Type: application/json; charset=utf-8');
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền xem danh sách phiếu yêu cầu (CN001)!'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
         try {
             $tab = ($_GET['tab'] ?? 'nhap') === 'xuat' ? 'xuat' : 'nhap';
             $data = ($tab === 'xuat')
@@ -57,6 +98,11 @@ class cPhieuYeuCauNhapXuat {
      */
     public function getData() {
         header('Content-Type: application/json; charset=utf-8');
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập dữ liệu phiếu yêu cầu (CN001)!'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
         try {
             echo json_encode([
                 'success'     => true,
@@ -77,6 +123,11 @@ class cPhieuYeuCauNhapXuat {
      */
     public function getDetail() {
         header('Content-Type: application/json; charset=utf-8');
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền xem chi tiết phiếu yêu cầu (CN001)!'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
         try {
             $tab = ($_GET['tab'] ?? 'nhap') === 'xuat' ? 'xuat' : 'nhap';
             $maPhieu = trim((string)($_GET['maPhieu'] ?? ''));
@@ -137,6 +188,12 @@ class cPhieuYeuCauNhapXuat {
                 return;
             }
 
+            if (!$this->checkPermission('approve')) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền xác nhận duyệt phiếu yêu cầu (CN001)!'], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+
             $loaiPhieu = trim((string)($_POST['loaiPhieu'] ?? $_POST['tab'] ?? ''));
             $maPhieu   = trim((string)($_POST['maPhieuYeuCau'] ?? $_POST['maPhieu'] ?? ''));
 
@@ -168,6 +225,12 @@ class cPhieuYeuCauNhapXuat {
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
                 http_response_code(405);
                 echo json_encode(['success' => false, 'message' => 'Chỉ hỗ trợ phương thức POST.'], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+
+            if (!$this->checkPermission('cancel')) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền hủy phiếu yêu cầu (CN001)!'], JSON_UNESCAPED_UNICODE);
                 return;
             }
 
@@ -206,6 +269,12 @@ class cPhieuYeuCauNhapXuat {
                 return;
             }
 
+            if (!$this->checkPermission('them')) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền import phiếu yêu cầu (CN001)!'], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+
             $loaiImport = strtolower(trim((string)($_POST['loaiImport'] ?? $_POST['loai_import'] ?? '')));
             if ($loaiImport === 'xuat_bo_sung') {
                 $loaiImport = 'xuat_bs';
@@ -233,8 +302,11 @@ class cPhieuYeuCauNhapXuat {
             }
 
             $parsedRows = $this->mapMatrixByType($loaiImport, $rawMatrix);
-            $nguoiTiepNhan = $_SESSION['user']['hoTen'] ?? 'Quản lý kho';
-            $nguoiTiepNhanMaNV = $_SESSION['user']['maNV'] ?? 'NV003';
+            $nguoiTiepNhanMaNV = trim((string)($_SESSION['user']['maNV'] ?? ''));
+            if ($nguoiTiepNhanMaNV === '') {
+                throw new Exception("Phiên đăng nhập không hợp lệ (thiếu mã nhân viên).");
+            }
+            $nguoiTiepNhan = trim((string)($_SESSION['user']['hoTen'] ?? $_SESSION['user']['tenDangNhap'] ?? $nguoiTiepNhanMaNV));
 
             if ($loaiImport === 'nhap_nl') {
                 $res = $this->model->importPhieuNhap('nguyenlieu', $parsedRows, $nguoiTiepNhan, $origName);
@@ -265,7 +337,17 @@ class cPhieuYeuCauNhapXuat {
      * GET: Tải xuống file mẫu CSV (UTF-8 BOM, mở trực tiếp bằng Excel)
      */
     public function downloadTemplate() {
-        $type = trim((string)($_GET['type'] ?? 'nhap_nl'));
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Lỗi phân quyền: Bạn không có quyền tải biểu mẫu (CN001)!';
+            return;
+        }
+
+        $type = strtolower(trim((string)($_GET['type'] ?? 'nhap_nl')));
+        if ($type === 'xuat_bo_sung') {
+            $type = 'xuat_bs';
+        }
         $templates = [
             'nhap_nl' => [
                 'filename' => 'Mau_Import_Nhap_NguyenLieu.csv',
@@ -297,6 +379,13 @@ class cPhieuYeuCauNhapXuat {
                 'sample'   => [
                     ['DH-COOP-1203', 'Hệ thống Siêu thị Co.opmart TP.HCM', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng tuần 49', 'TP001', '300', 'Hộp'],
                     ['DH-COOP-1203', 'Hệ thống Siêu thị Co.opmart TP.HCM', 'Trưởng phòng KD Phạm Thu Hà', 'Giao đơn hàng tuần 49', 'TP004', '250', 'Gói']
+                ]
+            ],
+            'xuat_bs' => [
+                'filename' => 'Mau_Import_DeNghi_XuatBoSung.csv',
+                'headers'  => ['maChungTuGoc', 'maPXKGoc', 'ngayYeuCau', 'nguoiYeuCau', 'maTP', 'soLuongXuatBoSung', 'lyDoYeuCau', 'ghiChu'],
+                'sample'   => [
+                    ['YCBS-COOP-20261203', 'PXK_20261026_002', '2026-12-03', 'NV003', 'TP001', '5', 'Xuất bù 5 hộp Danisa 200g thiếu do móp nắp khi bốc xếp', 'Đính kèm biên bản thiếu hàng BBTH_20261026_001']
                 ]
             ]
         ];

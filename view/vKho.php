@@ -58,12 +58,12 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>Kho bãi &amp; Xử lý sự cố</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span id="khoBreadcrumbListLabel" class="text-slate-800 font-semibold">Danh sách kho</span>
+                <span id="khoBreadcrumbListLabel" class="font-semibold text-slate-800">Quản lý danh sách kho</span>
                 <span id="khoBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
-                <span id="khoBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
+                <span id="khoBreadcrumbDetailMa" class="hidden font-semibold text-slate-800"></span>
             </nav>
             <div class="flex flex-wrap items-center gap-3">
-                <h1 id="khoMainTitle" class="text-xl font-bold text-slate-900">Quản lý danh sách kho</h1>
+                <h1 id="khoMainTitle" class="text-2xl font-bold text-slate-900 mt-1">Quản lý danh sách kho</h1>
             </div>
             <p id="khoPageDesc" class="text-sm text-slate-500 mt-1">Thiết lập danh sách kho lưu trữ, điều kiện bảo quản, sức chứa tối đa và trạng thái vận hành</p>
         </div>
@@ -81,7 +81,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
     <div id="khoListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
             <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amberbrand-500 text-base"></i>
+                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
                 <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH KHO HIỆN CÓ</h2>
             </div>
 
@@ -1170,7 +1170,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
             if (detailEl) detailEl.classList.add('hidden');
             if (listEl) listEl.classList.remove('hidden');
             if (bcList) {
-                bcList.className = 'text-slate-800 font-semibold';
+                bcList.className = 'font-semibold text-slate-800';
                 bcList.onclick = null;
             }
             if (bcSep) bcSep.classList.add('hidden');

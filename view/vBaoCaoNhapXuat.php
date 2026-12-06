@@ -63,7 +63,8 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 .bwms-dash * { box-sizing: border-box; }
 .bwms-dash .num { font-variant-numeric: tabular-nums; }
-.bwms-dash h1, .bwms-dash h2, .bwms-dash h3 { margin: 0; text-wrap: balance; }
+.bwms-dash .bwms-print-only h1, .bwms-dash h2, .bwms-dash h3 { margin: 0; text-wrap: balance; }
+.bwms-dash header h1 { text-wrap: balance; }
 .bwms-dash button, .bwms-dash input, .bwms-dash select { font: inherit; color: inherit; }
 .bwms-dash :focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
 
@@ -576,19 +577,20 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     <!-- HEADER -->
     <header class="bwms-no-print flex flex-wrap items-end justify-between gap-4">
         <div>
-            <nav aria-label="Breadcrumb" class="mb-1 flex items-center gap-2 text-xs text-slate-500">
-                <span>Báo cáo &amp; Thống kê</span><i class="fa-solid fa-chevron-right text-[9px]"></i>
-                <span class="font-semibold text-slate-800">Nhập - Xuất</span>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Báo cáo &amp; Thống kê</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Báo cáo thống kê nhập/xuất</span>
             </nav>
-            <h1 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Báo cáo thống kê Nhập - Xuất</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Báo cáo thống kê Nhập - Xuất</h1>
             <p class="mt-1 text-xs text-slate-500">Tổng quan phiếu giao dịch, xu hướng vận hành và các sai lệch cần xử lý.</p>
         </div>
         <div class="flex gap-2">
             <button type="button" id="nxPrint" class="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:text-sm">
                 <i class="fa-solid fa-print mr-1.5 text-slate-500"></i>In báo cáo
             </button>
-            <button type="button" id="nxExport" class="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:text-sm">
-                <i class="fa-solid fa-file-excel mr-1.5"></i>Xuất Excel
+            <button type="button" id="nxExport" style="color:#ffffff" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold !text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:text-sm cursor-pointer">
+                <i class="fa-solid fa-file-excel mr-1.5 !text-white"></i>Xuất Excel
             </button>
         </div>
     </header>
@@ -651,7 +653,7 @@ $e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 
     <!-- NARRATIVE -->
     <div class="bwms-story">
-        <h2>Tóm tắt nhanh trong kỳ</h2>
+        <h2 class="flex items-center gap-1.5"><i class="fa-regular fa-lightbulb text-amber-600 text-xs"></i><span>Tóm tắt nhanh trong kỳ</span></h2>
         <ul id="nxStory"></ul>
     </div>
 

@@ -14,10 +14,44 @@ class cDieuPhoiXuatNL {
         $this->model = new mDieuPhoiXuatNL();
     }
 
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN008)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN008'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'save') {
+            return !empty($cnPerm['them']) || !empty($cnPerm['duyet']);
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $search = trim((string)($_GET['search'] ?? ''));
         $status = trim((string)($_GET['status'] ?? 'Tất cả'));
         $danhSachYeuCau = $this->model->getDanhSachYeuCau($search, $status);
+        $danhSachLenhDaBanHanh = $this->model->getDanhSachLenhDieuPhoiDaBanHanh();
 
         $maPhieuYeuCau = trim((string)($_GET['maPhieuYeuCau'] ?? ''));
         $yeuCauDangChon = $maPhieuYeuCau !== '' ? $this->model->getYeuCau($maPhieuYeuCau) : null;
@@ -46,9 +80,8 @@ class cDieuPhoiXuatNL {
             exit;
         }
 
-        $perm = $_SESSION['permissions']['CN008'] ?? [];
-        if (empty($perm['them']) && empty($perm['duyet'])) {
-            $_SESSION['dieuphoixuatnl_flash'] = ['type' => 'error', 'message' => 'Bạn không có quyền tạo lệnh điều phối xuất nguyên liệu.'];
+        if (!$this->checkPermission('save')) {
+            $_SESSION['dieuphoixuatnl_flash'] = ['type' => 'error', 'message' => 'Bạn không có quyền tạo lệnh điều phối xuất nguyên liệu (CN008).'];
             header('Location: index.php?page=vDieuPhoiXuatNL');
             exit;
         }
@@ -66,7 +99,7 @@ class cDieuPhoiXuatNL {
             $_SESSION['dieuphoixuatnl_flash'] = ['type' => 'error', 'message' => $e->getMessage()];
         } catch (Throwable $e) {
             error_log('CN008_CONFIRM_ERROR: ' . $e->getMessage());
-            $_SESSION['dieuphoixuatnl_flash'] = ['type' => 'error', 'message' => 'Không thể tạo lệnh điều phối. Hãy tải lại trang và thử lại.'];
+            $_SESSION['dieuphoixuatnl_flash'] = ['type' => 'error', 'message' => 'Không thể tạo lệnh điều phối: ' . $e->getMessage()];
         }
 
         $q = ['page' => 'vDieuPhoiXuatNL'];

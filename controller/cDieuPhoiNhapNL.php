@@ -19,15 +19,24 @@ class cDieuPhoiNhapNL {
         }
     }
 
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         $this->ensureSession();
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
-        $rawRole = $user['maVaiTro'] ?? ($user['vaiTro'] ?? '');
-        $allowed = ['VT02', 'QuanLyKho', 'Quản lý kho', 'VT01', 'Admin', 'Quản trị viên'];
-        return in_array($rawRole, $allowed, true);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN003'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'save') {
+            return !empty($cnPerm['them']) || !empty($cnPerm['duyet']);
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     public function index() {
@@ -36,22 +45,23 @@ class cDieuPhoiNhapNL {
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         }
 
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $currentUser        = $_SESSION['user'] ?? [];
         $errorMsg           = '';
         $dsPhieuChoDieuPhoi = [];
         $dsKhoHoatDong      = [];
         $dsLenhDaBanHanh    = [];
 
-        if (!$this->checkPermission()) {
-            $errorMsg = 'Bạn không có quyền truy cập chức năng Điều phối nhập nguyên liệu (Chỉ dành cho Quản lý kho).';
-        } else {
-            try {
-                $dsPhieuChoDieuPhoi = $this->model->getDanhSachPhieuChoDieuPhoi();
-                $dsKhoHoatDong      = $this->model->getDanhSachKhoHoatDong();
-                $dsLenhDaBanHanh    = $this->model->getDanhSachLenhDieuPhoiNL();
-            } catch (Exception $e) {
-                $errorMsg = "Lỗi tải dữ liệu điều phối nhập nguyên liệu: " . $e->getMessage();
-            }
+        try {
+            $dsPhieuChoDieuPhoi = $this->model->getDanhSachPhieuChoDieuPhoi();
+            $dsKhoHoatDong      = $this->model->getDanhSachKhoHoatDong();
+            $dsLenhDaBanHanh    = $this->model->getDanhSachLenhDieuPhoiNL();
+        } catch (Exception $e) {
+            $errorMsg = "Lỗi tải dữ liệu điều phối nhập nguyên liệu: " . $e->getMessage();
         }
 
         include __DIR__ . '/../view/layout/header.php';
@@ -71,8 +81,9 @@ class cDieuPhoiNhapNL {
             exit();
         }
 
-        if (!$this->checkPermission()) {
-            echo json_encode(['success' => false, 'message' => 'Bạn không có quyền thực hiện điều phối nhập nguyên liệu.'], JSON_UNESCAPED_UNICODE);
+        if (!$this->checkPermission('save')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thực hiện điều phối nhập nguyên liệu (CN003)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
