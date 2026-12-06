@@ -39,8 +39,8 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
 <!-- Container Toast thông báo nổi ở góc trên bên phải -->
 <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none transition-all duration-300"></div>
 
-<div class="flex-1 overflow-y-auto p-6">
-    <div class="max-w-7xl mx-auto space-y-5 pb-6">
+<div class="w-full">
+    <div class="max-w-[1440px] mx-auto space-y-5 pb-6">
 
         <!-- HEADER: TIÊU ĐỀ VÀ 3 NÚT TAB -->
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
@@ -92,39 +92,48 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                     </h2>
 
                     <!-- THANH FILTER VÀ TÌM KIẾM -->
-                    <form method="get" action="index.php" class="flex flex-wrap items-center gap-2">
+                    <form method="get" action="index.php" class="flex flex-wrap items-center justify-end gap-2">
                         <input type="hidden" name="page" value="vViTriKho">
                         <input type="hidden" name="tab" value="tra_cuu">
-                        
-                        <select name="filter_kho" class="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500 font-medium text-slate-700">
-                            <option value="">-- Tất cả kho --</option>
-                            <?php foreach ($dsKhoPhanBo as $kho): ?>
-                                <option value="<?= $e($kho['maKho']) ?>" <?= (($_GET['filter_kho'] ?? '') === $kho['maKho']) ? 'selected' : '' ?>>
-                                    <?= $e($kho['maKho']) ?> - <?= $e($kho['tenKho']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-
-                        <select name="filter_trangthai" class="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500 font-medium text-slate-700">
-                            <option value="">-- Tất cả trạng thái --</option>
-                            <option value="Khả dụng" <?= (($_GET['filter_trangthai'] ?? '') === 'Khả dụng') ? 'selected' : '' ?>>Khả dụng</option>
-                            <option value="Khóa" <?= (($_GET['filter_trangthai'] ?? '') === 'Khóa') ? 'selected' : '' ?>>Khóa</option>
-                            <option value="Bảo trì" <?= (($_GET['filter_trangthai'] ?? '') === 'Bảo trì') ? 'selected' : '' ?>>Bảo trì</option>
-                        </select>
-
-                        <div class="relative flex-1 sm:w-60">
+                        <details class="relative">
+                            <summary class="list-none flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50">
+                                <i class="fa-solid fa-sliders text-slate-500"></i> Bộ lọc <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                            </summary>
+                            <div class="absolute right-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] p-4 bg-white border border-slate-200 rounded-2xl shadow-xl">
+                                <div class="flex items-center justify-between mb-3">
+                                    <h3 class="text-xs font-bold uppercase tracking-wide text-slate-800">Bộ lọc vị trí</h3>
+                                    <a href="index.php?page=vViTriKho&amp;tab=tra_cuu" class="text-xs font-semibold text-amber-700 hover:text-amber-800">Đặt lại</a>
+                                </div>
+                                <div class="space-y-3">
+                                    <label class="block text-xs font-medium text-slate-600">Kho lưu trữ
+                                        <select name="filter_kho" class="mt-1.5 w-full px-3 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500">
+                                            <option value="">Tất cả kho</option>
+                                            <?php foreach ($dsKhoPhanBo as $kho): ?>
+                                                <option value="<?= $e($kho['maKho']) ?>" <?= $filterKhoTC === $kho['maKho'] ? 'selected' : '' ?>><?= $e($kho['maKho']) ?> - <?= $e($kho['tenKho']) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </label>
+                                    <label class="block text-xs font-medium text-slate-600">Trạng thái
+                                        <select name="filter_trangthai" class="mt-1.5 w-full px-3 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500">
+                                            <option value="">Tất cả trạng thái</option>
+                                            <option value="Khả dụng" <?= $filterTrangThaiTC === 'Khả dụng' ? 'selected' : '' ?>>Khả dụng</option>
+                                            <option value="Khóa" <?= $filterTrangThaiTC === 'Khóa' ? 'selected' : '' ?>>Khóa</option>
+                                            <option value="Bảo trì" <?= $filterTrangThaiTC === 'Bảo trì' ? 'selected' : '' ?>>Bảo trì</option>
+                                        </select>
+                                    </label>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <label class="text-xs font-medium text-slate-600">Dãy<input type="text" name="filter_day" value="<?= $e($filterDayTC) ?>" placeholder="Ví dụ A1" class="mt-1.5 w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500"></label>
+                                        <label class="text-xs font-medium text-slate-600">Kệ<input type="text" name="filter_ke" value="<?= $e($filterKeTC) ?>" placeholder="Ví dụ K01" class="mt-1.5 w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500"></label>
+                                        <label class="text-xs font-medium text-slate-600">Tầng<input type="text" name="filter_tang" value="<?= $e($filterTangTC) ?>" placeholder="Ví dụ T01" class="mt-1.5 w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500"></label>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+                        <div class="relative flex-1 sm:w-56 sm:flex-none">
                             <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                            <input
-                                type="text"
-                                name="q"
-                                value="<?= $e($tuKhoaTraCuu ?? '') ?>"
-                                placeholder="Mã hàng, tên hàng, mã lô..."
-                                class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500"
-                            >
+                            <input type="text" name="q" value="<?= $e($tuKhoaTraCuu ?? '') ?>" placeholder="Mã hàng, tên hàng, mã lô..." class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500">
                         </div>
-                        <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors">
-                            Lọc &amp; Tìm kiếm
-                        </button>
+                        <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors">Tìm kiếm</button>
                     </form>
                 </div>
 
@@ -140,11 +149,11 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                     <table class="w-full text-left border-collapse erp-table">
                         <thead>
                             <tr class="text-slate-500 text-xs font-semibold border-b border-slate-200">
-                                <th class="py-3.5 px-4">Mã hàng hóa</th>
-                                <th class="py-3.5 px-4">Tên hàng hóa</th>
+                                <th class="py-3.5 px-4">Hàng hóa</th>
+                                <th class="py-3.5 px-4">Lô &amp; HSD</th>
                                 <th class="py-3.5 px-4">Vị trí lưu trữ</th>
-                                <th class="py-3.5 px-4 text-right">Số lượng tồn</th>
-                                <th class="py-3.5 px-4 text-center">Chi tiết</th>
+                                <th class="py-3.5 px-4 text-right">Đã chứa / Tối đa</th>
+                                <th class="py-3.5 px-4">Trạng thái</th>
                             </tr>
                         </thead>
 
@@ -164,26 +173,52 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($ketQuaTraCuuTrang as $item): ?>
-                                    <tr class="hover:bg-amber-50/40 transition-colors">
-                                        <td class="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap"><?= $e($item['maHangHoa']) ?></td>
-                                        <td class="py-3.5 px-4 font-semibold text-slate-800"><?= $e($item['tenHangHoa']) ?></td>
+                                <?php foreach ($ketQuaTraCuuTrang as $item):
+                                    $itemJson = htmlspecialchars(json_encode($item, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
+                                    $daysLeft = isset($item['soNgayConLai']) && $item['soNgayConLai'] !== null ? (int)$item['soNgayConLai'] : null;
+                                    $hsdFmt = !empty($item['hanSuDung']) ? date('d/m/Y', strtotime($item['hanSuDung'])) : '--';
+                                    $hsdCls = 'text-slate-500';
+                                    if ($daysLeft !== null) {
+                                        if ($daysLeft <= 0) $hsdCls = 'text-rose-600 font-semibold';
+                                        elseif ($daysLeft <= 30) $hsdCls = 'text-amber-600 font-semibold';
+                                    }
+                                    $isErrorKho = (($item['loaiKho'] ?? '') === 'Kho Hàng lỗi');
+                                    $ttTon = (string)($item['trangThaiTon'] ?? 'Khả dụng');
+                                    $ttDot = 'bg-emerald-500';
+                                    if ($ttTon === 'Đang giữ') $ttDot = 'bg-amber-500';
+                                    elseif ($ttTon === 'Chờ hủy') $ttDot = 'bg-rose-500';
+                                ?>
+                                    <tr onclick="moModalChiTietTraCuu(JSON.parse(this.dataset.item))" data-item="<?= $itemJson ?>"
+                                        class="hover:bg-amber-50/40 transition-colors cursor-pointer group">
+                                        <td class="py-3.5 px-4">
+                                            <div class="font-bold text-slate-900"><?= $e($item['tenHangHoa']) ?></div>
+                                            <div class="text-[11px] text-slate-500 mt-0.5"><?= $e($item['maHangHoa']) ?> &middot; <?= $e($item['loaiHangHoa']) ?></div>
+                                        </td>
                                         <td class="py-3.5 px-4 whitespace-nowrap">
-                                            <span class="px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 font-bold text-xs">
-                                                <?= $e($item['maViTri']) ?> (<?= $e($item['maKho']) ?>)
-                                            </span>
+                                            <div class="font-bold text-slate-800"><?= $e($item['maLo'] ?: '--') ?></div>
+                                            <div class="text-[11px] <?= $hsdCls ?> mt-0.5">HSD: <?= $e($hsdFmt) ?></div>
                                         </td>
-                                        <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">
-                                            <?= number_format((float)$item['soLuongTon'], 2, ',', '.') ?> <span class="font-normal text-slate-500 text-xs"><?= $e($item['donViTinh']) ?></span>
+                                        <td class="py-3.5 px-4 whitespace-nowrap">
+                                            <div class="font-bold text-amber-700"><?= $e($item['maViTri']) ?></div>
+                                            <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                                                <?php if ($isErrorKho): ?>
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                                                <?php endif; ?>
+                                                <span><?= $e($item['tenKho']) ?></span>
+                                            </div>
                                         </td>
-                                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                            <button
-                                                type="button"
-                                                onclick='moModalChiTietTraCuu(<?= json_encode($item, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
-                                                class="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold cursor-pointer transition-colors"
-                                            >
-                                                <i class="fa-solid fa-eye mr-1"></i> Xem chi tiết
-                                            </button>
+                                        <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                                            <?= rtrim(rtrim(number_format((float)$item['soLuongTon'], 2, ',', '.'), '0'), ',') ?> / <?= number_format((float)$item['sucChuaKhaDung'], 0, ',', '.') ?>
+                                            <span class="text-xs font-normal text-slate-500"><?= $e($item['donViTinh']) ?></span>
+                                        </td>
+                                        <td class="py-3.5 px-4 whitespace-nowrap">
+                                            <div class="flex items-center justify-between gap-3">
+                                                <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                                                    <span class="w-2 h-2 rounded-full <?= $ttDot ?>"></span>
+                                                    <span><?= $e($ttTon) ?></span>
+                                                </span>
+                                                <i class="fa-solid fa-chevron-right text-xs text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-amber-600"></i>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -204,6 +239,9 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                 'tab' => 'tra_cuu',
                                 'filter_kho' => $_GET['filter_kho'] ?? '',
                                 'filter_trangthai' => $_GET['filter_trangthai'] ?? '',
+                                    'filter_day' => $filterDayTC ?? '',
+                                    'filter_ke' => $filterKeTC ?? '',
+                                    'filter_tang' => $filterTangTC ?? '',
                                 'q' => $tuKhoaTraCuu ?? '',
                                 'ptc' => max(1, $currentPageTraCuu - 1)
                             ]);
@@ -212,6 +250,9 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                 'tab' => 'tra_cuu',
                                 'filter_kho' => $_GET['filter_kho'] ?? '',
                                 'filter_trangthai' => $_GET['filter_trangthai'] ?? '',
+                                    'filter_day' => $filterDayTC ?? '',
+                                    'filter_ke' => $filterKeTC ?? '',
+                                    'filter_tang' => $filterTangTC ?? '',
                                 'q' => $tuKhoaTraCuu ?? '',
                                 'ptc' => min($totalPagesTraCuu, $currentPageTraCuu + 1)
                             ]);
@@ -231,6 +272,9 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                     'tab' => 'tra_cuu',
                                     'filter_kho' => $_GET['filter_kho'] ?? '',
                                     'filter_trangthai' => $_GET['filter_trangthai'] ?? '',
+                                    'filter_day' => $filterDayTC ?? '',
+                                    'filter_ke' => $filterKeTC ?? '',
+                                    'filter_tang' => $filterTangTC ?? '',
                                     'q' => $tuKhoaTraCuu ?? '',
                                     'ptc' => $i
                                 ]);
@@ -273,18 +317,16 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                             <div class="py-6 text-center text-slate-400 text-xs">Chưa có kho nào được thiết lập.</div>
                         <?php else: ?>
                             <?php foreach ($dsKhoPhanBo as $kho): ?>
-                                <div
-                                    onclick="chonKhoThemViTri('<?= $e($kho['maKho']) ?>')"
-                                    class="py-3.5 px-3 hover:bg-amber-50/50 cursor-pointer transition-colors flex items-center justify-between gap-3"
-                                >
+                                <button type="button" onclick="chonKhoThemViTri('<?= $e($kho['maKho']) ?>')" <?= $kho['trangThai'] === 'Hoạt động' ? '' : 'disabled' ?> class="w-full py-3.5 px-3 text-left transition-colors flex items-center justify-between gap-3 <?= $kho['trangThai'] === 'Hoạt động' ? 'hover:bg-amber-50/50 cursor-pointer' : 'opacity-50 cursor-not-allowed' ?>">
                                     <div>
                                         <div class="font-bold text-sm text-slate-900"><?= $e($kho['maKho']) ?> - <?= $e($kho['tenKho']) ?></div>
                                         <div class="text-xs text-slate-500 mt-0.5">Loại kho: <?= $e($kho['loaiKho']) ?></div>
+                                        <div class="text-xs text-slate-500 mt-1"><?= number_format((int)$kho['soViTriHienCo']) ?> vị trí · <?= number_format((int)$kho['soViTriTrong']) ?> trống</div>
                                     </div>
                                     <span class="inline-flex items-center gap-1.5 text-xs font-semibold <?= $kho['trangThai'] === 'Hoạt động' ? 'text-emerald-600' : 'text-rose-600' ?> whitespace-nowrap">
                                         <span class="w-2 h-2 rounded-full <?= $kho['trangThai'] === 'Hoạt động' ? 'bg-emerald-500' : 'bg-rose-500' ?>"></span><?= $e($kho['trangThai']) ?>
                                     </span>
-                                </div>
+                                </button>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </div>
@@ -312,7 +354,7 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                             >
                                 <option value="">-- Chọn kho lưu trữ --</option>
                                 <?php foreach ($dsKhoPhanBo as $kho): ?>
-                                    <option value="<?= $e($kho['maKho']) ?>">
+                                    <option value="<?= $e($kho['maKho']) ?>" <?= $kho['trangThai'] === 'Hoạt động' ? '' : 'disabled' ?>>
                                         <?= $e($kho['maKho']) ?> - <?= $e($kho['tenKho']) ?> (<?= $e($kho['loaiKho']) ?>)
                                     </option>
                                 <?php endforeach; ?>
@@ -339,6 +381,12 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                 Sức chứa khả dụng tối đa <span class="text-rose-600">*</span>
                             </label>
                             <input type="number" step="0.01" min="1" id="addSucChua" name="sucChuaKhaDung" value="1000" required class="w-full sm:w-48 px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-amber-500">
+
+                        <div class="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3">
+                            <div class="text-[11px] uppercase font-bold tracking-wide text-amber-800">Mã vị trí tự sinh</div>
+                            <div id="maViTriPreview" class="mt-1 font-mono text-base font-bold text-slate-900">Nhập dãy, kệ và tầng để xem trước</div>
+                            <div class="mt-1 text-xs text-slate-600">Trạng thái mặc định: <span class="font-semibold text-slate-800">Trống · Khả dụng</span></div>
+                        </div>
                         </div>
 
                         <div class="pt-3 flex items-center justify-end gap-2">
@@ -348,6 +396,18 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                             <button type="submit" id="btnLuuViTri" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer">
                                 <i class="fa-solid fa-floppy-disk"></i> Lưu vị trí
                             </button>
+                        </div>
+
+                        <div id="tomTatKhoThem" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4">
+                            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                                <i class="fa-solid fa-warehouse text-amber-600"></i> Tham chiếu kho đang chọn
+                            </div>
+                            <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                <div><span class="text-slate-500">Các dãy đang có:</span> <strong id="cacDayKhoThem" class="text-slate-800">—</strong></div>
+                                <div><span class="text-slate-500">Tổng số vị trí:</span> <strong id="tongViTriKhoThem" class="text-slate-800">0</strong></div>
+                            </div>
+                            <div class="mt-3 text-xs text-slate-500">5 vị trí gần nhất theo mã</div>
+                            <div id="viTriGanNhatKhoThem" class="mt-1.5 flex flex-wrap gap-1.5"></div>
                         </div>
                     </form>
                 </div>
@@ -363,12 +423,11 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                         <span>DANH SÁCH VỊ TRÍ &amp; CẬP NHẬT TRẠNG THÁI</span>
                     </h2>
 
-                    <form method="get" action="index.php" class="flex items-center gap-2">
+                    <form method="get" action="index.php" class="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="page" value="vViTriKho">
                         <input type="hidden" name="tab" value="cap_nhat">
                         <select
                             name="maKho"
-                            onchange="this.form.submit()"
                             class="px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl font-medium text-slate-700 focus:outline-none focus:border-amber-500"
                         >
                             <option value="">Tất cả kho</option>
@@ -378,6 +437,10 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                        <input type="text" name="day" value="<?= $e($filterDay ?? '') ?>" placeholder="Dãy" aria-label="Lọc theo dãy" class="w-20 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500">
+                        <input type="text" name="ke" value="<?= $e($filterKe ?? '') ?>" placeholder="Kệ" aria-label="Lọc theo kệ" class="w-20 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500">
+                        <input type="text" name="tang" value="<?= $e($filterTang ?? '') ?>" placeholder="Tầng" aria-label="Lọc theo tầng" class="w-20 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500">
+                        <button type="submit" class="px-3.5 py-2 text-xs rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold">Lọc</button>
                     </form>
                 </div>
 
@@ -390,22 +453,21 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                 <th class="py-3.5 px-4">Kho lưu trữ</th>
                                 <th class="py-3.5 px-4">Dãy - Kệ - Tầng</th>
                                 <th class="py-3.5 px-4">Tình trạng chứa</th>
-                                <th class="py-3.5 px-4 text-right">Tồn hiện tại</th>
+                                <th class="py-3.5 px-4 text-right">Đã chứa / Sức chứa tối đa</th>
                                 <th class="py-3.5 px-4">Trạng thái hoạt động</th>
-                                <th class="py-3.5 px-4 text-center">Thao tác</th>
                             </tr>
                         </thead>
 
                         <tbody class="divide-y divide-slate-200/70 text-xs sm:text-sm">
                             <?php if (empty($dsViTri)): ?>
                                 <tr>
-                                    <td colspan="7" class="py-12 px-4 text-center text-slate-400 text-xs">
+                                    <td colspan="5" class="py-12 px-4 text-center text-slate-400 text-xs">
                                         Không tìm thấy dữ liệu vị trí nào trong hệ thống.
                                     </td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($dsViTri as $vt): ?>
-                                    <tr class="hover:bg-amber-50/40 transition-colors">
+                                    <tr onclick='moModalCapNhatViTri(<?= json_encode($vt, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)' class="hover:bg-amber-50/40 transition-colors cursor-pointer group">
                                         <td class="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap"><?= $e($vt['maViTri']) ?></td>
                                         <td class="py-3.5 px-4 text-slate-700">
                                             <div class="font-semibold text-slate-900"><?= $e($vt['maKho']) ?> - <?= $e($vt['tenKho']) ?></div>
@@ -416,29 +478,22 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                         </td>
                                         <td class="py-3.5 px-4 whitespace-nowrap text-xs">
                                             <?php $coHang = ((float)$vt['tongTonHienTai'] > 0) || ($vt['trangThaiSuDung'] !== 'Trống'); ?>
-                                            <span class="px-2.5 py-0.5 rounded-full font-semibold <?= $coHang ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600' ?>">
+                                            <span class="px-2.5 py-0.5 rounded-full font-semibold <?= $coHang ? 'text-amber-800' : 'text-slate-600' ?>">
                                                 <?= $e($vt['trangThaiSuDung']) ?>
                                             </span>
                                         </td>
                                         <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">
-                                            <?= number_format((float)$vt['tongTonHienTai'], 2, ',', '.') ?>
+                                            <?= rtrim(rtrim(number_format((float)$vt['tongTonHienTai'], 2, ',', '.'), '0'), ',') ?> / <?= number_format((float)$vt['sucChuaKhaDung'], 0, ',', '.') ?>
                                         </td>
                                         <td class="py-3.5 px-4 whitespace-nowrap text-xs">
                                             <?php $khaDung = ($vt['trangThaiChuaHang'] === 'Khả dụng'); ?>
-                                            <span class="inline-flex items-center gap-1.5 font-semibold
-                                                <?= $khaDung ? 'text-emerald-600' : 'text-rose-600' ?>">
-                                                <span class="w-2 h-2 rounded-full <?= $khaDung ? 'bg-emerald-500' : 'bg-rose-500' ?>"></span>
-                                                <?= $e($vt['trangThaiChuaHang']) ?>
-                                            </span>
-                                        </td>
-                                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                            <button
-                                                type="button"
-                                                onclick='moModalCapNhatViTri(<?= json_encode($vt, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
-                                                class="px-3.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold cursor-pointer transition-colors"
-                                            >
-                                                <i class="fa-solid fa-pen-to-square mr-1"></i> Cập nhật
-                                            </button>
+                                            <div class="inline-flex w-full items-center justify-between gap-3 font-semibold">
+                                                <span class="inline-flex items-center gap-1.5 <?= $khaDung ? 'text-emerald-600' : 'text-rose-600' ?>">
+                                                    <span class="w-2 h-2 rounded-full <?= $khaDung ? 'bg-emerald-500' : 'bg-rose-500' ?>"></span>
+                                                    <?= $e($vt['trangThaiChuaHang']) ?>
+                                                </span>
+                                                <i class="fa-solid fa-chevron-right text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-amber-600"></i>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -456,12 +511,18 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                         'page' => 'vViTriKho',
                         'tab' => 'cap_nhat',
                         'maKho' => $filterKho ?? '',
+                        'day' => $filterDay ?? '',
+                        'ke' => $filterKe ?? '',
+                        'tang' => $filterTang ?? '',
                         'p' => max(1, $currentPageCapNhat - 1)
                     ]);
                     $urlNextCapNhat = 'index.php?' . http_build_query([
                         'page' => 'vViTriKho',
                         'tab' => 'cap_nhat',
                         'maKho' => $filterKho ?? '',
+                        'day' => $filterDay ?? '',
+                        'ke' => $filterKe ?? '',
+                        'tang' => $filterTang ?? '',
                         'p' => min($totalPagesCapNhat, $currentPageCapNhat + 1)
                     ]);
                     $rangeCapNhat = $tinhTrangHienThi($currentPageCapNhat, $totalPagesCapNhat);
@@ -484,6 +545,9 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
                                     'page' => 'vViTriKho',
                                     'tab' => 'cap_nhat',
                                     'maKho' => $filterKho ?? '',
+                                    'day' => $filterDay ?? '',
+                                    'ke' => $filterKe ?? '',
+                                    'tang' => $filterTang ?? '',
                                     'p' => $i
                                 ]);
                                 ?>
@@ -516,8 +580,8 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
 
 <!-- MODAL XEM CHI TIẾT KẾT QUẢ TRA CỨU -->
 <div id="modalChiTietTraCuu" onclick="if(event.target === this) dongModalChiTietTraCuu()" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden">
-        <div class="px-7 py-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
             <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
                 <i class="fa-solid fa-circle-info text-amber-600"></i>
                 <span>Chi tiết vị trí &amp; hàng hóa lưu trữ</span>
@@ -527,39 +591,88 @@ $ketQuaTraCuuTrang = $totalKetQuaTraCuu > 0
             </button>
         </div>
 
-        <div class="p-7 space-y-6 text-sm">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5 p-6 rounded-xl bg-slate-50 border border-slate-200 leading-relaxed">
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Mã hàng hóa:</span>
-                    <p id="detMaHangHoa" class="font-bold text-slate-900 text-base">—</p>
+        <div class="p-6 space-y-5 overflow-y-auto text-sm">
+            <!-- Khối 1: Thông tin Lô hàng & Tồn kho -->
+            <div class="p-5 rounded-xl bg-slate-50/70 border border-slate-200 space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2 border-b border-slate-200 pb-2">
+                    <i class="fa-solid fa-box text-amber-600"></i>
+                    <span>Thông tin Lô hàng &amp; Tồn kho</span>
                 </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Tên hàng hóa:</span>
-                    <p id="detTenHangHoa" class="font-semibold text-slate-900 text-base">—</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                    <div>
+                        <span class="block text-xs text-slate-500">Mã &amp; Tên hàng</span>
+                        <p id="detHangHoa" class="font-bold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Loại hàng</span>
+                        <p id="detLoaiHangHoa" class="font-semibold text-slate-800 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Mã lô</span>
+                        <p id="detMaLo" class="font-mono font-bold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Ngày sản xuất (NSX)</span>
+                        <p id="detNSX" class="font-medium text-slate-800 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Hạn sử dụng (HSD)</span>
+                        <p id="detHSD" class="font-semibold text-slate-800 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Tồn vật lý</span>
+                        <p id="detSoLuongTon" class="font-bold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Số lượng tạm giữ</span>
+                        <p id="detTamGiu" class="font-semibold text-slate-700 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Khả dụng thực tế</span>
+                        <p id="detKhaDung" class="font-bold text-emerald-700 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Trạng thái tồn kho</span>
+                        <p id="detTrangThaiTon" class="font-semibold text-slate-800 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Cập nhật gần nhất</span>
+                        <p id="detNgayCapNhat" class="font-medium text-slate-700 mt-0.5">&mdash;</p>
+                    </div>
                 </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Loại hàng hóa:</span>
-                    <p id="detLoaiHangHoa" class="font-semibold text-slate-800">—</p>
+            </div>
+
+            <!-- Khối 2: Thông tin Vị trí kệ & Kho -->
+            <div class="p-5 rounded-xl bg-slate-50/70 border border-slate-200 space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2 border-b border-slate-200 pb-2">
+                    <i class="fa-solid fa-warehouse text-amber-600"></i>
+                    <span>Thông tin Vị trí kệ &amp; Kho</span>
                 </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Mã lô:</span>
-                    <p id="detMaLo" class="font-mono font-semibold text-slate-800">—</p>
-                </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Số lượng tồn:</span>
-                    <p id="detSoLuongTon" class="font-bold text-amber-700 text-base">—</p>
-                </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Kho lưu trữ:</span>
-                    <p id="detKho" class="font-semibold text-slate-800">—</p>
-                </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Mã vị trí / Tọa độ:</span>
-                    <p id="detViTri" class="font-bold text-slate-900 sm:whitespace-nowrap">—</p>
-                </div>
-                <div>
-                    <span class="block text-xs text-slate-500 mb-1">Trạng thái sử dụng:</span>
-                    <p id="detTrangThai" class="font-semibold text-emerald-600">—</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                    <div>
+                        <span class="block text-xs text-slate-500">Kho lưu trữ &amp; Điều kiện bảo quản</span>
+                        <p id="detKho" class="font-semibold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Tọa độ vị trí</span>
+                        <p id="detViTri" class="font-bold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Sức chứa kệ</span>
+                        <p id="detSucChuaKe" class="font-bold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Sức chứa còn trống</span>
+                        <p id="detConTrong" class="font-bold text-slate-900 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Trạng thái sử dụng</span>
+                        <p id="detTrangThaiSuDung" class="font-semibold text-slate-800 mt-0.5">&mdash;</p>
+                    </div>
+                    <div>
+                        <span class="block text-xs text-slate-500">Tình trạng kệ</span>
+                        <p id="detTinhTrangKe" class="font-semibold text-emerald-700 mt-0.5">&mdash;</p>
+                    </div>
                 </div>
             </div>
 
@@ -663,16 +776,55 @@ function showToast(message, type = 'success') {
     setTimeout(() => toast.remove(), 4000);
 }
 
+const duLieuKhoThemViTri = <?= json_encode(array_column($dsKhoPhanBo, null, 'maKho'), JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+
+function capNhatMaViTriPreview() {
+    const day = document.getElementById('addDay')?.value.trim().toUpperCase() || '';
+    const ke = document.getElementById('addKe')?.value.trim().toUpperCase() || '';
+    const tang = document.getElementById('addTang')?.value.trim().toUpperCase() || '';
+    const preview = document.getElementById('maViTriPreview');
+    if (preview) preview.textContent = day && ke && tang ? `${day}-${ke}-${tang}` : 'Nhập dãy, kệ và tầng để xem trước';
+}
+
+function capNhatTomTatKhoThem() {
+    const maKho = document.getElementById('addMaKho')?.value || '';
+    const kho = duLieuKhoThemViTri[maKho];
+    const card = document.getElementById('tomTatKhoThem');
+    if (!card) return;
+    card.classList.toggle('hidden', !kho);
+    if (!kho) return;
+    const tomTat = kho.tomTatViTri || { cacDay: [], viTriGanNhat: [] };
+    document.getElementById('cacDayKhoThem').textContent = tomTat.cacDay.length ? tomTat.cacDay.join(', ') : 'Chưa có dãy';
+    document.getElementById('tongViTriKhoThem').textContent = Number(kho.soViTriHienCo || 0).toLocaleString('vi-VN');
+    const ganNhat = document.getElementById('viTriGanNhatKhoThem');
+    ganNhat.innerHTML = tomTat.viTriGanNhat.length
+        ? tomTat.viTriGanNhat.map(ma => `<span class="px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono text-slate-700">${escapeHtml(ma)}</span>`).join('')
+        : '<span class="text-slate-400">Chưa có vị trí nào</span>';
+}
+
 function chonKhoThemViTri(maKho) {
     const select = document.getElementById('addMaKho');
     if (select) {
+        const option = Array.from(select.options).find(item => item.value === maKho);
+        if (!option || option.disabled) return;
         select.value = maKho;
+        capNhatTomTatKhoThem();
         document.getElementById('addDay')?.focus();
     }
 }
-
 const formThemViTri = document.getElementById('formThemViTri');
 if (formThemViTri) {
+    document.getElementById('addMaKho')?.addEventListener('change', capNhatTomTatKhoThem);
+    ['addDay', 'addKe', 'addTang'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', capNhatMaViTriPreview);
+    });
+    formThemViTri.addEventListener('reset', () => setTimeout(() => {
+        capNhatMaViTriPreview();
+        capNhatTomTatKhoThem();
+    }, 0));
+    capNhatMaViTriPreview();
+    capNhatTomTatKhoThem();
+
     formThemViTri.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = document.getElementById('btnLuuViTri');
@@ -724,15 +876,54 @@ function escapeHtml(str) {
     }[m]));
 }
 
+function fmtViTriDate(val, withTime) {
+    if (!val) return '—';
+    const s = String(val).trim();
+    const p = s.slice(0, 10).split('-');
+    if (p.length !== 3) return s;
+    const d = `${p[2]}/${p[1]}/${p[0]}`;
+    if (withTime && s.length >= 16) return `${d} ${s.slice(11, 16)}`;
+    return d;
+}
+
 function moModalChiTietTraCuu(item) {
-    document.getElementById('detMaHangHoa').textContent = item.maHangHoa;
-    document.getElementById('detTenHangHoa').textContent = item.tenHangHoa;
-    document.getElementById('detLoaiHangHoa').textContent = item.loaiHangHoa;
+    const dvt = item.donViTinh || 'Đơn vị';
+    const slTon = Number(item.soLuongTon || 0);
+    const tamGiu = Number(item.soLuongTamGiu || 0);
+    const khaDung = Math.max(0, slTon - tamGiu);
+    const sucChuaMax = Number(item.sucChuaKhaDung || 0);
+    const conTrong = Math.max(0, sucChuaMax - slTon);
+
+    document.getElementById('detHangHoa').textContent = `${item.maHangHoa || ''} - ${item.tenHangHoa || ''}`;
+    document.getElementById('detLoaiHangHoa').textContent = item.loaiHangHoa || '—';
     document.getElementById('detMaLo').textContent = item.maLo ? item.maLo : '—';
-    document.getElementById('detSoLuongTon').textContent = `${parseFloat(item.soLuongTon).toLocaleString('vi-VN')} ${item.donViTinh}`;
-    document.getElementById('detKho').textContent = `${item.maKho} - ${item.tenKho}`;
+    document.getElementById('detNSX').textContent = fmtViTriDate(item.ngaySanXuat, false);
+
+    const hsdText = fmtViTriDate(item.hanSuDung, false);
+    const days = item.soNgayConLai !== null && item.soNgayConLai !== undefined ? Number(item.soNgayConLai) : null;
+    const hsdEl = document.getElementById('detHSD');
+    if (days !== null) {
+        const note = days <= 0 ? `Quá hạn ${Math.abs(days)} ngày` : `Còn ${days} ngày`;
+        hsdEl.innerHTML = `${escapeHtml(hsdText)} <span class="text-xs font-normal ${days <= 0 ? 'text-rose-600' : (days <= 30 ? 'text-amber-600' : 'text-slate-500')}">(${note})</span>`;
+    } else {
+        hsdEl.textContent = hsdText;
+    }
+
+    document.getElementById('detSoLuongTon').textContent = `${slTon.toLocaleString('vi-VN')} ${dvt}`;
+    const tamGiuEl = document.getElementById('detTamGiu');
+    tamGiuEl.textContent = `${tamGiu.toLocaleString('vi-VN')} ${dvt}`;
+    tamGiuEl.className = tamGiu > 0 ? 'font-semibold text-amber-600 mt-0.5' : 'font-semibold text-slate-700 mt-0.5';
+    document.getElementById('detKhaDung').textContent = `${khaDung.toLocaleString('vi-VN')} ${dvt}`;
+    document.getElementById('detTrangThaiTon').textContent = item.trangThaiTon || 'Khả dụng';
+    document.getElementById('detNgayCapNhat').textContent = fmtViTriDate(item.ngayCapNhat, true);
+
+    const dk = item.dieuKienBaoQuan ? ` (${item.dieuKienBaoQuan})` : '';
+    document.getElementById('detKho').textContent = `${item.maKho} - ${item.tenKho}${dk}`;
     document.getElementById('detViTri').innerHTML = `${escapeHtml(item.maViTri)} <span class="font-normal text-slate-500">(Dãy ${escapeHtml(item.day)} • Kệ ${escapeHtml(item.ke)} • Tầng ${escapeHtml(item.tang)})</span>`;
-    document.getElementById('detTrangThai').textContent = `${item.trangThaiChuaHang} (${item.trangThaiSuDung})`;
+    document.getElementById('detSucChuaKe').textContent = `${slTon.toLocaleString('vi-VN')} / ${sucChuaMax.toLocaleString('vi-VN')} ${dvt}`;
+    document.getElementById('detConTrong').textContent = `${conTrong.toLocaleString('vi-VN')} ${dvt}`;
+    document.getElementById('detTrangThaiSuDung').textContent = item.trangThaiSuDung || '—';
+    document.getElementById('detTinhTrangKe').textContent = item.trangThaiChuaHang || '—';
 
     document.getElementById('modalChiTietTraCuu').classList.remove('hidden');
 }

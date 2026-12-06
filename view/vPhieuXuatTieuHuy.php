@@ -8,8 +8,8 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
 
 <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none"></div>
 
-<div class="flex-1 overflow-y-auto p-6 bg-[#f8f7f4]">
-    <div class="max-w-7xl mx-auto space-y-5 pb-8">
+<div class="w-full">
+    <div class="max-w-[1440px] mx-auto space-y-5 pb-8">
 
         <!-- ==============================================================
              MÀN HÌNH 1: DANH SÁCH ĐỀ NGHỊ TIÊU HỦY (PHÂN TRANG 5 DÒNG/TRANG)
@@ -22,8 +22,8 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                     <i class="fa-solid fa-chevron-right text-[10px]"></i>
                     <span class="text-amber-700 font-semibold">Lập phiếu xuất kho tiêu hủy</span>
                 </div>
-                <h1 class="text-xl font-bold text-slate-900">Lập phiếu xuất kho tiêu hủy</h1>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Lập phiếu xuất kho tiêu hủy</h1>
+                <p class="text-sm text-slate-500 mt-1">
                     Chọn hồ sơ đề nghị tiêu hủy đã được Ban Giám Đốc phê duyệt để kiểm tra vị trí kệ và xác nhận xuất hủy
                 </p>
             </div>
@@ -39,7 +39,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
 
                     <div class="flex flex-wrap items-center gap-2.5">
                         <select id="filterTrangThai" onchange="onFilterChange()"
-                                class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-amber-500">
+                                class="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:border-amber-500">
                             <option value="ALL" selected>Tất cả trạng thái</option>
                             <option value="CHO_XUAT">Chờ xuất tiêu hủy</option>
                             <option value="DA_HUY">Đã tiêu hủy</option>
@@ -49,7 +49,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                             <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
                             <input type="text" id="searchInput" oninput="onFilterChange()"
                                    placeholder="Tìm mã đề nghị, mã lô, tên hàng..."
-                                   class="pl-8 pr-3 py-1.5 w-60 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500">
+                                   class="pl-8 pr-3 py-2 w-64 rounded-lg border border-slate-200 bg-slate-50/70 text-sm text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500">
                         </div>
                     </div>
                 </div>
@@ -67,13 +67,13 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                                 <th class="py-3.5 px-5 text-right">Trạng thái</th>
                             </tr>
                         </thead>
-                        <tbody id="tbodyDeNghi" class="divide-y divide-slate-100 text-xs">
+                        <tbody id="tbodyDeNghi" class="divide-y divide-slate-100 text-[13px]">
                         </tbody>
                     </table>
                 </div>
 
                 <!-- Thanh phân trang -->
-                <div id="paginationBar" class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+                <div id="paginationBar" class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-[13px]">
                     <div id="paginationInfo" class="text-slate-500 font-medium"></div>
                     <div id="paginationControls" class="flex items-center gap-1.5"></div>
                 </div>
@@ -100,25 +100,25 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
 
                 <div class="flex items-center justify-between gap-3">
                     <div>
-                        <h1 class="text-xl font-bold text-slate-900">Lập phiếu xuất kho tiêu hủy</h1>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Lập phiếu xuất kho tiêu hủy</h1>
+                        <p class="text-sm text-slate-500 mt-1">
                             Đối chiếu thông tin lô hàng tại vị trí kệ và xác nhận xuất kho tiêu hủy
                         </p>
                     </div>
                     <button type="button" onclick="quayLaiDanhSach()"
-                            class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                            class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 cursor-pointer">
                         <i class="fa-solid fa-arrow-left mr-1.5"></i> Quay lại danh sách
                     </button>
                 </div>
             </div>
 
-            <!-- Layout 2 cột -->
-            <form id="formXacNhanTieuHuy" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Chi tiết phiếu và vị trí xử lý trên cùng một trang -->
+            <form id="formXacNhanTieuHuy" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token'] ?? '') ?>">
                 <input type="hidden" id="inputMaDeNghi" name="maDeNghi" value="">
 
-                <!-- CỘT TRÁI (7/12): CHI TIẾT ĐỀ NGHỊ & XÁC NHẬN -->
-                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-5">
+                <!-- Thông tin chi tiết phiếu xuất tiêu hủy -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-5">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
                         <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
                             <i class="fa-solid fa-file-lines text-amber-600"></i>
@@ -130,71 +130,64 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Mã đề nghị tiêu hủy</span>
+                            <span class="text-xs text-slate-500 block">Mã đề nghị tiêu hủy</span>
                             <span id="dtMaDeNghi" class="font-bold text-slate-900 text-sm mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Mã lô hàng</span>
-                            <span id="dtMaLo" class="font-bold text-slate-900 text-sm font-mono mt-0.5 block">—</span>
+                            <span class="text-xs text-slate-500 block">Mã lô hàng</span>
+                            <span id="dtMaLo" class="font-bold text-slate-900 text-sm mt-0.5 block">—</span>
                         </div>
 
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Tên hàng hóa</span>
+                            <span class="text-xs text-slate-500 block">Tên hàng hóa</span>
                             <span id="dtTenHang" class="font-bold text-slate-900 mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Hạn sử dụng lô</span>
+                            <span class="text-xs text-slate-500 block">Hạn sử dụng lô</span>
                             <span id="dtHanSuDung" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
 
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Kho lưu trữ</span>
+                            <span class="text-xs text-slate-500 block">Kho lưu trữ</span>
                             <span id="dtTenKho" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Người đề nghị</span>
+                            <span class="text-xs text-slate-500 block">Người đề nghị</span>
                             <span id="dtNguoiDeNghi" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
 
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Ngày lập đề nghị</span>
+                            <span class="text-xs text-slate-500 block">Ngày lập đề nghị</span>
                             <span id="dtNgayDeNghi" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Nhân viên xuất tiêu hủy</span>
+                            <span class="text-xs text-slate-500 block">Nhân viên xuất tiêu hủy</span>
                             <span id="dtNhanVienXuat" class="font-semibold text-slate-800 mt-0.5 block"><?= $e($tenNhanVienHienTai) ?></span>
                         </div>
 
-                        <div>
-                            <label class="text-slate-500 block mb-1.5">Số lượng đề nghị tiêu hủy</label>
+                        <div class="sm:col-span-2">
+                            <label class="text-xs text-slate-500 block mb-1.5">Số lượng đề nghị tiêu hủy</label>
                             <div id="dtSoLuongDeNghiBox"
                                  class="px-3.5 py-2.5 rounded-lg bg-slate-100 border border-slate-200 font-bold text-slate-900 text-sm">
                                 —
                             </div>
                         </div>
 
-                        <div>
-                            <label for="inputSoLuongThucXuat" class="text-slate-700 font-semibold block mb-1.5">
-                                Số lượng thực tế xuất hủy <span class="text-rose-600">*</span>
-                            </label>
-                            <input type="number" step="0.01" min="0.01" id="inputSoLuongThucXuat" name="soLuongThucXuat" required
-                                   class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-900 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-                        </div>
+                        <input type="hidden" id="inputSoLuongThucXuat" name="soLuongThucXuat" value="">
 
                         <div class="sm:col-span-2">
-                            <span class="text-slate-500 block mb-1.5">Lý do tiêu hủy</span>
+                            <span class="text-xs text-slate-500 block mb-1.5">Lý do tiêu hủy</span>
                             <div id="dtLyDo"
-                                 class="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium">
+                                 class="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium text-sm">
                                 —
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- CỘT PHẢI (5/12): VỊ TRÍ KỆ BỐC HÀNG & NÚT XÁC NHẬN / IN PHIẾU -->
-                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 flex flex-col justify-between space-y-5">
+                <!-- Vị trí bốc hàng và thao tác phiếu -->
+                <div class="border-t border-slate-200 pt-5 space-y-5">
                     <div class="space-y-4">
                         <div class="flex items-center justify-between">
                             <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -246,28 +239,29 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                     <!-- Thanh nút bấm hành động dưới cùng bên phải (giống ảnh mẫu) -->
                     <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
                         <button type="button" id="btnHuyBo" onclick="quayLaiDanhSach()"
-                                class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                                class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 cursor-pointer">
                             Hủy bỏ
                         </button>
 
                         <button type="button" id="btnInPhieu" onclick="inPhieuXuatTieuHuy()"
-                                class="hidden px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shadow-xs cursor-pointer inline-flex items-center gap-2">
+                                class="hidden px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 shadow-xs cursor-pointer inline-flex items-center gap-2">
                             <i class="fa-solid fa-print text-slate-600"></i>
                             <span>In phiếu</span>
                         </button>
 
                         <button type="submit" id="btnXacNhanTieuHuy"
-                                class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm cursor-pointer inline-flex items-center gap-2">
+                                class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-sm cursor-pointer inline-flex items-center gap-2">
                             <i class="fa-solid fa-check"></i>
                             <span>Xác nhận xuất tiêu hủy</span>
                         </button>
 
                         <button type="button" id="btnDaLuuPhieu" disabled
-                                class="hidden px-4 py-2.5 rounded-xl bg-slate-200/80 text-slate-500 text-xs font-semibold cursor-not-allowed inline-flex items-center gap-2">
+                                class="hidden px-4 py-2.5 rounded-xl bg-slate-200/80 text-slate-500 text-sm font-semibold cursor-not-allowed inline-flex items-center gap-2">
                             <i class="fa-solid fa-check"></i>
                             <span>Đã lưu phiếu xuất</span>
                         </button>
                     </div>
+                </div>
                 </div>
             </form>
         </div>
@@ -280,7 +274,7 @@ window.wmsDeNghiData = <?= json_encode($danhSachDeNghi, JSON_UNESCAPED_UNICODE) 
 const TEN_NHAN_VIEN_DANG_NHAP = <?= json_encode($tenNhanVienHienTai, JSON_UNESCAPED_UNICODE) ?>;
 let currentDeNghi = null;
 let currentPage = 1;
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 
 function formatNumber(num) {
     return Number(num || 0).toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -381,7 +375,7 @@ function renderDanhSach() {
                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã tiêu hủy
                        <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
                    </span>
-                   ${item.maPhieuXuatTH ? `<span class="text-[11px] font-mono text-slate-400 mt-0.5">${item.maPhieuXuatTH}</span>` : ''}
+                   ${item.maPhieuXuatTH ? `<span class="text-xs text-slate-400 mt-0.5">${item.maPhieuXuatTH}</span>` : ''}
                </div>`;
 
         return `
@@ -390,9 +384,9 @@ function renderDanhSach() {
                 <td class="py-3.5 px-5 font-bold text-slate-900 border-l-4 ${choXuat ? 'border-amber-500' : 'border-emerald-500'}">
                     ${item.maDeNghi}
                 </td>
-                <td class="py-3.5 px-4 font-mono text-slate-700">${maLo}</td>
+                <td class="py-3.5 px-4 text-slate-700">${maLo}</td>
                 <td class="py-3.5 px-4 font-semibold text-slate-900">${item.tenHang}</td>
-                <td class="py-3.5 px-4 font-mono text-slate-700">${item.maViTri || '—'}</td>
+                <td class="py-3.5 px-4 text-slate-700">${item.maViTri || '—'}</td>
                 <td class="py-3.5 px-4 text-right font-bold text-slate-900">
                     ${formatNumber(item.soLuong)} ${item.donViTinh}
                 </td>
@@ -417,7 +411,7 @@ function renderDanhSach() {
             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100';
         buttonsHtml += `
             <button type="button" onclick="goToPage(${p})"
-                    class="w-7 h-7 rounded-lg border font-bold ${activeClass} cursor-pointer">
+                    class="w-8 h-8 rounded-lg border font-bold ${activeClass} cursor-pointer">
                 ${p}
             </button>`;
     }

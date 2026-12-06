@@ -51,6 +51,12 @@ class mPhieuXuatTieuHuy {
                 WHERE dn.trangThai IN ('Đã duyệt', 'Đã duyệt tiêu hủy', 'Chờ xuất kho', 'Đã tiêu hủy', 'Đã thực hiện tiêu hủy')
                 ORDER BY 
                     CASE WHEN dn.trangThai IN ('Đã duyệt', 'Đã duyệt tiêu hủy', 'Chờ xuất kho') THEN 0 ELSE 1 END,
+                    COALESCE(
+                        (SELECT MAX(ppd.ngayPheDuyet)
+                         FROM phieupheduyet ppd
+                         WHERE ppd.maDeNghi = dn.maDeNghi AND ppd.ketQua = 'Đồng ý'),
+                        dn.ngayDeNghi
+                    ) DESC,
                     dn.ngayDeNghi DESC";
 
         $stmt = $this->conn->prepare($sql);
