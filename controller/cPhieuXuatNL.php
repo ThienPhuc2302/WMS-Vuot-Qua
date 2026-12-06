@@ -1,31 +1,40 @@
 <?php
 /**
  * =========================================================================
- * CONTROLLER: cPhieuXuatNL
+ * CONTROLLER: cPhieuXuatNL.php
  * Chức năng: Lập phiếu xuất nguyên liệu
- * Use Case: UC 2.3 - Lập phiếu xuất nguyên liệu
+ * Use Case: CN007 - Lập phiếu xuất nguyên liệu
  * Phụ trách: Nhân viên kho (Role: VT03 / NhanVienKho)
- * Tài liệu: Module 2 (thi gk/module2_sualai_second.docx)
- * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class cPhieuXuatNL {
-    private $model;
+    private mPhieuXuatNL $model;
 
     public function __construct() {
         $this->model = new mPhieuXuatNL();
     }
 
     public function index() {
-        $tuKhoa = $_GET['search'] ?? '';
-        $dsDieuPhoiXuat = $this->model->selectAllLenhDieuPhoiXuat($tuKhoa);
+        $search = trim((string)($_GET['search'] ?? ''));
+        $status = trim((string)($_GET['status'] ?? 'Tất cả'));
+        if (!in_array($status, ['Tất cả', 'Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'], true)) {
+            $status = 'Tất cả';
+        }
+        $dsDieuPhoiXuat = $this->model->selectAllLenhDieuPhoiXuat('', 'Tất cả');
 
-        $maLenhChon = $_GET['maLenh'] ?? ($dsDieuPhoiXuat[0]['maLenh'] ?? null);
-        $chiTiet = $maLenhChon ? $this->model->selectChiTietDieuPhoiXuat($maLenhChon) : null;
-        $dsChiTietKiet = $maLenhChon ? $this->model->selectDanhSachChiTietXuat($maLenhChon) : [];
+        $maLenhChon = trim((string)($_GET['maLenh'] ?? ''));
 
-        $thongBao = $_SESSION['thongBao'] ?? null;
-        unset($_SESSION['thongBao']);
+        $chiTiet = $maLenhChon !== '' ? $this->model->selectChiTietDieuPhoiXuat($maLenhChon) : null;
+        $dsChiTietKiet = $maLenhChon !== '' ? $this->model->selectDanhSachChiTietXuat($maLenhChon) : [];
+
+        $receiptStatus = trim((string)($_GET['receiptStatus'] ?? 'Tất cả'));
+        if (!in_array($receiptStatus, ['Tất cả', 'Hoàn tất', 'Hoàn tất xuất kho (Thiếu hàng)'], true)) {
+            $receiptStatus = 'Tất cả';
+        }
+        $dsPhieuDaLap = $this->model->selectAllPhieuXuat('', 'Tất cả');
+
+        $thongBao = $_SESSION['phieuxuatnl_flash'] ?? null;
+        unset($_SESSION['phieuxuatnl_flash']);
 
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vPhieuXuatNL.php';
@@ -33,36 +42,50 @@ class cPhieuXuatNL {
     }
 
     public function luuPhieuXuat() {
-        $maLenh    = $_POST['maLenh'] ?? '';
-        $nguoiXuat = $_POST['nguoiXuat'] ?? 'Trần Văn Sang';
-        $ghiChu    = $_POST['ghiChu'] ?? '';
-
-        //  1. KIỂM TRA CHỐNG XUẤT TRÙNG LẶP (SMART VALIDATION)
-        $chiTietHienTai = $this->model->selectChiTietDieuPhoiXuat($maLenh);
-        if ($chiTietHienTai && ($chiTietHienTai['trangThai'] === 'Đã xuất kho' || $chiTietHienTai['trangThai'] === 'Đã hoàn tất')) {
-            $_SESSION['thongBao'] = [
-                'type' => 'error', 
-                'msg'  => '⚠️ Lệnh điều phối xuất [' . $maLenh . '] đã được xuất kho thành công trước đó. Không thể xuất lại!'
-            ];
-            header("Location: index.php?page=vPhieuXuatNL&maLenh=" . urlencode($maLenh));
-            return ['success' => false, 'message' => 'Lệnh điều phối xuất đã hoàn tất!'];
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Phương thức gửi yêu cầu không hợp lệ.'];
+            header('Location: index.php?page=vPhieuXuatNL');
+            exit;
         }
 
-        if (!empty($maLenh)) {
-            $kq = $this->model->insertPhieuXuatNL($maLenh, $nguoiXuat, $ghiChu);
-            if ($kq) {
-                $_SESSION['thongBao'] = ['type' => 'success', 'msg' => 'Lưu phiếu xuất kho nguyên liệu thành công!'];
-                header("Location: index.php?page=vPhieuXuatNL&maLenh=" . urlencode($maLenh));
-                return ['success' => true, 'message' => 'Lưu phiếu xuất kho nguyên liệu thành công!'];
-            } else {
-                $_SESSION['thongBao'] = ['type' => 'error', 'msg' => 'Xuất kho thất bại. Vui lòng kiểm tra lại!'];
-                return ['success' => false, 'message' => 'Xuất kho thất bại. Vui lòng kiểm tra lại!'];
+        $perm = $_SESSION['permissions']['CN007'] ?? [];
+        if (empty($perm['them'])) {
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Bạn không có quyền lập phiếu xuất nguyên liệu.'];
+            header('Location: index.php?page=vPhieuXuatNL');
+            exit;
+        }
+
+        $maLenh = trim((string)($_POST['maLenh'] ?? ''));
+        $nv = trim((string)($_SESSION['user']['maNV'] ?? ''));
+        $actual = $_POST['soLuongThucXuat'] ?? null;
+        $reasons = $_POST['lyDoDong'] ?? [];
+
+        try {
+            if (!is_array($actual) || !is_array($reasons)) {
+                throw new DomainException('Dữ liệu dòng xuất kho không đúng định dạng.');
             }
-        } else {
-            return ['success' => false, 'message' => 'Vui lòng chọn lệnh điều phối xuất hợp lệ!'];
+            $result = $this->model->insertPhieuXuatNL($maLenh, $nv, $actual, $reasons);
+            $msg = $result['soLuongThieu'] > 0.00001
+                ? 'Đã lập phiếu ' . $result['maPXK'] . ' (xuất thiếu ' . number_format($result['soLuongThieu'], 2, ',', '.') . ') và tự động lập biên bản thiếu hàng.'
+                : 'Lập phiếu xuất thành công. Mã phiếu: ' . $result['maPXK'];
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'success', 'message' => $msg];
+        } catch (DomainException $e) {
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            error_log('CN007_ISSUE_ERROR: ' . $e->getMessage());
+            $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => 'Không thể lưu phiếu xuất. Dữ liệu tồn kho được giữ nguyên; hãy tải lại và kiểm tra.'];
         }
-    }
 
-    public function handleLuuPhieuXuat() { return $this->luuPhieuXuat(); }
-    public function actionLuuPhieuXuat() { return $this->luuPhieuXuat(); }
+        $q = ['page' => 'vPhieuXuatNL'];
+        if ($maLenh !== '') {
+            $q['maLenh'] = $maLenh;
+        }
+        foreach (['search', 'status', 'receiptStatus'] as $key) {
+            if (isset($_POST[$key]) && is_scalar($_POST[$key]) && trim((string)$_POST[$key]) !== '') {
+                $q[$key] = trim((string)$_POST[$key]);
+            }
+        }
+        header('Location: index.php?' . http_build_query($q));
+        exit;
+    }
 }
