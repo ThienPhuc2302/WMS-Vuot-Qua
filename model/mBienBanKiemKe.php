@@ -332,8 +332,12 @@ class mBienBanKiemKe {
                         nl.maNL AS maHang, nl.tenNL AS tenHang, nl.donViTinh,
                         k.maKho, k.tenKho, v.day, v.ke, v.tang,
                         COALESCE(lnl.trangThai, 'Chờ kiểm đếm') AS trangThaiLo,
-                        ct.maChiTiet, ct.soLuongThucTe AS soLuongTotThucTe, 0.00 AS soLuongHongThucTe, ct.soLuongChenhLech, ct.tinhTrang,
-                        CASE WHEN ct.maChiTiet IS NOT NULL THEN 1 ELSE 0 END AS daKiem
+                        ct.maChiTiet,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN ct.soLuongThucTe ELSE NULL END AS soLuongTotThucTe,
+                        0.00 AS soLuongHongThucTe,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN ct.soLuongChenhLech ELSE NULL END AS soLuongChenhLech,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN ct.tinhTrang ELSE NULL END AS tinhTrang,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN 1 ELSE 0 END AS daKiem
                     FROM tonkho tk
                     INNER JOIN longuyenlieu lnl ON tk.maLoNL = lnl.maLoNL
                     INNER JOIN nguyenlieu nl ON lnl.maNL = nl.maNL
@@ -351,8 +355,12 @@ class mBienBanKiemKe {
                         tp.maTP AS maHang, tp.tenTP AS tenHang, tp.donViTinh,
                         k.maKho, k.tenKho, v.day, v.ke, v.tang,
                         COALESCE(ltp.trangThai, 'Chờ kiểm đếm') AS trangThaiLo,
-                        ct.maChiTiet, ct.soLuongThucTe AS soLuongTotThucTe, 0.00 AS soLuongHongThucTe, ct.soLuongChenhLech, ct.tinhTrang,
-                        CASE WHEN ct.maChiTiet IS NOT NULL THEN 1 ELSE 0 END AS daKiem
+                        ct.maChiTiet,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN ct.soLuongThucTe ELSE NULL END AS soLuongTotThucTe,
+                        0.00 AS soLuongHongThucTe,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN ct.soLuongChenhLech ELSE NULL END AS soLuongChenhLech,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN ct.tinhTrang ELSE NULL END AS tinhTrang,
+                        CASE WHEN ct.maChiTiet IS NOT NULL AND COALESCE(ct.tinhTrang, '') <> 'Chốt sổ sách ban hành' THEN 1 ELSE 0 END AS daKiem
                     FROM tonkho tk
                     INNER JOIN lothanhpham ltp ON tk.maLoTP = ltp.maLoTP
                     INNER JOIN thanhpham tp ON ltp.maTP = tp.maTP
