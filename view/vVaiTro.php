@@ -29,9 +29,9 @@ $initialMaVaiTro = isset($initialMaVaiTro) ? (string)$initialMaVaiTro : '';
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>Quản trị hệ thống</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="text-slate-800 font-semibold">Quản lý vai trò và phân quyền</span>
+                <span class="font-semibold text-slate-800">Quản lý vai trò và phân quyền</span>
             </nav>
-            <h1 class="text-xl font-bold text-slate-900 tracking-tight">Quản lý vai trò và phân quyền</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Quản lý vai trò và phân quyền</h1>
             <p class="text-sm text-slate-500 mt-1">
                 Thiết lập nhóm vai trò và cấu hình quyền thao tác chi tiết theo từng phân hệ nghiệp vụ
             </p>
@@ -562,12 +562,13 @@ $initialMaVaiTro = isset($initialMaVaiTro) ? (string)$initialMaVaiTro : '';
         }).join('');
 
         tbody.querySelectorAll('.pq-role-row').forEach(tr => {
-            tr.addEventListener('click', (e) => {
+            tr.addEventListener('click', async (e) => {
                 if (e.target.closest('.pq-row-action') || e.target.closest('button[disabled]')) return;
                 const nextMaVT = tr.getAttribute('data-mavt');
                 if (nextMaVT === state.selectedMaVT) return;
-                if (state.isDirty && !window.confirm('Bạn có thay đổi phân quyền chưa lưu. Bỏ qua thay đổi và chuyển sang vai trò khác?')) {
-                    return;
+                if (state.isDirty) {
+                    const ok = await wmsConfirm('Bạn có thay đổi phân quyền chưa lưu. Bỏ qua thay đổi và chuyển sang vai trò khác?', 'Thay đổi chưa lưu');
+                    if (!ok) return;
                 }
                 state.selectedMaVT = nextMaVT;
                 loadDraftForSelectedRole();

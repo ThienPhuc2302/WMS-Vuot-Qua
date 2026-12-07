@@ -253,7 +253,7 @@ var selectedIndex = 0;
 var orderCurrentPage = 1;
 var orderPageSize = 10;
 var orderSearchKeyword = '';
-var orderStatusFilter = '';
+var orderStatusFilter = 'PENDING';
 
 var shelfCurrentPage = 1;
 var shelfPageSize = 4;
@@ -397,19 +397,22 @@ function renderCurrentView() {
     var container = document.getElementById('viewWorkspaceContainer');
     if (!container) return;
 
-    if (!wmsData.finishedInboundOrders || wmsData.finishedInboundOrders.length === 0) {
-        container.innerHTML = '<div class="p-8 text-center text-slate-500">Không có dữ liệu lệnh điều phối nhập thành phẩm.</div>';
-        return;
+    wmsData.finishedInboundOrders = wmsData.finishedInboundOrders || [];
+    if (wmsData.finishedInboundOrders.length === 0) {
+        viewMode = 'list';
     }
-
     if (selectedIndex >= wmsData.finishedInboundOrders.length) selectedIndex = 0;
 
-    var tpOrder = wmsData.finishedInboundOrders[selectedIndex];
+    var tpOrder = wmsData.finishedInboundOrders[selectedIndex] || {
+        maLenhDP: '', maLo: '', tenTP: '', donViTinh: 'ĐV', phanBoKe: [], trangThai: '', soLuongPhanBo: null, soLuongThucNhan: null
+    };
     var isDone = isOrderCompleted(tpOrder);
     var dvt = escapeHtml(tpOrder.donViTinh || 'ĐV');
     var isLech = (tpOrder.soLuongThucNhan !== '' && tpOrder.soLuongThucNhan !== null && Number(tpOrder.soLuongThucNhan) > 0 && tpOrder.soLuongPhanBo !== null && Number(tpOrder.soLuongThucNhan) < Number(tpOrder.soLuongPhanBo));
 
     // Lọc & phân trang bảng lệnh điều phối
+    var pendingOrderCount = wmsData.finishedInboundOrders.filter(function(o) { return !isOrderCompleted(o); }).length;
+    var doneOrderCount = wmsData.finishedInboundOrders.length - pendingOrderCount;
     var kw = orderSearchKeyword.toLowerCase().trim();
     var filteredOrders = wmsData.finishedInboundOrders.filter(function(o) {
         if (orderStatusFilter === 'PENDING' && isOrderCompleted(o)) return false;
@@ -472,37 +475,41 @@ function renderCurrentView() {
             ${viewMode === 'detail' ? `
                 <button type="button" onclick="backToOrderList()" class="hover:text-amber-600 font-medium cursor-pointer transition">Lập phiếu nhập thành phẩm</button>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="text-slate-900 font-bold">${escapeHtml(tpOrder.maLenhDP)}</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(tpOrder.maLenhDP)}</span>
             ` : `
-                <span class="text-slate-800 font-semibold">Lập phiếu nhập thành phẩm</span>
+                <span class="font-semibold text-slate-800">Lập phiếu nhập thành phẩm</span>
             `}
         </nav>
-        <h1 class="text-xl font-bold text-slate-900">Lập phiếu nhập thành phẩm</h1>
+        <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu nhập thành phẩm</h1>
         <p class="text-sm text-slate-500 mt-1">Tiếp nhận lô thành phẩm từ phân xưởng theo lệnh điều phối và phân bổ lưu trữ lên một hoặc nhiều vị trí kệ</p>
     </div>
 
     ${viewMode === 'list' ? `
     <!-- Bảng danh sách lệnh điều phối (Màn hình 1: Danh sách) -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden view-transition-in">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amber-600 text-lg"></i>
-                <h2 class="text-base font-bold text-slate-900 uppercase tracking-tight">DANH SÁCH LỆNH ĐIỀU PHỐI TIẾP NHẬN THÀNH PHẨM</h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" onclick="handleOrderStatusChange('PENDING')" role="tab" aria-selected="${orderStatusFilter !== 'DONE' ? 'true' : 'false'}"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 ${orderStatusFilter !== 'DONE' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800'} flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Lệnh chờ nhập kho</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${orderStatusFilter !== 'DONE' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700'} tabular-nums">${pendingOrderCount}</span>
+                </button>
+                <button type="button" onclick="handleOrderStatusChange('DONE')" role="tab" aria-selected="${orderStatusFilter === 'DONE' ? 'true' : 'false'}"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 ${orderStatusFilter === 'DONE' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800'} flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Phiếu nhập đã lập</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${orderStatusFilter === 'DONE' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700'} tabular-nums">${doneOrderCount}</span>
+                </button>
             </div>
-            <div class="flex items-center gap-2 w-full sm:w-auto">
-                <select id="orderStatusFilter" onchange="handleOrderStatusChange(this.value)"
-                    class="py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 cursor-pointer transition">
-                    <option value="" ${orderStatusFilter === '' ? 'selected' : ''}>Tất cả trạng thái</option>
-                    <option value="PENDING" ${orderStatusFilter === 'PENDING' ? 'selected' : ''}>Chờ nhập kho</option>
-                    <option value="DONE" ${orderStatusFilter === 'DONE' ? 'selected' : ''}>Đã nhập kho</option>
-                </select>
+            <div class="flex items-center gap-2.5 pb-2.5 w-full sm:w-auto">
                 <div class="relative flex-1 sm:w-64">
                     <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
                         <i class="fa-solid fa-magnifying-glass text-xs"></i>
                     </span>
                     <input type="text" id="orderSearchInput" oninput="handleOrderSearch(this.value)" value="${escapeHtml(orderSearchKeyword)}"
                         placeholder="Tìm mã lệnh, mã lô, bánh..."
-                        class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition">
+                        class="w-full pl-8 pr-7 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500 transition">
                     ${orderSearchKeyword ? `
                         <button type="button" onclick="clearOrderSearch()" title="Xóa tìm kiếm" class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
                             <i class="fa-solid fa-xmark text-xs"></i>
@@ -515,7 +522,7 @@ function renderCurrentView() {
             <table class="w-full text-left border-collapse erp-table">
                 <thead>
                     <tr>
-                        <th class="py-3.5 px-6">Mã lệnh ĐP</th>
+                        <th class="py-3.5 px-6">${orderStatusFilter === 'DONE' ? 'Mã phiếu nhập / Mã lệnh ĐP' : 'Mã lệnh ĐP'}</th>
                         <th class="py-3.5 px-4">Mã lô</th>
                         <th class="py-3.5 px-4">Tên thành phẩm</th>
                         <th class="py-3.5 px-4">Phân xưởng</th>
@@ -526,16 +533,28 @@ function renderCurrentView() {
                 <tbody class="divide-y divide-slate-100">
                     ${displayedOrders.length === 0 ? `
                         <tr>
-                            <td colspan="6" class="py-8 text-center text-slate-500 text-sm">
-                                Không tìm thấy lệnh điều phối phù hợp với từ khóa "<strong>${escapeHtml(orderSearchKeyword)}</strong>".
-                                <button type="button" onclick="clearOrderSearch()" class="text-amber-600 underline font-medium ml-1.5 cursor-pointer">Xóa tìm kiếm</button>
+                            <td colspan="6" class="py-12 text-center text-slate-500 text-sm">
+                                <div class="flex flex-col items-center gap-2">
+                                    <i class="fa-solid fa-box-open text-2xl text-slate-300"></i>
+                                    ${orderSearchKeyword ? `
+                                        <span>Không tìm thấy lệnh điều phối phù hợp với từ khóa "<strong>${escapeHtml(orderSearchKeyword)}</strong>".</span>
+                                        <button type="button" onclick="clearOrderSearch()" class="text-amber-600 underline font-medium cursor-pointer">Xóa tìm kiếm</button>
+                                    ` : `
+                                        <span class="font-medium text-slate-600">${orderStatusFilter === 'DONE' ? 'Chưa có phiếu nhập thành phẩm nào được lập.' : 'Hiện không có lệnh điều phối nhập thành phẩm nào cần xử lý.'}</span>
+                                    `}
+                                </div>
                             </td>
                         </tr>
                     ` : displayedOrders.map(function(orderItem) {
                         var globalIdx = wmsData.finishedInboundOrders.indexOf(orderItem);
                         return `
                         <tr onclick="selectListItem(${globalIdx})" class="group cursor-pointer transition ${globalIdx === selectedIndex ? 'border-l-4 border-l-amber-500 bg-amber-50/40 font-medium' : 'hover:bg-slate-50'}">
-                            <td class="py-3.5 px-6 font-semibold text-slate-900">${escapeHtml(orderItem.maLenhDP)}</td>
+                            <td class="py-3.5 px-6">
+                                ${orderStatusFilter === 'DONE' && orderItem.maPhieuNhap
+                                    ? `<div class="font-semibold text-slate-900">${escapeHtml(orderItem.maPhieuNhap)}</div>
+                                       <div class="text-[11px] font-mono text-slate-400 mt-0.5">${escapeHtml(orderItem.maLenhDP)}</div>`
+                                    : `<span class="font-semibold text-slate-900">${escapeHtml(orderItem.maLenhDP)}</span>`}
+                            </td>
                             <td class="py-3.5 px-4">${escapeHtml(orderItem.maLo)}</td>
                             <td class="py-3.5 px-4">${escapeHtml(orderItem.tenTP)}</td>
                             <td class="py-3.5 px-4 text-slate-600">${orderItem.phanXuong ? escapeHtml(orderItem.phanXuong) : '<span class="text-slate-400 italic">Chưa xác định</span>'}</td>
@@ -551,7 +570,10 @@ function renderCurrentView() {
                 </tbody>
             </table>
         </div>
-        <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+        <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+            <div>
+                Đang hiển thị <strong class="text-slate-700">${totalOrders === 0 ? 0 : startOrderIdx + 1}–${Math.min(totalOrders, startOrderIdx + orderPageSize)}</strong> trên tổng <strong class="text-slate-700">${totalOrders}</strong> ${orderStatusFilter === 'DONE' ? 'phiếu' : 'lệnh'}
+            </div>
             <div class="flex items-center gap-1.5">
                 <button type="button" onclick="changeOrderPage(${orderCurrentPage - 1})" ${orderCurrentPage === 1 ? 'disabled class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-300 bg-white cursor-not-allowed text-xs font-medium"' : 'class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-100 text-xs font-medium cursor-pointer transition"'}>
                     <i class="fa-solid fa-chevron-left mr-1"></i>Trước

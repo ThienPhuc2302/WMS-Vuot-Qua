@@ -41,10 +41,15 @@ class mTaiKhoan {
                     vt.tenVaiTro,
                     nv.soDienThoai,
                     nv.email,
+                    nv.maKho,
+                    k.tenKho,
+                    k.loaiKho,
+                    k.dieuKienBaoQuan,
                     tk.trangThai
                 FROM taikhoan tk
                 INNER JOIN nhanvien nv ON tk.maNV = nv.maNV
                 INNER JOIN vaitro vt ON tk.maVaiTro = vt.maVaiTro
+                LEFT JOIN kho k ON nv.maKho = k.maKho
                 WHERE (LOWER(tk.tenDangNhap) = :u1 OR LOWER(nv.email) = :u2)
                   AND tk.trangThai = 'Hoạt động'
                   AND vt.isDeleted = 0
@@ -57,6 +62,9 @@ class mTaiKhoan {
             if ($user && !empty($user['matKhau'])) {
                 $isMatched = ($password === $user['matKhau']) || password_verify($password, $user['matKhau']);
                 if ($isMatched) {
+                    $maKho = ($user['maKho'] !== null && trim((string)$user['maKho']) !== '')
+                        ? trim((string)$user['maKho'])
+                        : null;
                     return [
                         'maTaiKhoan'  => $user['maTaiKhoan'],
                         'maNV'        => $user['maNV'],
@@ -65,7 +73,11 @@ class mTaiKhoan {
                         'email'       => $user['email'],
                         'soDienThoai' => $user['soDienThoai'] ?? '',
                         'maVaiTro'    => $user['maVaiTro'],
-                        'vaiTro'      => $user['tenVaiTro']
+                        'vaiTro'      => $user['tenVaiTro'],
+                        'maKho'           => $maKho,
+                        'tenKho'          => $user['tenKho'] ?? null,
+                        'loaiKho'         => $user['loaiKho'] ?? null,
+                        'dieuKienBaoQuan' => $user['dieuKienBaoQuan'] ?? null
                     ];
                 }
             }

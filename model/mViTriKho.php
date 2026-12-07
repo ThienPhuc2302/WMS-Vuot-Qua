@@ -11,17 +11,46 @@ class mViTriKho {
     }
 
     public function getKhoDuocPhanBo($maNV = '') {
-        $sql = "SELECT maKho, tenKho, loaiKho, diaChi,
-                       sucChuaToiDa, sucChuaHienTai, trangThai,
-                       'Xưởng sản xuất' AS tenXuong
-                FROM kho
-                ORDER BY maKho ASC";
+        $sql = "SELECT k.maKho, k.tenKho, k.loaiKho, k.diaChi,
+                       k.sucChuaToiDa, k.sucChuaHienTai, k.trangThai,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
+                       'Xưởng sản xuất' AS tenXuong,
+                       COUNT(vt.maViTri) AS soViTriHienCo,
+                       COALESCE(SUM(CASE WHEN vt.trangThaiSuDung = 'Trống' THEN 1 ELSE 0 END), 0) AS soViTriTrong
+                FROM kho k
+                LEFT JOIN vitrikho vt ON vt.maKho = k.maKho
+                GROUP BY k.maKho, k.tenKho, k.loaiKho, k.diaChi,
+                         k.sucChuaToiDa, k.sucChuaHienTai, k.trangThai
+                ORDER BY k.maKho ASC";
         $stmt = $this->conn->prepare($sql);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function demTongViTriTheoKho($dsMaKho, $filterKho = '') {
+    public function getTomTatViTriTheoKho() {
+        $stmt = $this->conn->prepare(
+            "SELECT maKho, maViTri, day FROM vitrikho ORDER BY maKho ASC, maViTri DESC"
+        );
+        $stmt->execute();
+        $tomTat = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $viTri) {
+            $maKho = $viTri['maKho'];
+            if (!isset($tomTat[$maKho])) {
+                $tomTat[$maKho] = ['cacDay' => [], 'viTriGanNhat' => []];
+            }
+            $tomTat[$maKho]['cacDay'][$viTri['day']] = true;
+            if (count($tomTat[$maKho]['viTriGanNhat']) < 5) {
+                $tomTat[$maKho]['viTriGanNhat'][] = $viTri['maViTri'];
+            }
+        }
+        foreach ($tomTat as &$thongTin) {
+            $thongTin['cacDay'] = array_keys($thongTin['cacDay']);
+            sort($thongTin['cacDay'], SORT_NATURAL | SORT_FLAG_CASE);
+        }
+        unset($thongTin);
+        return $tomTat;
+    }
+    public function demTongViTriTheoKho($dsMaKho, $filterKho = '', $filterDay = '', $filterKe = '', $filterTang = '') {
         $sql = "SELECT COUNT(*) AS tong FROM vitrikho WHERE 1=1";
         $params = [];
         if ($filterKho !== '') {
@@ -31,12 +60,18 @@ class mViTriKho {
             $sql .= " AND maKho IN (" . implode(',', array_fill(0, count($dsMaKho), '?')) . ")";
             $params = array_values($dsMaKho);
         }
+        foreach (['day' => $filterDay, 'ke' => $filterKe, 'tang' => $filterTang] as $column => $value) {
+            if ($value !== '') {
+                $sql .= " AND UPPER($column) LIKE UPPER(?)";
+                $params[] = '%' . $value . '%';
+            }
+        }
         $stmt = $this->conn->prepare($sql);
         $stmt->execute($params);
         return (int)$stmt->fetchColumn();
     }
 
-    public function getDanhSachViTriPhanTrang($dsMaKho, $filterKho = '', $limit = 6, $offset = 0) {
+    public function getDanhSachViTriPhanTrang($dsMaKho, $filterKho = '', $limit = 6, $offset = 0, $filterDay = '', $filterKe = '', $filterTang = '') {
         $sql = "SELECT vt.maViTri, vt.maKho, vt.day, vt.ke, vt.tang,
                        vt.sucChuaKhaDung, vt.trangThaiSuDung, vt.trangThaiChuaHang,
                        k.tenKho, k.loaiKho, k.trangThai AS trangThaiKho,
@@ -52,6 +87,12 @@ class mViTriKho {
         } elseif (!empty($dsMaKho)) {
             $sql .= " AND vt.maKho IN (" . implode(',', array_fill(0, count($dsMaKho), '?')) . ")";
             $params = array_merge($params, array_values($dsMaKho));
+        }
+        foreach (['day' => $filterDay, 'ke' => $filterKe, 'tang' => $filterTang] as $column => $value) {
+            if ($value !== '') {
+                $sql .= " AND UPPER(vt.$column) LIKE UPPER(?)";
+                $params[] = '%' . $value . '%';
+            }
         }
         $sql .= " GROUP BY vt.maViTri, vt.maKho, vt.day, vt.ke, vt.tang,
                            vt.sucChuaKhaDung, vt.trangThaiSuDung, vt.trangThaiChuaHang,
@@ -185,7 +226,7 @@ class mViTriKho {
         return ['success' => true, 'message' => "Cập nhật trạng thái vị trí {$maViTri} thành công!"];
     }
 
-    public function traCuuViTriHangHoa($tuKhoa, $filterKho = '', $filterTrangThai = '', $dsMaKhoPhanBo = []) {
+    public function traCuuViTriHangHoa($tuKhoa, $filterKho = '', $filterTrangThai = '', $dsMaKhoPhanBo = [], $filterDay = '', $filterKe = '', $filterTang = '') {
         $tuKhoa = trim($tuKhoa);
         $params = [];
         $sql = "SELECT COALESCE(nl.maNL, tp.maTP) AS maHangHoa,
@@ -193,9 +234,16 @@ class mViTriKho {
                        CASE WHEN tk.maLoNL IS NOT NULL AND tk.maLoNL <> '' THEN 'Nguyên liệu' ELSE 'Thành phẩm' END AS loaiHangHoa,
                        COALESCE(NULLIF(tk.maLoNL, ''), tk.maLoTP) AS maLo,
                        tk.slTon AS soLuongTon,
+                       tk.soLuongTamGiu,
+                       tk.trangThai AS trangThaiTon,
+                       tk.ngayCapNhat,
+                       COALESCE(lnl.ngaySanXuat, ltp.ngaySanXuat) AS ngaySanXuat,
+                       COALESCE(lnl.hanSuDung, ltp.hanSuDung) AS hanSuDung,
+                       DATEDIFF(COALESCE(lnl.hanSuDung, ltp.hanSuDung), CURDATE()) AS soNgayConLai,
                        COALESCE(nl.donViTinh, tp.donViTinh, 'Đơn vị') AS donViTinh,
-                       vt.maViTri, vt.day, vt.ke, vt.tang, vt.trangThaiSuDung, vt.trangThaiChuaHang,
-                       k.maKho, k.tenKho, k.loaiKho
+                       vt.maViTri, vt.day, vt.ke, vt.tang, vt.sucChuaKhaDung, vt.trangThaiSuDung, vt.trangThaiChuaHang,
+                       k.maKho, k.tenKho, k.loaiKho, k.dieuKienBaoQuan,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho
                 FROM tonkho tk
                 INNER JOIN vitrikho vt ON vt.maViTri = tk.maViTri
                 INNER JOIN kho k ON k.maKho = vt.maKho
@@ -230,6 +278,13 @@ class mViTriKho {
         if ($filterTrangThai !== '') {
             $sql .= " AND vt.trangThaiChuaHang = ?";
             $params[] = $filterTrangThai;
+        }
+
+        foreach (['day' => $filterDay, 'ke' => $filterKe, 'tang' => $filterTang] as $column => $value) {
+            if ($value !== '') {
+                $sql .= " AND UPPER(vt.$column) LIKE UPPER(?)";
+                $params[] = '%' . $value . '%';
+            }
         }
 
         $sql .= " ORDER BY k.maKho, vt.day, vt.ke, vt.tang";

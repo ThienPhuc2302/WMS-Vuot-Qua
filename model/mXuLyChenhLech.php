@@ -21,6 +21,62 @@ class mXuLyChenhLech {
     }
 
     /**
+     * Lấy thành phần Ban kiểm kê (Trưởng nhóm, Thành viên từ phancongkiemke; Thủ kho chứng kiến từ nhanvien theo maKho)
+     */
+    public function getThanhPhanBanKiemKe($maDotKiemKe, $maKho = '') {
+        $maDotKiemKe = trim((string)$maDotKiemKe);
+        $maKho = trim((string)$maKho);
+
+        $truongNhom = null;
+        $thanhVien = [];
+
+        if ($maDotKiemKe !== '') {
+            $stmt = $this->conn->prepare("
+                SELECT pc.maNV, nv.hoTen, pc.vaiTroTrongNhom
+                FROM phancongkiemke pc
+                INNER JOIN nhanvien nv ON pc.maNV = nv.maNV
+                WHERE pc.maDotKiemKe = :maDot
+                ORDER BY (pc.vaiTroTrongNhom = 'Trưởng nhóm') DESC, nv.hoTen ASC
+            ");
+            $stmt->execute([':maDot' => $maDotKiemKe]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                if ($r['vaiTroTrongNhom'] === 'Trưởng nhóm' && $truongNhom === null) {
+                    $truongNhom = $r;
+                } else {
+                    $thanhVien[] = $r;
+                }
+            }
+        }
+
+        $thuKho = null;
+        if ($maKho !== '') {
+            $stmtTK = $this->conn->prepare("
+                SELECT nv.maNV, nv.hoTen
+                FROM nhanvien nv
+                LEFT JOIN kho k ON k.maKho = :maKho1
+                WHERE nv.maKho = :maKho2 OR k.nguoiQuanLy = nv.maNV
+                ORDER BY (k.nguoiQuanLy = nv.maNV) DESC, nv.maNV ASC
+                LIMIT 1
+            ");
+            $stmtTK->execute([
+                ':maKho1' => $maKho,
+                ':maKho2' => $maKho
+            ]);
+            $rowTK = $stmtTK->fetch(PDO::FETCH_ASSOC);
+            if ($rowTK) {
+                $thuKho = $rowTK;
+            }
+        }
+
+        return [
+            'truongNhom' => $truongNhom,
+            'thanhVien'  => $thanhVien,
+            'thuKho'     => $thuKho
+        ];
+    }
+
+    /**
      * Lấy danh sách biên bản kiểm kê có phát sinh chênh lệch theo loại hàng (NL / TP)
      */
     public function getDanhSachBienBanChenhLech($loaiHang = 'NL') {

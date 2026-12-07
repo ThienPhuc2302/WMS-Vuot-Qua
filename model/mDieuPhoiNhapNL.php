@@ -103,6 +103,7 @@ class mDieuPhoiNhapNL {
                 ldp.{$colLdpLo} AS maLoNL,
                 ldp.maKhoTiepNhan,
                 k.tenKho,
+                (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
                 ldp.soLuongPhanBo,
                 ldp.lyDoGiaiTrinh,
                 ldp.trangThai
@@ -257,25 +258,42 @@ class mDieuPhoiNhapNL {
 
     /**
      * Lấy danh sách Kho tiếp nhận đang hoạt động ('Kho NVL' & 'Kho Hàng lỗi')
+     * Kèm sức chứa còn trống dự kiến = sucChuaToiDa - sucChuaHienTai - SUM(lenhdieuphoinhap.soLuongPhanBo WHERE trangThai = 'Chờ nhập kho')
      */
     public function getDanhSachKhoHoatDong() {
         $sql = "
             SELECT 
-                maKho,
-                tenKho,
-                loaiKho,
-                dieuKienBaoQuan,
-                diaChi,
-                sucChuaToiDa,
-                sucChuaHienTai,
-                GREATEST(0, sucChuaToiDa - sucChuaHienTai) AS sucChuaConLai,
-                trangThai
-            FROM kho
-            WHERE trangThai = 'Hoạt động'
-              AND loaiKho IN ('Kho NVL', 'Kho Hàng lỗi')
-            ORDER BY FIELD(loaiKho, 'Kho NVL', 'Kho Hàng lỗi'), maKho ASC
+                k.maKho,
+                k.tenKho,
+                k.loaiKho,
+                k.dieuKienBaoQuan,
+                k.diaChi,
+                k.sucChuaToiDa,
+                k.sucChuaHienTai,
+                COALESCE(pending.slChoNhap, 0) AS sucChuaChoNhap,
+                GREATEST(0, k.sucChuaToiDa - k.sucChuaHienTai - COALESCE(pending.slChoNhap, 0)) AS sucChuaConLai,
+                (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
+                k.trangThai
+            FROM kho k
+            LEFT JOIN (
+                SELECT maKhoTiepNhan, COALESCE(SUM(soLuongPhanBo), 0) AS slChoNhap
+                FROM lenhdieuphoinhap
+                WHERE trangThai = 'Chờ nhập kho'
+                GROUP BY maKhoTiepNhan
+            ) pending ON pending.maKhoTiepNhan = k.maKho
+            WHERE k.trangThai = 'Hoạt động'
+              AND k.loaiKho IN ('Kho NVL', 'Kho Hàng lỗi')
+            ORDER BY FIELD(k.loaiKho, 'Kho NVL', 'Kho Hàng lỗi'), k.maKho ASC
         ";
-        return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            $row['sucChuaToiDa']   = (int)$row['sucChuaToiDa'];
+            $row['sucChuaHienTai'] = (int)$row['sucChuaHienTai'];
+            $row['sucChuaChoNhap'] = (float)$row['sucChuaChoNhap'];
+            $row['sucChuaConLai']  = (float)$row['sucChuaConLai'];
+        }
+        unset($row);
+        return $rows;
     }
 
     /**
@@ -295,6 +313,7 @@ class mDieuPhoiNhapNL {
                 nl.donViTinh,
                 ldp.maKhoTiepNhan,
                 k.tenKho,
+                (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
                 ldp.soLuongPhanBo,
                 ldp.ngayDieuPhoi,
                 nv.hoTen AS tenNguoiDieuPhoi,
@@ -480,8 +499,14 @@ class mDieuPhoiNhapNL {
                 WHERE lnl.maLoNL = :maLoNL
                 FOR UPDATE
             ");
-            $stmtKho    = $this->conn->prepare("SELECT * FROM kho WHERE maKho = :maKho FOR UPDATE");
-            $stmtUpdKho = $this->conn->prepare("UPDATE kho SET sucChuaHienTai = sucChuaHienTai + :sl WHERE maKho = :maKho");
+            $stmtKho = $this->conn->prepare("SELECT * FROM kho WHERE maKho = :maKho FOR UPDATE");
+            $stmtPendingKho = $this->conn->prepare("
+                SELECT COALESCE(SUM(soLuongPhanBo), 0)
+                FROM lenhdieuphoinhap
+                WHERE maKhoTiepNhan = :maKho
+                  AND trangThai = 'Chờ nhập kho'
+                FOR UPDATE
+            ");
             $stmtUpdLo  = $this->conn->prepare("UPDATE longuyenlieu SET trangThai = 'Chờ nhập kho' WHERE maLoNL = :maLoNL");
             $stmtUpdCT  = $this->conn->prepare("UPDATE chitietyeucaunhap SET trangThai = 'Đã điều phối' WHERE {$colCtLo} = :maLoNL");
 
@@ -579,6 +604,8 @@ class mDieuPhoiNhapNL {
                         if (!$khoRow) {
                             throw new Exception("Kho tiếp nhận '{$maKho}' không tồn tại.");
                         }
+                        $stmtPendingKho->execute([':maKho' => $maKho]);
+                        $khoRow['slChoNhap'] = (float)$stmtPendingKho->fetchColumn();
                         $khoCache[$maKho] = $khoRow;
                     }
                     $kho = $khoCache[$maKho];
@@ -594,7 +621,8 @@ class mDieuPhoiNhapNL {
                     }
 
                     $daCapTrongPhien = $tongCongDonKho[$maKho] ?? 0.0;
-                    $sucChuaConLai = (float)$kho['sucChuaToiDa'] - (float)$kho['sucChuaHienTai'] - $daCapTrongPhien;
+                    $slChoNhap = (float)($kho['slChoNhap'] ?? 0.0);
+                    $sucChuaConLai = (float)$kho['sucChuaToiDa'] - (float)$kho['sucChuaHienTai'] - $slChoNhap - $daCapTrongPhien;
                     if ($sucChuaConLai + 0.001 < $sl) {
                         throw new Exception(
                             "Sức chứa còn lại của {$kho['tenKho']} (" . number_format(max(0, $sucChuaConLai), 2, ',', '.') . ") " .
@@ -653,7 +681,6 @@ class mDieuPhoiNhapNL {
                     }
 
                     $stmtInsert->execute($execParams);
-                    $stmtUpdKho->execute([':sl' => $sl, ':maKho' => $maKho]);
                     $createdCodes[] = $maLenh;
                 }
 

@@ -89,6 +89,7 @@ class cXuLyChenhLech {
         $currentBienBan = null;
         $danhSachLoChenhLech = [];
         $chiTietChenhLech = [];
+        $thanhPhanBanKK = ['truongNhom' => null, 'thanhVien' => [], 'thuKho' => null];
 
         if ($maBBChon !== '') {
             $currentBienBan = $this->model->getBienBanTheoMa($maBBChon, $loaiHang);
@@ -96,6 +97,10 @@ class cXuLyChenhLech {
                 $danhSachLoChenhLech = $this->model->getDanhSachLoChenhLech($maBBChon, $loaiHang);
                 $maLoChon = trim((string)($_GET['malo'] ?? ''));
                 $chiTietChenhLech = $this->model->getChiTietChenhLech($maBBChon, $loaiHang, $maLoChon);
+                $thanhPhanBanKK = $this->model->getThanhPhanBanKiemKe(
+                    $currentBienBan['maDotKiemKe'] ?? '',
+                    $currentBienBan['maKho'] ?? ''
+                );
             }
         }
 

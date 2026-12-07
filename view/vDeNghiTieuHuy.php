@@ -27,10 +27,11 @@ $toHist = (int)($toHist ?? 0);
 $trangThaiHist = $trangThaiHist ?? '';
 $kwHist = $kwHist ?? '';
 $danhSachTrangThai = $danhSachTrangThai ?? [];
+$activeSection = ($_GET['section'] ?? '') === 'history' || $pgHist > 1 || $trangThaiHist !== '' || $kwHist !== '' ? 'history' : 'stock';
 
 $buildPageUrl = function (array $overrides = []) use (
     $activeTab, $keyword, $maKhoFilter, $pgStock, $limitStock,
-    $trangThaiHist, $kwHist, $pgHist, $limitHist
+    $trangThaiHist, $kwHist, $pgHist, $limitHist, $activeSection
 ) {
     $state = [
         'page'          => 'vDeNghiTieuHuy',
@@ -43,6 +44,7 @@ $buildPageUrl = function (array $overrides = []) use (
         'kwHist'        => $kwHist,
         'pgHist'        => $pgHist,
         'limitHist'     => $limitHist,
+        'section'       => $activeSection,
     ];
     foreach ($overrides as $k => $v) {
         $state[$k] = $v;
@@ -92,62 +94,7 @@ $renderPagination = function (
         </div>
 
         <?php if ($totalRecords > 0): ?>
-            <nav class="flex items-center gap-1" aria-label="Phân trang <?= htmlspecialchars($unitLabel) ?>">
-                <?php if ($currentPage <= 1): ?>
-                    <button type="button" disabled
-                        class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                        Trang trước
-                    </button>
-                <?php else: ?>
-                    <a href="<?= htmlspecialchars($buildPageUrl([$pageParamName => $currentPage - 1]), ENT_QUOTES, 'UTF-8') ?>"
-                        class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                        Trang trước
-                    </a>
-                <?php endif; ?>
-
-                <?php
-                $pagesToShow = [];
-                if ($totalPages <= 7) {
-                    for ($i = 1; $i <= $totalPages; $i++) $pagesToShow[] = $i;
-                } else {
-                    $pagesToShow[] = 1;
-                    if ($currentPage > 3) $pagesToShow[] = '...';
-                    $start = max(2, $currentPage - 1);
-                    $end = min($totalPages - 1, $currentPage + 1);
-                    for ($i = $start; $i <= $end; $i++) $pagesToShow[] = $i;
-                    if ($currentPage < $totalPages - 2) $pagesToShow[] = '...';
-                    $pagesToShow[] = $totalPages;
-                }
-
-                foreach ($pagesToShow as $item):
-                    if ($item === '...'): ?>
-                        <span class="px-2 py-1 text-slate-400">...</span>
-                    <?php elseif ((int)$item === $currentPage): ?>
-                        <span aria-current="page"
-                            class="px-2.5 py-1 rounded-md border border-slate-800 bg-slate-800 text-white font-semibold">
-                            <?= (int)$item ?>
-                        </span>
-                    <?php else: ?>
-                        <a href="<?= htmlspecialchars($buildPageUrl([$pageParamName => (int)$item]), ENT_QUOTES, 'UTF-8') ?>"
-                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                            <?= (int)$item ?>
-                        </a>
-                    <?php endif;
-                endforeach;
-                ?>
-
-                <?php if ($currentPage >= $totalPages): ?>
-                    <button type="button" disabled
-                        class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                        Trang tiếp theo
-                    </button>
-                <?php else: ?>
-                    <a href="<?= htmlspecialchars($buildPageUrl([$pageParamName => $currentPage + 1]), ENT_QUOTES, 'UTF-8') ?>"
-                        class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                        Trang tiếp theo
-                    </a>
-                <?php endif; ?>
-            </nav>
+            <?php renderWmsPaginationLinks($currentPage, $totalPages, fn($pg) => $buildPageUrl([$pageParamName => $pg]), 'Phân trang ' . $unitLabel); ?>
         <?php endif; ?>
     </div>
     <?php
@@ -158,9 +105,13 @@ $renderPagination = function (
     <!-- HEADER TRANG & TAB CHUYỂN ĐỔI -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
-                <i class="fa-solid fa-trash-can text-amber-600"></i>
-                <span>Xử lý hàng hư hỏng / tiêu hủy</span>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Kho bãi &amp; Xử lý sự cố</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Xử lý hàng hư hỏng/tiêu hủy</span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
+                Xử lý hàng hư hỏng / tiêu hủy
             </h1>
             <p class="text-xs sm:text-sm text-slate-500 mt-1">
                 Khóa chất lượng số lượng hàng hư hỏng tại từng lô – vị trí và lập đề nghị trình Ban giám đốc phê duyệt
@@ -168,17 +119,6 @@ $renderPagination = function (
         </div>
 
         <div class="flex items-center gap-2.5 self-start sm:self-auto">
-            <div class="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 shadow-xs text-xs">
-                <button type="button" onclick="switchTab('TP')"
-                    class="px-3 py-1.5 rounded-md font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 <?= $isTabTP ? 'bg-amber-600 text-white' : 'text-slate-600 hover:bg-slate-100' ?>">
-                    <span>Thành phẩm</span>
-                </button>
-                <button type="button" onclick="switchTab('NL')"
-                    class="px-3 py-1.5 rounded-md font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 <?= !$isTabTP ? 'bg-amber-600 text-white' : 'text-slate-600 hover:bg-slate-100' ?>">
-                    <span>Nguyên liệu</span>
-                </button>
-            </div>
-
             <button type="button" onclick="window.location.reload()"
                 class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
                 <i class="fa-solid fa-rotate text-slate-400"></i>
@@ -188,45 +128,104 @@ $renderPagination = function (
     </div>
 
     <!-- =================================================================== -->
-    <!-- KHỐI 1: DANH SÁCH LÔ HÀNG ĐANG TỒN TRONG KHO                        -->
+    <!-- BẢNG GỘP 2 TAB: LÔ TỒN CẦN LẬP ĐỀ XUẤT & ĐỀ NGHỊ ĐÃ LẬP             -->
     <!-- =================================================================== -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <h2 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
-                    DANH SÁCH LÔ <?= mb_strtoupper($tenLoaiTab, 'UTF-8') ?> ĐANG TỒN TRONG KHO
-                </h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" id="thTabStock" data-section="stock" role="tab" aria-selected="<?= $activeSection === 'stock' ? 'true' : 'false' ?>"
+                    onclick="switchSectionTab('stock')"
+                    class="th-sec-tab px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeSection === 'stock' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-boxes-stacked text-sm"></i>
+                    <span>Lô tồn cần lập đề xuất</span>
+                    <span id="thBadgeStock" class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $activeSection === 'stock' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $totalStock ?></span>
+                </button>
+                <button type="button" id="thTabHistory" data-section="history" role="tab" aria-selected="<?= $activeSection === 'history' ? 'true' : 'false' ?>"
+                    onclick="switchSectionTab('history')"
+                    class="th-sec-tab px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeSection === 'history' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clipboard-list text-sm"></i>
+                    <span>Đề nghị &amp; Biên bản đã lập</span>
+                    <span id="thBadgeHistory" class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $activeSection === 'history' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $totalHist ?></span>
+                </button>
             </div>
 
-            <!-- Bộ lọc Kho & Tìm kiếm -->
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-                <select id="filterMaKho" onchange="applyStockFilter()"
-                    class="py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
-                    <option value="">Tất cả kho <?= htmlspecialchars(mb_strtolower($tenLoaiTab, 'UTF-8')) ?></option>
-                    <?php foreach (($danhSachKho ?? []) as $kho): ?>
-                        <option value="<?= htmlspecialchars($kho['maKho']) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($kho['tenKho']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+            <div class="flex flex-wrap items-center gap-2 pb-2.5 w-full lg:w-auto justify-end">
+                <!-- Segmented pill Thành phẩm | Nguyên liệu -->
+                <div class="inline-flex items-center gap-0.5 bg-white p-0.5 rounded-full border border-slate-200 text-xs shrink-0">
+                    <button type="button" onclick="switchTab('TP')"
+                        class="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1 <?= $isTabTP ? 'bg-amber-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900' ?>">
+                        <i class="fa-solid fa-cookie-bite text-[10px]"></i>
+                        <span>Thành phẩm</span>
+                    </button>
+                    <button type="button" onclick="switchTab('NL')"
+                        class="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1 <?= !$isTabTP ? 'bg-amber-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900' ?>">
+                        <i class="fa-solid fa-wheat-awn text-[10px]"></i>
+                        <span>Nguyên liệu</span>
+                    </button>
+                </div>
 
-                <div class="relative w-full sm:w-64">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                    </span>
-                    <input type="text" id="searchKeyword" value="<?= htmlspecialchars($keyword ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                        onkeydown="if(event.key === 'Enter') applyStockFilter()"
-                        placeholder="Tìm mã lô, tên hàng, vị trí..."
-                        class="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400">
-                    <?php if (!empty($keyword)): ?>
-                        <button type="button" onclick="document.getElementById('searchKeyword').value=''; applyStockFilter();"
-                            class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer" title="Xóa từ khóa">
-                            <i class="fa-solid fa-xmark text-xs"></i>
-                        </button>
-                    <?php endif; ?>
+                <!-- Bộ lọc Tab 1: Kho & Tìm kiếm -->
+                <div id="thStockFilters" class="<?= $activeSection === 'stock' ? 'flex' : 'hidden' ?> flex-wrap items-center gap-2">
+                    <select id="filterMaKho" onchange="applyStockFilter()"
+                        class="py-1.5 px-2.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:border-amber-500">
+                        <option value="">Tất cả kho <?= htmlspecialchars(mb_strtolower($tenLoaiTab, 'UTF-8')) ?></option>
+                        <?php foreach (($danhSachKho ?? []) as $kho): ?>
+                            <option value="<?= htmlspecialchars($kho['maKho']) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($kho['tenKho']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+
+                    <div class="relative w-full sm:w-52">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="searchKeyword" value="<?= htmlspecialchars($keyword ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                            onkeydown="if(event.key === 'Enter') applyStockFilter()"
+                            placeholder="Tìm mã lô, tên hàng, vị trí..."
+                            class="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500">
+                        <?php if (!empty($keyword)): ?>
+                            <button type="button" onclick="document.getElementById('searchKeyword').value=''; applyStockFilter();"
+                                class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer" title="Xóa từ khóa">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <!-- Bộ lọc Tab 2: Trạng thái & Tìm kiếm -->
+                <div id="thHistoryFilters" class="<?= $activeSection === 'history' ? 'flex' : 'hidden' ?> flex-wrap items-center gap-2">
+                    <select id="filterTrangThaiHist" onchange="applyHistoryFilter()"
+                        class="py-1.5 px-2.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:border-amber-500">
+                        <option value="">Tất cả trạng thái</option>
+                        <?php foreach ($danhSachTrangThai as $tt): ?>
+                            <option value="<?= htmlspecialchars($tt) ?>" <?= $trangThaiHist === $tt ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($tt) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+
+                    <div class="relative w-full sm:w-52">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="searchKeywordHist" value="<?= htmlspecialchars($kwHist, ENT_QUOTES, 'UTF-8') ?>"
+                            onkeydown="if(event.key === 'Enter') applyHistoryFilter()"
+                            placeholder="Tìm mã đề nghị, lô, lý do..."
+                            class="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500">
+                        <?php if ($kwHist !== ''): ?>
+                            <button type="button" onclick="document.getElementById('searchKeywordHist').value=''; applyHistoryFilter();"
+                                class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer" title="Xóa từ khóa">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </div>
         </div>
+
+        <!-- TAB 1: LÔ TỒN CẦN LẬP ĐỀ XUẤT -->
+        <div id="thPanelStock" class="<?= $activeSection === 'stock' ? '' : 'hidden' ?>">
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse erp-table text-xs">
@@ -236,7 +235,7 @@ $renderPagination = function (
                         <th class="py-3 px-3">Tên hàng hóa</th>
                         <th class="py-3 px-3">Kho</th>
                         <th class="py-3 px-2.5">Vị trí</th>
-                        <th class="py-3 px-2.5 text-right">Tồn</th>
+                        <th class="py-3 px-2.5 text-center">Tồn</th>
                         <th class="py-3 px-2.5 text-right">Giữ xuất</th>
                         <th class="py-3 px-2.5 text-right">Khóa CL</th>
                         <th class="py-3 px-2.5 text-right">Khả dụng</th>
@@ -271,17 +270,17 @@ $renderPagination = function (
                                 <td class="py-2.5 px-2.5 text-slate-700 font-mono whitespace-nowrap" title="<?= htmlspecialchars($row['viTriHienThi']) ?>">
                                     <?= htmlspecialchars($row['maViTri']) ?>
                                 </td>
-                                <td class="py-2.5 px-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
-                                    <?= number_format($row['slTonThucTe'], 0) ?> <span class="font-normal text-slate-500"><?= htmlspecialchars($dvt) ?></span>
+                                <td class="py-2.5 px-2.5 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">
+                                    <?= number_format($row['slTonThucTe'], 0) ?> <span class="inline-block w-11 text-left font-normal text-slate-500"><?= htmlspecialchars($dvt) ?></span>
                                 </td>
-                                <td class="py-2.5 px-2.5 text-right text-slate-600 whitespace-nowrap">
+                                <td class="py-2.5 px-2.5 text-right text-slate-600 whitespace-nowrap tabular-nums">
                                     <?= number_format($row['slDaGiuXuat'], 0) ?>
                                 </td>
-                                <td class="py-2.5 px-2.5 text-right whitespace-nowrap <?= $row['slDaKhoaChatLuong'] > 0 ? 'font-semibold text-amber-700' : 'text-slate-500' ?>">
+                                <td class="py-2.5 px-2.5 text-right whitespace-nowrap tabular-nums <?= $row['slDaKhoaChatLuong'] > 0 ? 'font-semibold text-amber-700' : 'text-slate-500' ?>">
                                     <?= number_format($row['slDaKhoaChatLuong'], 0) ?>
                                 </td>
-                                <td class="py-2.5 px-2.5 text-right font-semibold whitespace-nowrap <?= $canPropose ? 'text-slate-900' : 'text-slate-400' ?>">
-                                    <?= number_format($row['slKhaDung'], 0) ?> <span class="font-normal text-slate-500"><?= htmlspecialchars($dvt) ?></span>
+                                <td class="py-2.5 px-2.5 text-right font-semibold whitespace-nowrap tabular-nums <?= $canPropose ? 'text-slate-900' : 'text-slate-400' ?>">
+                                    <?= number_format($row['slKhaDung'], 0) ?> <span class="inline-block w-11 text-left font-normal text-slate-500"><?= htmlspecialchars($dvt) ?></span>
                                 </td>
                                 <td class="py-2.5 px-2.5 text-slate-600 whitespace-nowrap">
                                     <?= !empty($row['hanSuDung']) ? date('d/m/Y', strtotime($row['hanSuDung'])) : 'N/A' ?>
@@ -304,48 +303,10 @@ $renderPagination = function (
         </div>
 
         <?php $renderPagination($totalStock, $pgStock, $totalPagesStock, $fromStock, $toStock, $limitStock, 'vị trí', 'pgStock', 'pageSizeStock', 'changeStockPageSize'); ?>
-    </div>
-
-    <!-- =================================================================== -->
-    <!-- KHỐI 2: LỊCH SỬ ĐỀ NGHỊ TIÊU HỦY & BIÊN BẢN XỬ LÝ HÀNG HỎNG         -->
-    <!-- =================================================================== -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <h3 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
-                    ĐỀ NGHỊ TIÊU HỦY & BIÊN BẢN XỬ LÝ HÀNG HỎNG ĐÃ LẬP (<?= mb_strtoupper($tenLoaiTab, 'UTF-8') ?>)
-                </h3>
-            </div>
-
-            <!-- Bộ lọc trạng thái & Tìm kiếm lịch sử -->
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-                <select id="filterTrangThaiHist" onchange="applyHistoryFilter()"
-                    class="py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
-                    <option value="">Tất cả trạng thái</option>
-                    <?php foreach ($danhSachTrangThai as $tt): ?>
-                        <option value="<?= htmlspecialchars($tt) ?>" <?= $trangThaiHist === $tt ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($tt) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-
-                <div class="relative w-full sm:w-64">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                    </span>
-                    <input type="text" id="searchKeywordHist" value="<?= htmlspecialchars($kwHist, ENT_QUOTES, 'UTF-8') ?>"
-                        onkeydown="if(event.key === 'Enter') applyHistoryFilter()"
-                        placeholder="Tìm mã đề nghị, lô, lý do..."
-                        class="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400">
-                    <?php if ($kwHist !== ''): ?>
-                        <button type="button" onclick="document.getElementById('searchKeywordHist').value=''; applyHistoryFilter();"
-                            class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer" title="Xóa từ khóa">
-                            <i class="fa-solid fa-xmark text-xs"></i>
-                        </button>
-                    <?php endif; ?>
-                </div>
-            </div>
         </div>
+
+        <!-- TAB 2: ĐỀ NGHỊ & BIÊN BẢN ĐÃ LẬP -->
+        <div id="thPanelHistory" class="<?= $activeSection === 'history' ? '' : 'hidden' ?>">
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse erp-table text-xs">
@@ -444,16 +405,42 @@ $renderPagination = function (
         </div>
 
         <?php $renderPagination($totalHist, $pgHist, $totalPagesHist, $fromHist, $toHist, $limitHist, 'đề nghị', 'pgHist', 'pageSizeHist', 'changeHistPageSize'); ?>
+        </div>
     </div>
 </div>
 
 <!-- ==================== JAVASCRIPT XỬ LÝ DANH SÁCH & PHÂN TRANG UC 4.4 ==================== -->
 <script>
 const currentActiveTab = '<?= $isTabTP ? 'TP' : 'NL' ?>';
+let currentSectionTab = '<?= $activeSection ?>';
+
+function switchSectionTab(sec) {
+    currentSectionTab = sec === 'history' ? 'history' : 'stock';
+    const isStock = currentSectionTab === 'stock';
+    const panelS = document.getElementById('thPanelStock');
+    const panelH = document.getElementById('thPanelHistory');
+    const filterS = document.getElementById('thStockFilters');
+    const filterH = document.getElementById('thHistoryFilters');
+    const btnS = document.getElementById('thTabStock');
+    const btnH = document.getElementById('thTabHistory');
+    const badgeS = document.getElementById('thBadgeStock');
+    const badgeH = document.getElementById('thBadgeHistory');
+    const activeCls = 'th-sec-tab px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+    const inactiveCls = 'th-sec-tab px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+    if (panelS) panelS.classList.toggle('hidden', !isStock);
+    if (panelH) panelH.classList.toggle('hidden', isStock);
+    if (filterS) { filterS.classList.toggle('hidden', !isStock); filterS.classList.toggle('flex', isStock); }
+    if (filterH) { filterH.classList.toggle('hidden', isStock); filterH.classList.toggle('flex', !isStock); }
+    if (btnS) { btnS.className = isStock ? activeCls : inactiveCls; btnS.setAttribute('aria-selected', isStock ? 'true' : 'false'); }
+    if (btnH) { btnH.className = !isStock ? activeCls : inactiveCls; btnH.setAttribute('aria-selected', !isStock ? 'true' : 'false'); }
+    if (badgeS) badgeS.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isStock ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+    if (badgeH) badgeH.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isStock ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+}
 
 function buildUc44Url(overrides = {}) {
     const state = {
         tab: currentActiveTab,
+        section: currentSectionTab,
         keyword: document.getElementById('searchKeyword') ? document.getElementById('searchKeyword').value.trim() : '',
         maKho: document.getElementById('filterMaKho') ? document.getElementById('filterMaKho').value.trim() : '',
         pgStock: <?= (int)$pgStock ?>,
@@ -474,6 +461,7 @@ function buildUc44Url(overrides = {}) {
     if (state.kwHist) params.push('kwHist=' + encodeURIComponent(state.kwHist));
     if (state.pgHist > 1) params.push('pgHist=' + encodeURIComponent(state.pgHist));
     if (state.limitHist !== 10) params.push('limitHist=' + encodeURIComponent(state.limitHist));
+    if (state.section && state.section !== 'stock') params.push('section=' + encodeURIComponent(state.section));
     return 'index.php?' + params.join('&');
 }
 
@@ -482,19 +470,19 @@ function switchTab(tabCode) {
 }
 
 function applyStockFilter() {
-    window.location.href = buildPageUrlWrapper({ pgStock: 1 });
+    window.location.href = buildPageUrlWrapper({ pgStock: 1, section: 'stock' });
 }
 
 function changeStockPageSize(newLimit) {
-    window.location.href = buildPageUrlWrapper({ limitStock: parseInt(newLimit, 10) || 10, pgStock: 1 });
+    window.location.href = buildPageUrlWrapper({ limitStock: parseInt(newLimit, 10) || 10, pgStock: 1, section: 'stock' });
 }
 
 function applyHistoryFilter() {
-    window.location.href = buildPageUrlWrapper({ pgHist: 1 });
+    window.location.href = buildPageUrlWrapper({ pgHist: 1, section: 'history' });
 }
 
 function changeHistPageSize(newLimit) {
-    window.location.href = buildPageUrlWrapper({ limitHist: parseInt(newLimit, 10) || 10, pgHist: 1 });
+    window.location.href = buildPageUrlWrapper({ limitHist: parseInt(newLimit, 10) || 10, pgHist: 1, section: 'history' });
 }
 
 function buildPageUrlWrapper(overrides) {

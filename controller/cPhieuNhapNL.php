@@ -23,24 +23,44 @@ class cPhieuNhapNL {
         exit();
     }
 
-    private function validateSessionAndRole(array $allowedRoles) {
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN004)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN004'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    private function requirePermissionJson(string $requiredCap = 'xem'): array {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             $this->jsonResponse([
                 'success' => false,
                 'message' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!'
             ], 401);
         }
 
-        $maVaiTro  = $user['maVaiTro'] ?? '';
-        $tenVaiTro = $user['vaiTro'] ?? '';
-        if (!in_array($maVaiTro, $allowedRoles, true) && !in_array($tenVaiTro, $allowedRoles, true)) {
+        if (!$this->checkPermission($requiredCap)) {
             $this->jsonResponse([
                 'success' => false,
-                'message' => 'Lỗi phân quyền (403): Bạn không có quyền thực hiện thao tác này!'
+                'message' => 'Lỗi phân quyền (403): Bạn không có quyền thực hiện thao tác này (CN004)!'
             ], 403);
         }
 
@@ -48,6 +68,11 @@ class cPhieuNhapNL {
     }
 
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $orders  = $this->model->getDanhSachLenhDieuPhoi();
         $shelves = $this->model->getViTriKhoKhaDung();
 
@@ -64,11 +89,7 @@ class cPhieuNhapNL {
             ], 405);
         }
 
-        $user = $this->validateSessionAndRole([
-            'VT03', 'Nhân viên kho', 'NhanVienKho',
-            'VT02', 'Quản lý kho', 'QuanLyKho',
-            'VT01', 'Quản trị viên', 'Admin'
-        ]);
+        $user = $this->requirePermissionJson('them');
         $maNV = $user['maNV'];
 
         $maLenh        = trim($_POST['maLenhDieuPhoi'] ?? '');
@@ -146,12 +167,7 @@ class cPhieuNhapNL {
     }
 
     public function getPrintData() {
-        $this->validateSessionAndRole([
-            'VT03', 'Nhân viên kho', 'NhanVienKho',
-            'VT02', 'Quản lý kho', 'QuanLyKho',
-            'VT06', 'Ban giám đốc', 'BanGiamDoc',
-            'VT01', 'Quản trị viên', 'Admin'
-        ]);
+        $this->requirePermissionJson('xem');
 
         $maPNK = trim($_GET['maPNK'] ?? '');
         try {

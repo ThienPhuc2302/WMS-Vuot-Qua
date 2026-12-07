@@ -58,7 +58,7 @@
                                 <span id="tpBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
                             </nav>
                             <div class="flex flex-wrap items-center gap-3">
-                                <h1 id="tpMainTitle" class="text-xl font-bold text-slate-900">Quản lý thành phẩm</h1>
+                                <h1 id="tpMainTitle" class="text-2xl font-bold text-slate-900 mt-1">Quản lý thành phẩm</h1>
                                 <span id="tpDetailStatusBadge" class="hidden"></span>
                             </div>
                             <p id="tpPageDesc" class="text-sm text-slate-500 mt-1">Quản lý danh mục bánh quy thành phẩm, quy cách đóng gói và định mức tồn kho an toàn (Min / Max)</p>
@@ -77,7 +77,7 @@
                     <div id="tpListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
                         <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
                             <div class="flex items-center gap-2.5">
-                                <i class="fa-solid fa-list-check text-amberbrand-500 text-base"></i>
+                                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
                                 <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH THÀNH PHẨM HIỆN CÓ</h2>
                             </div>
 

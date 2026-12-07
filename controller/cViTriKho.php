@@ -7,6 +7,31 @@ class cViTriKho {
         $this->model = new mViTriKho();
     }
 
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN021)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN021'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
     public function index() {
         if (session_status() === PHP_SESSION_NONE) session_start();
 
@@ -14,29 +39,49 @@ class cViTriKho {
         if ($action === 'add_location') { $this->add_location(); return; }
         if ($action === 'update_status') { $this->update_status(); return; }
 
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $maNV = $_SESSION['user']['maNV'] ?? '';
         $tab = $_GET['tab'] ?? 'tra_cuu';
         $dsKhoPhanBo = $this->model->getKhoDuocPhanBo($maNV);
         $dsMaKhoPhanBo = array_column($dsKhoPhanBo, 'maKho');
+        $tomTatViTriTheoKho = $tab === 'them_vi_tri' ? $this->model->getTomTatViTriTheoKho() : [];
+        foreach ($dsKhoPhanBo as &$kho) {
+            $kho['tomTatViTri'] = $tomTatViTriTheoKho[$kho['maKho']] ?? ['cacDay' => [], 'viTriGanNhat' => []];
+        }
+        unset($kho);
 
         $filterKho = trim($_GET['maKho'] ?? '');
+        $filterDay = trim($_GET['day'] ?? '');
+        $filterKe = trim($_GET['ke'] ?? '');
+        $filterTang = trim($_GET['tang'] ?? '');
         $limit = 6;
         $viTriPage = max(1, (int)($_GET['p'] ?? 1));
-        $tongSoViTri = $this->model->demTongViTriTheoKho($dsMaKhoPhanBo, $filterKho);
+        $tongSoViTri = $this->model->demTongViTriTheoKho($dsMaKhoPhanBo, $filterKho, $filterDay, $filterKe, $filterTang);
         $tongSoTrang = max(1, (int)ceil($tongSoViTri / $limit));
         if ($viTriPage > $tongSoTrang) $viTriPage = $tongSoTrang;
         $offset = ($viTriPage - 1) * $limit;
-        $dsViTri = $this->model->getDanhSachViTriPhanTrang($dsMaKhoPhanBo, $filterKho, $limit, $offset);
+        $dsViTri = $this->model->getDanhSachViTriPhanTrang($dsMaKhoPhanBo, $filterKho, $limit, $offset, $filterDay, $filterKe, $filterTang);
 
         $tuKhoaTraCuu = trim($_GET['q'] ?? '');
         $filterKhoTC = trim($_GET['filter_kho'] ?? '');
         $filterTrangThaiTC = trim($_GET['filter_trangthai'] ?? '');
-        $daTimKiem = isset($_GET['q']) || isset($_GET['filter_kho']) || isset($_GET['filter_trangthai']);
+        $filterDayTC = trim($_GET['filter_day'] ?? '');
+        $filterKeTC = trim($_GET['filter_ke'] ?? '');
+        $filterTangTC = trim($_GET['filter_tang'] ?? '');
+        $daTimKiem = isset($_GET['q']) || isset($_GET['filter_kho']) || isset($_GET['filter_trangthai'])
+            || isset($_GET['filter_day']) || isset($_GET['filter_ke']) || isset($_GET['filter_tang']);
         $loiTraCuu = '';
         $ketQuaTraCuu = [];
         if ($daTimKiem) {
-            $ketQuaTraCuu = $this->model->traCuuViTriHangHoa($tuKhoaTraCuu, $filterKhoTC, $filterTrangThaiTC, $dsMaKhoPhanBo);
+            $ketQuaTraCuu = $this->model->traCuuViTriHangHoa(
+                $tuKhoaTraCuu, $filterKhoTC, $filterTrangThaiTC, $dsMaKhoPhanBo,
+                $filterDayTC, $filterKeTC, $filterTangTC
+            );
         }
 
         include __DIR__ . '/../view/layout/header.php';
@@ -66,6 +111,9 @@ class cViTriKho {
     public function add_location() {
         if (session_status() === PHP_SESSION_NONE) session_start();
         $this->kiemTraAjaxVaCsrf();
+        if (!$this->checkPermission('them')) {
+            $this->traJson(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền thêm vị trí kho (CN021).'], 403);
+        }
         try {
             $maNV = $_SESSION['user']['maNV'] ?? '';
             $dsMaKho = array_column($this->model->getKhoDuocPhanBo($maNV), 'maKho');
@@ -84,13 +132,16 @@ class cViTriKho {
             $this->traJson($result, !empty($result['success']) ? 200 : 422);
         } catch (Throwable $e) {
             error_log('Lỗi thêm vị trí: ' . $e->getMessage());
-            $this->traJson(['success' => false, 'message' => 'Không thể lưu vị trí. Vui lòng kiểm tra dữ liệu và cấu trúc bảng vitrikho.'], 500);
+            $this->traJson(['success' => false, 'message' => 'Không thể lưu vị trí: ' . $e->getMessage()], 500);
         }
     }
 
     public function update_status() {
         if (session_status() === PHP_SESSION_NONE) session_start();
         $this->kiemTraAjaxVaCsrf();
+        if (!$this->checkPermission('sua')) {
+            $this->traJson(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền cập nhật trạng thái vị trí kho (CN021).'], 403);
+        }
         try {
             $maNV = $_SESSION['user']['maNV'] ?? '';
             $dsMaKho = array_column($this->model->getKhoDuocPhanBo($maNV), 'maKho');
@@ -103,7 +154,7 @@ class cViTriKho {
             $this->traJson($result, !empty($result['success']) ? 200 : 422);
         } catch (Throwable $e) {
             error_log('Lỗi cập nhật vị trí: ' . $e->getMessage());
-            $this->traJson(['success' => false, 'message' => 'Không thể cập nhật trạng thái vị trí.'], 500);
+            $this->traJson(['success' => false, 'message' => 'Không thể cập nhật trạng thái vị trí: ' . $e->getMessage()], 500);
         }
     }
 }

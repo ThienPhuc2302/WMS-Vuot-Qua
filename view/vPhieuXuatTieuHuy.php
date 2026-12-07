@@ -8,8 +8,8 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
 
 <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none"></div>
 
-<div class="flex-1 overflow-y-auto p-6 bg-[#f8f7f4]">
-    <div class="max-w-7xl mx-auto space-y-5 pb-8">
+<div class="w-full">
+    <div class="max-w-[1440px] mx-auto space-y-5 pb-8">
 
         <!-- ==============================================================
              MÀN HÌNH 1: DANH SÁCH ĐỀ NGHỊ TIÊU HỦY (PHÂN TRANG 5 DÒNG/TRANG)
@@ -17,39 +17,44 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
         <div id="viewDanhSach" class="space-y-4">
             <!-- Breadcrumb & Header -->
             <div>
-                <div class="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
-                    <span>Kho bãi & Xử lý sự cố</span>
-                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    <span class="text-amber-700 font-semibold">Lập phiếu xuất kho tiêu hủy</span>
-                </div>
-                <h1 class="text-xl font-bold text-slate-900">Lập phiếu xuất kho tiêu hủy</h1>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                    <span>Kho bãi &amp; Xử lý sự cố</span>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <span class="font-semibold text-slate-800">Lập phiếu xuất kho tiêu hủy</span>
+                </nav>
+                <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu xuất kho tiêu hủy</h1>
+                <p class="text-sm text-slate-500 mt-1">
                     Chọn hồ sơ đề nghị tiêu hủy đã được Ban Giám Đốc phê duyệt để kiểm tra vị trí kệ và xác nhận xuất hủy
                 </p>
             </div>
 
             <!-- Card Danh Sách -->
             <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-                <!-- Thanh tiêu đề + Bộ lọc -->
-                <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div class="flex items-center gap-2 font-bold text-slate-800 text-sm">
-                        <i class="fa-solid fa-list-ul text-amber-600"></i>
-                        <span>DANH SÁCH ĐỀ NGHỊ TIÊU HỦY</span>
+                <!-- Thanh 2 Tab + Tìm kiếm -->
+                <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+                    <div class="flex items-center gap-1 -mb-px" role="tablist">
+                        <button type="button" id="pxthTabPending" data-tab="CHO_XUAT" role="tab" aria-selected="true"
+                            onclick="switchPxthTab('CHO_XUAT')"
+                            class="pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                            <i class="fa-solid fa-list-check text-sm"></i>
+                            <span>Đề nghị chờ xuất tiêu hủy</span>
+                            <span id="pxthBadgePending" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">0</span>
+                        </button>
+                        <button type="button" id="pxthTabDone" data-tab="DA_HUY" role="tab" aria-selected="false"
+                            onclick="switchPxthTab('DA_HUY')"
+                            class="pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                            <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                            <span>Phiếu xuất tiêu hủy đã lập</span>
+                            <span id="pxthBadgeDone" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums">0</span>
+                        </button>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <select id="filterTrangThai" onchange="onFilterChange()"
-                                class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-amber-500">
-                            <option value="ALL" selected>Tất cả trạng thái</option>
-                            <option value="CHO_XUAT">Chờ xuất tiêu hủy</option>
-                            <option value="DA_HUY">Đã tiêu hủy</option>
-                        </select>
-
-                        <div class="relative">
+                    <div class="flex flex-wrap items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+                        <div class="relative flex-1 sm:w-64">
                             <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
                             <input type="text" id="searchInput" oninput="onFilterChange()"
                                    placeholder="Tìm mã đề nghị, mã lô, tên hàng..."
-                                   class="pl-8 pr-3 py-1.5 w-60 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500">
+                                   class="pl-8 pr-3 py-2 w-full rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-amber-500">
                         </div>
                     </div>
                 </div>
@@ -59,7 +64,7 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50/80 text-slate-600 text-xs font-semibold border-b border-slate-200/80">
-                                <th class="py-3.5 px-5">Mã đề nghị</th>
+                                <th id="thPxthCol1" class="py-3.5 px-5">Mã đề nghị</th>
                                 <th class="py-3.5 px-4">Mã lô</th>
                                 <th class="py-3.5 px-4">Tên hàng hóa</th>
                                 <th class="py-3.5 px-4">Vị trí kệ</th>
@@ -67,13 +72,13 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                                 <th class="py-3.5 px-5 text-right">Trạng thái</th>
                             </tr>
                         </thead>
-                        <tbody id="tbodyDeNghi" class="divide-y divide-slate-100 text-xs">
+                        <tbody id="tbodyDeNghi" class="divide-y divide-slate-100 text-[13px]">
                         </tbody>
                     </table>
                 </div>
 
                 <!-- Thanh phân trang -->
-                <div id="paginationBar" class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+                <div id="paginationBar" class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-[13px]">
                     <div id="paginationInfo" class="text-slate-500 font-medium"></div>
                     <div id="paginationControls" class="flex items-center gap-1.5"></div>
                 </div>
@@ -86,39 +91,37 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
         <div id="viewChiTiet" class="hidden space-y-4">
             <!-- Breadcrumb có nút quay lại -->
             <div>
-                <div class="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
-                    <button type="button" onclick="quayLaiDanhSach()" class="hover:text-amber-700 cursor-pointer">
-                        Kho bãi & Xử lý sự cố
-                    </button>
-                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    <button type="button" onclick="quayLaiDanhSach()" class="hover:text-amber-700 cursor-pointer">
+                <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                    <span>Kho bãi &amp; Xử lý sự cố</span>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <button type="button" onclick="quayLaiDanhSach()" class="hover:text-amber-600 font-medium cursor-pointer transition">
                         Lập phiếu xuất kho tiêu hủy
                     </button>
-                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    <span id="bcMaDeNghi" class="text-slate-800 font-bold">—</span>
-                </div>
+                    <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                    <span id="bcMaDeNghi" class="font-semibold text-slate-800">—</span>
+                </nav>
 
                 <div class="flex items-center justify-between gap-3">
                     <div>
-                        <h1 class="text-xl font-bold text-slate-900">Lập phiếu xuất kho tiêu hủy</h1>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu xuất kho tiêu hủy</h1>
+                        <p class="text-sm text-slate-500 mt-1">
                             Đối chiếu thông tin lô hàng tại vị trí kệ và xác nhận xuất kho tiêu hủy
                         </p>
                     </div>
                     <button type="button" onclick="quayLaiDanhSach()"
-                            class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                            class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 cursor-pointer">
                         <i class="fa-solid fa-arrow-left mr-1.5"></i> Quay lại danh sách
                     </button>
                 </div>
             </div>
 
-            <!-- Layout 2 cột -->
-            <form id="formXacNhanTieuHuy" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Chi tiết phiếu và vị trí xử lý trên cùng một trang -->
+            <form id="formXacNhanTieuHuy" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token'] ?? '') ?>">
                 <input type="hidden" id="inputMaDeNghi" name="maDeNghi" value="">
 
-                <!-- CỘT TRÁI (7/12): CHI TIẾT ĐỀ NGHỊ & XÁC NHẬN -->
-                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-5">
+                <!-- Thông tin chi tiết phiếu xuất tiêu hủy -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-5">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
                         <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
                             <i class="fa-solid fa-file-lines text-amber-600"></i>
@@ -130,71 +133,64 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Mã đề nghị tiêu hủy</span>
+                            <span class="text-xs text-slate-500 block">Mã đề nghị tiêu hủy</span>
                             <span id="dtMaDeNghi" class="font-bold text-slate-900 text-sm mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Mã lô hàng</span>
-                            <span id="dtMaLo" class="font-bold text-slate-900 text-sm font-mono mt-0.5 block">—</span>
+                            <span class="text-xs text-slate-500 block">Mã lô hàng</span>
+                            <span id="dtMaLo" class="font-bold text-slate-900 text-sm mt-0.5 block">—</span>
                         </div>
 
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Tên hàng hóa</span>
+                            <span class="text-xs text-slate-500 block">Tên hàng hóa</span>
                             <span id="dtTenHang" class="font-bold text-slate-900 mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Hạn sử dụng lô</span>
+                            <span class="text-xs text-slate-500 block">Hạn sử dụng lô</span>
                             <span id="dtHanSuDung" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
 
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Kho lưu trữ</span>
+                            <span class="text-xs text-slate-500 block">Kho lưu trữ</span>
                             <span id="dtTenKho" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Người đề nghị</span>
+                            <span class="text-xs text-slate-500 block">Người đề nghị</span>
                             <span id="dtNguoiDeNghi" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
 
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Ngày lập đề nghị</span>
+                            <span class="text-xs text-slate-500 block">Ngày lập đề nghị</span>
                             <span id="dtNgayDeNghi" class="font-semibold text-slate-800 mt-0.5 block">—</span>
                         </div>
                         <div class="border-b border-slate-100 pb-2.5">
-                            <span class="text-slate-500 block">Nhân viên xuất tiêu hủy</span>
+                            <span class="text-xs text-slate-500 block">Nhân viên xuất tiêu hủy</span>
                             <span id="dtNhanVienXuat" class="font-semibold text-slate-800 mt-0.5 block"><?= $e($tenNhanVienHienTai) ?></span>
                         </div>
 
-                        <div>
-                            <label class="text-slate-500 block mb-1.5">Số lượng đề nghị tiêu hủy</label>
+                        <div class="sm:col-span-2">
+                            <label class="text-xs text-slate-500 block mb-1.5">Số lượng đề nghị tiêu hủy</label>
                             <div id="dtSoLuongDeNghiBox"
                                  class="px-3.5 py-2.5 rounded-lg bg-slate-100 border border-slate-200 font-bold text-slate-900 text-sm">
                                 —
                             </div>
                         </div>
 
-                        <div>
-                            <label for="inputSoLuongThucXuat" class="text-slate-700 font-semibold block mb-1.5">
-                                Số lượng thực tế xuất hủy <span class="text-rose-600">*</span>
-                            </label>
-                            <input type="number" step="0.01" min="0.01" id="inputSoLuongThucXuat" name="soLuongThucXuat" required
-                                   class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-900 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-                        </div>
+                        <input type="hidden" id="inputSoLuongThucXuat" name="soLuongThucXuat" value="">
 
                         <div class="sm:col-span-2">
-                            <span class="text-slate-500 block mb-1.5">Lý do tiêu hủy</span>
+                            <span class="text-xs text-slate-500 block mb-1.5">Lý do tiêu hủy</span>
                             <div id="dtLyDo"
-                                 class="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium">
+                                 class="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium text-sm">
                                 —
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- CỘT PHẢI (5/12): VỊ TRÍ KỆ BỐC HÀNG & NÚT XÁC NHẬN / IN PHIẾU -->
-                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 flex flex-col justify-between space-y-5">
+                <!-- Vị trí bốc hàng và thao tác phiếu -->
+                <div class="border-t border-slate-200 pt-5 space-y-5">
                     <div class="space-y-4">
                         <div class="flex items-center justify-between">
                             <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -246,28 +242,29 @@ $tenNhanVienHienTai = $_SESSION['user']['hoTen'] ?? ($_SESSION['user']['maNV'] ?
                     <!-- Thanh nút bấm hành động dưới cùng bên phải (giống ảnh mẫu) -->
                     <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
                         <button type="button" id="btnHuyBo" onclick="quayLaiDanhSach()"
-                                class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                                class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 cursor-pointer">
                             Hủy bỏ
                         </button>
 
                         <button type="button" id="btnInPhieu" onclick="inPhieuXuatTieuHuy()"
-                                class="hidden px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shadow-xs cursor-pointer inline-flex items-center gap-2">
+                                class="hidden px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 shadow-xs cursor-pointer inline-flex items-center gap-2">
                             <i class="fa-solid fa-print text-slate-600"></i>
                             <span>In phiếu</span>
                         </button>
 
                         <button type="submit" id="btnXacNhanTieuHuy"
-                                class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm cursor-pointer inline-flex items-center gap-2">
+                                class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-sm cursor-pointer inline-flex items-center gap-2">
                             <i class="fa-solid fa-check"></i>
                             <span>Xác nhận xuất tiêu hủy</span>
                         </button>
 
                         <button type="button" id="btnDaLuuPhieu" disabled
-                                class="hidden px-4 py-2.5 rounded-xl bg-slate-200/80 text-slate-500 text-xs font-semibold cursor-not-allowed inline-flex items-center gap-2">
+                                class="hidden px-4 py-2.5 rounded-xl bg-slate-200/80 text-slate-500 text-sm font-semibold cursor-not-allowed inline-flex items-center gap-2">
                             <i class="fa-solid fa-check"></i>
                             <span>Đã lưu phiếu xuất</span>
                         </button>
                     </div>
+                </div>
                 </div>
             </form>
         </div>
@@ -280,7 +277,7 @@ window.wmsDeNghiData = <?= json_encode($danhSachDeNghi, JSON_UNESCAPED_UNICODE) 
 const TEN_NHAN_VIEN_DANG_NHAP = <?= json_encode($tenNhanVienHienTai, JSON_UNESCAPED_UNICODE) ?>;
 let currentDeNghi = null;
 let currentPage = 1;
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 
 function formatNumber(num) {
     return Number(num || 0).toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -322,16 +319,44 @@ function goToPage(page) {
     renderDanhSach();
 }
 
+let activePxthTab = 'CHO_XUAT';
+
+function switchPxthTab(tab) {
+    activePxthTab = tab === 'DA_HUY' ? 'DA_HUY' : 'CHO_XUAT';
+    currentPage = 1;
+    const isP = activePxthTab === 'CHO_XUAT';
+    const btnP = document.getElementById('pxthTabPending');
+    const btnD = document.getElementById('pxthTabDone');
+    const badgeP = document.getElementById('pxthBadgePending');
+    const badgeD = document.getElementById('pxthBadgeDone');
+    const activeCls = 'pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+    const inactiveCls = 'pxth-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+    if (btnP) { btnP.className = isP ? activeCls : inactiveCls; btnP.setAttribute('aria-selected', isP ? 'true' : 'false'); }
+    if (btnD) { btnD.className = !isP ? activeCls : inactiveCls; btnD.setAttribute('aria-selected', !isP ? 'true' : 'false'); }
+    if (badgeP) badgeP.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+    if (badgeD) badgeD.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+    renderDanhSach();
+}
+
 /**
  * Render bảng danh sách có phân trang 5 dòng/trang
  */
 function renderDanhSach() {
-    const filter = document.getElementById('filterTrangThai').value;
+    const filter = activePxthTab;
+    const thCol1 = document.getElementById('thPxthCol1');
+    if (thCol1) thCol1.textContent = filter === 'DA_HUY' ? 'Mã phiếu xuất TH / Mã đề nghị' : 'Mã đề nghị';
     const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
     const tbody = document.getElementById('tbodyDeNghi');
     const paginationBar = document.getElementById('paginationBar');
     const paginationInfo = document.getElementById('paginationInfo');
     const paginationControls = document.getElementById('paginationControls');
+
+    const pendingCount = window.wmsDeNghiData.filter(item => isChoXuat(item.trangThai)).length;
+    const doneCount = window.wmsDeNghiData.length - pendingCount;
+    const badgeP = document.getElementById('pxthBadgePending');
+    const badgeD = document.getElementById('pxthBadgeDone');
+    if (badgeP) badgeP.textContent = String(pendingCount);
+    if (badgeD) badgeD.textContent = String(doneCount);
 
     const filtered = window.wmsDeNghiData.filter(item => {
         const choXuat = isChoXuat(item.trangThai);
@@ -376,23 +401,23 @@ function renderDanhSach() {
                    <span class="w-2 h-2 rounded-full bg-amber-500"></span> Chờ xuất tiêu hủy
                    <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
                </span>`
-            : `<div class="inline-flex flex-col items-end">
-                   <span class="inline-flex items-center gap-1.5 text-emerald-600 font-semibold">
-                       <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã tiêu hủy
-                       <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
-                   </span>
-                   ${item.maPhieuXuatTH ? `<span class="text-[11px] font-mono text-slate-400 mt-0.5">${item.maPhieuXuatTH}</span>` : ''}
-               </div>`;
+            : `<span class="inline-flex items-center gap-1.5 text-emerald-600 font-semibold">
+                   <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã tiêu hủy
+                   <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-1"></i>
+               </span>`;
 
         return `
             <tr onclick="moChiTietDeNghi('${item.maDeNghi}')"
                 class="hover:bg-amber-50/50 cursor-pointer transition-colors group">
-                <td class="py-3.5 px-5 font-bold text-slate-900 border-l-4 ${choXuat ? 'border-amber-500' : 'border-emerald-500'}">
-                    ${item.maDeNghi}
+                <td class="py-3.5 px-5 border-l-4 ${choXuat ? 'border-amber-500' : 'border-emerald-500'}">
+                    ${!choXuat && item.maPhieuXuatTH
+                        ? `<div class="font-bold text-slate-900">${item.maPhieuXuatTH}</div>
+                           <div class="text-[11px] font-mono text-slate-400 mt-0.5">${item.maDeNghi}</div>`
+                        : `<span class="font-bold text-slate-900">${item.maDeNghi}</span>`}
                 </td>
-                <td class="py-3.5 px-4 font-mono text-slate-700">${maLo}</td>
+                <td class="py-3.5 px-4 text-slate-700">${maLo}</td>
                 <td class="py-3.5 px-4 font-semibold text-slate-900">${item.tenHang}</td>
-                <td class="py-3.5 px-4 font-mono text-slate-700">${item.maViTri || '—'}</td>
+                <td class="py-3.5 px-4 text-slate-700">${item.maViTri || '—'}</td>
                 <td class="py-3.5 px-4 text-right font-bold text-slate-900">
                     ${formatNumber(item.soLuong)} ${item.donViTinh}
                 </td>
@@ -417,7 +442,7 @@ function renderDanhSach() {
             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100';
         buttonsHtml += `
             <button type="button" onclick="goToPage(${p})"
-                    class="w-7 h-7 rounded-lg border font-bold ${activeClass} cursor-pointer">
+                    class="w-8 h-8 rounded-lg border font-bold ${activeClass} cursor-pointer">
                 ${p}
             </button>`;
     }

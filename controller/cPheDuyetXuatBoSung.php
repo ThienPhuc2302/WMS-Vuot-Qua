@@ -18,29 +18,35 @@ class cPheDuyetXuatBoSung {
     }
 
     /**
-     * Kiểm tra quyền truy cập Ban giám đốc (RBAC: VT07 / BanGiamDoc)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN014)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $maVaiTro = $user['maVaiTro'] ?? '';
-        $tenVaiTro = $user['vaiTro'] ?? '';
-        $allowed = ['VT06', 'BanGiamDoc', 'Ban giám đốc'];
-        return in_array($maVaiTro, $allowed, true) || in_array($tenVaiTro, $allowed, true);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN014'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
      * Hiển thị giao diện chính Phê duyệt yêu cầu xuất bổ sung
      */
     public function index() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -48,13 +54,27 @@ class cPheDuyetXuatBoSung {
         $trangThaiFilter = trim($_GET['trangThai'] ?? 'CHO_PHE_DUYET');
         $keyword = trim($_GET['keyword'] ?? '');
 
-        $allowedLimits = [5, 10, 20, 50];
-        $rawLimit = (int)($_GET['limit'] ?? 5);
-        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 5;
+        $allowedLimits = [10, 20, 50];
+        $rawLimit = (int)($_GET['limit'] ?? 10);
+        $limit = in_array($rawLimit, $allowedLimits, true) ? $rawLimit : 10;
         $currentPage = max(1, (int)($_GET['pg'] ?? 1));
 
         // Truy vấn trực tiếp danh sách yêu cầu xuất bổ sung từ CSDL & phân trang
-        $allYeuCau = $this->model->getDanhSachYeuCauXuatBoSung($trangThaiFilter, $keyword);
+        $allAllYeuCau = $this->model->getDanhSachYeuCauXuatBoSung('ALL', $keyword);
+        $countChoPheDuyet = 0;
+        $countLichSu = 0;
+        foreach ($allAllYeuCau as $ycItem) {
+            if (!empty($ycItem['isChoPheDuyet'])) {
+                $countChoPheDuyet++;
+            } else {
+                $countLichSu++;
+            }
+        }
+        if ($trangThaiFilter === 'LICH_SU') {
+            $allYeuCau = array_values(array_filter($allAllYeuCau, fn($r) => empty($r['isChoPheDuyet'])));
+        } else {
+            $allYeuCau = $this->model->getDanhSachYeuCauXuatBoSung($trangThaiFilter, $keyword);
+        }
         $totalRecords = count($allYeuCau);
         $totalPages = max(1, (int)ceil($totalRecords / $limit));
         if ($currentPage > $totalPages) {
@@ -92,12 +112,12 @@ class cPheDuyetXuatBoSung {
     public function handleGetDetail() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Ban giám đốc mới được phép xem và phê duyệt yêu cầu xuất bổ sung!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền xem chi tiết yêu cầu xuất bổ sung (CN014)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -139,12 +159,12 @@ class cPheDuyetXuatBoSung {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('duyet')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Ban giám đốc mới có quyền phê duyệt yêu cầu xuất bổ sung!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền phê duyệt yêu cầu xuất bổ sung (CN014)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -169,12 +189,12 @@ class cPheDuyetXuatBoSung {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('duyet')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Ban giám đốc mới có quyền từ chối yêu cầu xuất bổ sung!'
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền từ chối yêu cầu xuất bổ sung (CN014)!'
             ], JSON_UNESCAPED_UNICODE);
             exit();
         }

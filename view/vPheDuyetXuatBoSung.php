@@ -39,9 +39,13 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
     <!-- HEADER TRANG -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-            <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
-                <i class="fa-solid fa-file-circle-check text-amber-600"></i>
-                <span>Phê duyệt yêu cầu xuất bổ sung</span>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Phê duyệt &amp; Kiểm kê</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Phê duyệt xuất bổ sung</span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
+                Phê duyệt yêu cầu xuất bổ sung
             </h1>
             <p class="text-sm text-slate-500 mt-1">
                 Xem xét biên bản thiếu hàng và phê duyệt tạo phiếu yêu cầu xuất thành phẩm bổ sung (ký hiệu BS)
@@ -71,25 +75,37 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
     <!-- =================================================================== -->
     <!-- KHỐI 1: DANH SÁCH YÊU CẦU XUẤT BỔ SUNG (MỤC 6 & 12)                 -->
     <!-- =================================================================== -->
+    <?php
+    $isTabHistory = in_array(($trangThaiFilter ?? 'CHO_PHE_DUYET'), ['LICH_SU', 'DA_PHE_DUYET', 'TU_CHOI'], true);
+    $countChoPheDuyet = (int)($countChoPheDuyet ?? 0);
+    $countLichSu = (int)($countLichSu ?? 0);
+    $buildTabUrlBS = function ($tabStatus) use ($keyword, $limit) {
+        $params = ['page' => 'vPheDuyetXuatBoSung', 'trangThai' => $tabStatus];
+        if (!empty($keyword)) $params['keyword'] = $keyword;
+        if ($limit !== 5) $params['limit'] = $limit;
+        return 'index.php?' . http_build_query($params);
+    };
+    ?>
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
-                <h2 class="text-base font-bold text-slate-900 uppercase tracking-tight">
-                    DANH SÁCH YÊU CẦU XUẤT BỔ SUNG
-                </h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <a href="<?= htmlspecialchars($buildTabUrlBS('CHO_PHE_DUYET'), ENT_QUOTES, 'UTF-8') ?>" role="tab" aria-selected="<?= !$isTabHistory ? 'true' : 'false' ?>"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= !$isTabHistory ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Yêu cầu chờ phê duyệt</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= !$isTabHistory ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countChoPheDuyet ?></span>
+                </a>
+                <a href="<?= htmlspecialchars($buildTabUrlBS('LICH_SU'), ENT_QUOTES, 'UTF-8') ?>" role="tab" aria-selected="<?= $isTabHistory ? 'true' : 'false' ?>"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $isTabHistory ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Lịch sử đã phê duyệt</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $isTabHistory ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countLichSu ?></span>
+                </a>
             </div>
 
-            <!-- Bộ lọc trạng thái & Tìm kiếm -->
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-                <select id="filterTrangThai" onchange="applyFilterYeuCau()"
-                    class="py-2 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
-                    <option value="CHO_PHE_DUYET" <?= ($trangThaiFilter ?? 'CHO_PHE_DUYET') === 'CHO_PHE_DUYET' ? 'selected' : '' ?>>Trạng thái: Chờ phê duyệt</option>
-                    <option value="DA_PHE_DUYET" <?= ($trangThaiFilter ?? '') === 'DA_PHE_DUYET' ? 'selected' : '' ?>>Trạng thái: Đã phê duyệt</option>
-                    <option value="TU_CHOI" <?= ($trangThaiFilter ?? '') === 'TU_CHOI' ? 'selected' : '' ?>>Trạng thái: Đã từ chối</option>
-                    <option value="ALL" <?= ($trangThaiFilter ?? '') === 'ALL' ? 'selected' : '' ?>>Tất cả trạng thái</option>
-                </select>
-
+            <!-- Tìm kiếm -->
+            <div class="flex items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+                <input type="hidden" id="filterTrangThai" value="<?= htmlspecialchars($trangThaiFilter ?? 'CHO_PHE_DUYET', ENT_QUOTES, 'UTF-8') ?>">
                 <div class="relative w-full sm:w-64">
                     <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
                         <i class="fa-solid fa-magnifying-glass text-xs"></i>
@@ -97,7 +113,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                     <input type="text" id="searchKeyword" value="<?= htmlspecialchars($keyword ?? '', ENT_QUOTES, 'UTF-8') ?>"
                         onkeydown="if(event.key === 'Enter') applyFilterYeuCau()"
                         placeholder="Tìm mã yêu cầu, mã PXK, lô..."
-                        class="w-full pl-8 pr-7 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                        class="w-full pl-8 pr-7 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500">
                     <?php if (!empty($keyword)): ?>
                         <button type="button" onclick="document.getElementById('searchKeyword').value=''; applyFilterYeuCau();"
                             class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -219,62 +235,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
             </div>
 
             <?php if ($totalRecords > 0): ?>
-                <nav class="flex items-center gap-1" aria-label="Phân trang yêu cầu xuất bổ sung">
-                    <?php if ($currentPage <= 1): ?>
-                        <button type="button" disabled
-                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                            Trang trước
-                        </button>
-                    <?php else: ?>
-                        <a href="<?= htmlspecialchars($buildListUrl($currentPage - 1), ENT_QUOTES, 'UTF-8') ?>"
-                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                            Trang trước
-                        </a>
-                    <?php endif; ?>
-
-                    <?php
-                    $pagesToShow = [];
-                    if ($totalPages <= 7) {
-                        for ($i = 1; $i <= $totalPages; $i++) $pagesToShow[] = $i;
-                    } else {
-                        $pagesToShow[] = 1;
-                        if ($currentPage > 3) $pagesToShow[] = '...';
-                        $start = max(2, $currentPage - 1);
-                        $end = min($totalPages - 1, $currentPage + 1);
-                        for ($i = $start; $i <= $end; $i++) $pagesToShow[] = $i;
-                        if ($currentPage < $totalPages - 2) $pagesToShow[] = '...';
-                        $pagesToShow[] = $totalPages;
-                    }
-
-                    foreach ($pagesToShow as $item):
-                        if ($item === '...'): ?>
-                            <span class="px-2 py-1 text-slate-400">...</span>
-                        <?php elseif ((int)$item === $currentPage): ?>
-                            <span aria-current="page"
-                                class="px-2.5 py-1 rounded-md border border-slate-800 bg-slate-800 text-white font-semibold">
-                                <?= (int)$item ?>
-                            </span>
-                        <?php else: ?>
-                            <a href="<?= htmlspecialchars($buildListUrl((int)$item), ENT_QUOTES, 'UTF-8') ?>"
-                                class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                                <?= (int)$item ?>
-                            </a>
-                        <?php endif;
-                    endforeach;
-                    ?>
-
-                    <?php if ($currentPage >= $totalPages): ?>
-                        <button type="button" disabled
-                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                            Trang tiếp theo
-                        </button>
-                    <?php else: ?>
-                        <a href="<?= htmlspecialchars($buildListUrl($currentPage + 1), ENT_QUOTES, 'UTF-8') ?>"
-                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                            Trang tiếp theo
-                        </a>
-                    <?php endif; ?>
-                </nav>
+                <?php renderWmsPaginationLinks($currentPage, $totalPages, $buildListUrl, 'Phân trang yêu cầu xuất bổ sung'); ?>
             <?php endif; ?>
         </div>
     </div>
