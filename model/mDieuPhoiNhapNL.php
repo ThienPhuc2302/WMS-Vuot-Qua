@@ -86,10 +86,13 @@ class mDieuPhoiNhapNL {
                )
             LEFT JOIN phieuyeucaunhap pycnFb 
                 ON ctFallback.maPhieuYeuCau = pycnFb.maPhieuYeuCau
-            WHERE lnl.trangThai IN ('Chờ điều phối', 'Chờ nhập kho', 'Đã lưu kho', 'Hoàn tất nhập kho')
+            WHERE (
+                    lnl.trangThai IN ('Chờ điều phối', 'Chờ nhập kho', 'Đã lưu kho', 'Hoàn tất nhập kho')
+                    OR (lnl.trangThai = 'Khóa' AND lnl.trangThaiKiemDinh = 'Không đạt')
+                  )
               AND COALESCE(pycn.trangThai, pycnFb.trangThai, '') <> 'Đã hủy'
             ORDER BY 
-                (lnl.trangThai = 'Chờ điều phối' AND lnl.trangThaiKiemDinh IN ('Đạt', 'Không đạt')) DESC,
+                (lnl.trangThai IN ('Chờ điều phối', 'Khóa') AND lnl.trangThaiKiemDinh IN ('Đạt', 'Không đạt')) DESC,
                 COALESCE(pycn.ngayYeuCau, pycnFb.ngayYeuCau, lnl.ngaySanXuat) DESC,
                 lnl.hanSuDung ASC,
                 lnl.maLoNL ASC
@@ -130,7 +133,8 @@ class mDieuPhoiNhapNL {
             $ngayYeuCau = !empty($r['ngayYeuCau']) ? $r['ngayYeuCau'] : ($r['ngaySanXuat'] ?? date('Y-m-d'));
             $ngayGiaoDK = !empty($r['ngayGiaoDuKien']) ? $r['ngayGiaoDuKien'] : $ngayYeuCau;
 
-            $defaultStatus = ($r['trangThaiLo'] === 'Chờ điều phối')
+            $isChoDieuPhoi = ($r['trangThaiLo'] === 'Chờ điều phối' || ($r['trangThaiLo'] === 'Khóa' && $r['trangThaiKiemDinh'] === 'Không đạt'));
+            $defaultStatus = $isChoDieuPhoi
                 ? ($r['trangThaiKiemDinh'] === 'Không đạt' ? 'Đã kiểm định - Không đạt' : 'Đã kiểm định - Đạt')
                 : 'Đã điều phối';
 
@@ -168,7 +172,7 @@ class mDieuPhoiNhapNL {
             if (in_array($r['trangThaiKiemDinh'], ['Đạt', 'Không đạt'], true)) {
                 $grouped[$maPhieu]['soLoDaKiemDinh']++;
             }
-            if ($r['trangThaiLo'] === 'Chờ điều phối' && in_array($r['trangThaiKiemDinh'], ['Đạt', 'Không đạt'], true)) {
+            if ($isChoDieuPhoi && in_array($r['trangThaiKiemDinh'], ['Đạt', 'Không đạt'], true)) {
                 $grouped[$maPhieu]['soLoChoDieuPhoi']++;
             }
 
@@ -535,7 +539,8 @@ class mDieuPhoiNhapNL {
                 if (!in_array($lo['trangThaiKiemDinh'], ['Đạt', 'Không đạt'], true)) {
                     throw new Exception("Lô '{$maLoNL}' chưa có kết quả kiểm định QC, không thể điều phối.");
                 }
-                if ($lo['trangThai'] !== 'Chờ điều phối') {
+                $isReadyForDispatch = ($lo['trangThai'] === 'Chờ điều phối' || ($lo['trangThai'] === 'Khóa' && $lo['trangThaiKiemDinh'] === 'Không đạt'));
+                if (!$isReadyForDispatch) {
                     throw new Exception("Lô '{$maLoNL}' đang ở trạng thái '{$lo['trangThai']}', không thể điều phối lại.");
                 }
 

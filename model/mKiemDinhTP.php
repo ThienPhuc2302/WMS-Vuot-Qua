@@ -37,7 +37,6 @@ class mKiemDinhTP {
             LEFT JOIN lothanhpham l ON l.maLoTP = ct.maLo
             LEFT JOIN nhanvien nv ON nv.maNV = p.nguoiYeuCau
             WHERE p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')
-              AND COALESCE(l.trangThai, '') <> 'Khóa'
         ";
 
         $params = [];
@@ -114,7 +113,6 @@ class mKiemDinhTP {
             INNER JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
             WHERE ct.maPhieuYeuCau = :maPhieu
               AND p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')
-              AND l.trangThai <> 'Khóa'
             ORDER BY
                 CASE WHEN l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 0 ELSE 1 END ASC,
                 l.maLoTP ASC
