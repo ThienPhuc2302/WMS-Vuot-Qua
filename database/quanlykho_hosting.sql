@@ -1,4 +1,73 @@
 -- =====================================================================
+-- BẢN CSDL CHO SHARED HOSTING / cPanel (phpMyAdmin) - quanlykho_hosting.sql
+-- Sinh tự động từ database/quanlykho.sql. KHÔNG sửa tay, hãy sửa file gốc rồi sinh lại.
+-- Khác biệt so với bản gốc:
+--   * Đã bỏ DROP DATABASE / CREATE DATABASE / USE (hosting cấp sẵn DB dạng user_quanlykho).
+--   * VIEW không gán tài khoản người tạo (tránh lỗi #1227 thiếu quyền SUPER).
+--   * Tự xóa sạch bảng/view cũ trước khi tạo => có thể import lại nhiều lần.
+--   * FOREIGN_KEY_CHECKS tắt trong suốt quá trình import, chỉ bật lại ở cuối file.
+-- Cách dùng: phpMyAdmin -> chọn đúng database của hosting -> Import -> chọn file này.
+-- =====================================================================
+
+SET NAMES utf8mb4;
+SET time_zone = '+07:00';
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- Dọn đối tượng cũ (nếu import lại)
+DROP VIEW IF EXISTS `v_BaoCaoChenhLechNhapKhoNguyenLieu`;
+DROP VIEW IF EXISTS `v_NguyenLieuTonKhoCanHan`;
+DROP VIEW IF EXISTS `v_GoiYXuatKhoFEFO`;
+DROP VIEW IF EXISTS `v_BaoCaoChenhLechNhapKho`;
+DROP VIEW IF EXISTS `v_ThanhPhamTonKhoCanHan`;
+DROP VIEW IF EXISTS `v_TinhTrangSucChuaKeKho`;
+DROP VIEW IF EXISTS `vw_HoSoChoPheDuyet`;
+DROP VIEW IF EXISTS `vw_KetQuaKiemDinhChiTiet`;
+DROP VIEW IF EXISTS `vw_LichSuPheDuyet`;
+DROP TABLE IF EXISTS `vaitro`;
+DROP TABLE IF EXISTS `nhanvien`;
+DROP TABLE IF EXISTS `taikhoan`;
+DROP TABLE IF EXISTS `chucnang`;
+DROP TABLE IF EXISTS `phanquyen`;
+DROP TABLE IF EXISTS `nhacungcap`;
+DROP TABLE IF EXISTS `nguyenlieu`;
+DROP TABLE IF EXISTS `nhomthanhpham`;
+DROP TABLE IF EXISTS `thanhpham`;
+DROP TABLE IF EXISTS `kehoachsanxuat`;
+DROP TABLE IF EXISTS `kho`;
+DROP TABLE IF EXISTS `vitrikho`;
+DROP TABLE IF EXISTS `longuyenlieu`;
+DROP TABLE IF EXISTS `lothanhpham`;
+DROP TABLE IF EXISTS `tonkho`;
+DROP TABLE IF EXISTS `tieuchikiemdinh`;
+DROP TABLE IF EXISTS `bienbankiemdinh`;
+DROP TABLE IF EXISTS `chitietkiemdinh`;
+DROP TABLE IF EXISTS `phieuyeucaunhap`;
+DROP TABLE IF EXISTS `chitietyeucaunhap`;
+DROP TABLE IF EXISTS `lenhdieuphoinhap`;
+DROP TABLE IF EXISTS `phieunhapkho`;
+DROP TABLE IF EXISTS `phieuyeucauxuat`;
+DROP TABLE IF EXISTS `chitietyeucauxuat`;
+DROP TABLE IF EXISTS `lenhdieuphoixuat`;
+DROP TABLE IF EXISTS `chitietdieuphoixuat`;
+DROP TABLE IF EXISTS `phieuxuatkho`;
+DROP TABLE IF EXISTS `chitietphieuxuat`;
+DROP TABLE IF EXISTS `yeucauxuatbosung`;
+DROP TABLE IF EXISTS `dotkiemke`;
+DROP TABLE IF EXISTS `phancongkiemke`;
+DROP TABLE IF EXISTS `bienbankiemke`;
+DROP TABLE IF EXISTS `chitietkiemke`;
+DROP TABLE IF EXISTS `bienbanxulychenhlech`;
+DROP TABLE IF EXISTS `chitietxulychenhlech`;
+DROP TABLE IF EXISTS `bienbanthieuhang`;
+DROP TABLE IF EXISTS `bienbanxulyhanghong`;
+DROP TABLE IF EXISTS `chitietxulyhanghong`;
+DROP TABLE IF EXISTS `denghitieuhuy`;
+DROP TABLE IF EXISTS `phieupheduyet`;
+DROP TABLE IF EXISTS `phieuxuattieuhuy`;
+DROP TABLE IF EXISTS `chitietphieuxuattieuhuy`;
+DROP TABLE IF EXISTS `chitietphieunhap`;
+
+-- =====================================================================
 -- CƠ SỞ DỮ LIỆU CHUẨN: HỆ THỐNG QUẢN LÝ KHO NHÀ MÁY BÁNH QUY (NHÓM VƯỢT QUA)
 -- Database  : quanlykho_vuotqua
 -- Quy mô    : Đầy đủ 42 Bảng (gồm bảng chitietphieunhap) + Dữ liệu kiểm thử 6 phân hệ + 9 Views
@@ -12,11 +81,6 @@ SET FOREIGN_KEY_CHECKS = 0;
 SET NAMES utf8mb4;
 SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
 
-DROP DATABASE IF EXISTS quanlykho_vuotqua;
-CREATE DATABASE quanlykho_vuotqua
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-USE quanlykho_vuotqua;
 
 -- =====================================================================
 -- PHẦN 1: NGƯỜI DÙNG & PHÂN QUYỀN RBAC - 6 VAI TRÒ (5 BẢNG: 01 -> 05)
@@ -276,6 +340,7 @@ CREATE TABLE thanhpham (
   maNhom VARCHAR(20) NOT NULL,
   donViTinh VARCHAR(20) NOT NULL,
   quyCachDongGoi VARCHAR(100) DEFAULT NULL,
+  loaiKhoBaoQuan VARCHAR(50) NOT NULL DEFAULT 'Thường' COMMENT 'Điều kiện bảo quản thành phẩm: Thường | Kho mát',
   moTa VARCHAR(500) DEFAULT NULL,
   soLuongToiThieu INT NOT NULL DEFAULT 0,
   soLuongToiDa INT NOT NULL DEFAULT 10000,
@@ -285,26 +350,27 @@ CREATE TABLE thanhpham (
   UNIQUE KEY uq_tp_ten (tenTP),
   KEY fk_tp_nhom (maNhom),
   CONSTRAINT fk_tp_nhom FOREIGN KEY (maNhom) REFERENCES nhomthanhpham (maNhom),
+  CONSTRAINT chk_tp_kho CHECK (loaiKhoBaoQuan IN ('Thường', 'Kho mát')),
   CONSTRAINT chk_tp_min CHECK (soLuongToiThieu >= 0),
   CONSTRAINT chk_tp_max CHECK (soLuongToiDa >= soLuongToiThieu),
   CONSTRAINT chk_tp_ton CHECK (soLuongTon >= 0),
   CONSTRAINT chk_tp_tt CHECK (trangThai IN ('Hoạt động', 'Ngừng hoạt động'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO thanhpham (maTP, tenTP, maNhom, donViTinh, quyCachDongGoi, moTa, soLuongToiThieu, soLuongToiDa, trangThai, soLuongTon) VALUES
-('TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 'NTP01', 'Hộp', '24 hộp/thùng', 'Bảo quản nơi khô ráo thoáng mát (< 25°C), tránh móp hộp thiếc.', 200, 5000, 'Hoạt động', 2465.00),
-('TP002', 'Bánh quy bơ Danisa Hộp thiếc 454g', 'NTP01', 'Hộp', '12 hộp/thùng', 'Hộp thiếc cao cấp quà biếu, xếp tối đa 5 thùng/pallet.', 150, 4000, 'Hoạt động', 1300.00),
-('TP003', 'Bánh quy bơ Danisa Đại Hộp thiếc 681g', 'NTP01', 'Hộp', '6 hộp/thùng', 'Hộp thiếc cỡ đại 681g, lưu trữ kệ tầng thấp Dãy B1.', 100, 2500, 'Hoạt động', 0.00),
-('TP004', 'Bánh quy Cosy Marie Kinh Đô 300g', 'NTP02', 'Gói', '20 gói/thùng', 'Tránh đè nén vật nặng lên thùng carton làm vỡ bánh.', 300, 6000, 'Hoạt động', 1200.00),
-('TP005', 'Bánh quy Cosy Mè dinh dưỡng 250g', 'NTP02', 'Gói', '24 gói/thùng', 'Dòng bánh quy mè dinh dưỡng ít ngọt, độ ẩm kho < 65%.', 250, 5000, 'Hoạt động', 0.00),
-('TP006', 'Bánh quy Socola Oreo Vani 133g', 'NTP03', 'Thanh', '24 thanh/thùng', 'Nhiệt độ kho bảo quản 18°C – 24°C tránh chảy kem vani.', 400, 8000, 'Hoạt động', 2000.00),
-('TP007', 'Bánh quy kem Socola Oreo 256.5g', 'NTP03', 'Hộp', '12 hộp/thùng', 'Tránh ánh nắng trực tiếp và nguồn nhiệt cao.', 200, 4000, 'Hoạt động', 0.00),
-('TP008', 'Bánh cracker AFC Lúa mì dinh dưỡng 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Bảo quản khô thoáng, cách tường tối thiểu 20cm.', 250, 5000, 'Hoạt động', 1100.00),
-('TP009', 'Bánh cracker AFC Tảo biển xanh 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Kiểm tra độ kín màng co trước khi xếp lên kệ.', 200, 4500, 'Hoạt động', 0.00),
-('TP010', 'Bánh quy dừa nướng giòn Bến Tre 180g', 'NTP04', 'Gói', '24 gói/thùng', 'Đặc sản dừa nướng giòn, ưu tiên xuất kho theo FEFO.', 150, 3500, 'Hoạt động', 700.00),
-('TP011', 'Bánh quy gừng quế Noel ấm cúng 220g', 'NTP04', 'Hộp', '12 hộp/thùng', 'Sản phẩm mùa vụ Giáng Sinh.', 100, 2000, 'Hoạt động', 0.00),
-('TP012', 'Bánh quy Choreo chip socola giòn 150g', 'NTP03', 'Hộp', '20 hộp/thùng', 'Bảo quản mát dưới 28°C tránh mềm hạt chip.', 200, 4000, 'Hoạt động', 0.00),
-('TP013', 'Bánh quy bơ Hạt Điều Bình Phước 250g', 'NTP01', 'Hộp', '12 hộp/thùng', 'Sản phẩm mới chuẩn bị đưa vào sản xuất, hiện chưa có tồn kho.', 50, 1000, 'Hoạt động', 0.00);
+INSERT INTO thanhpham (maTP, tenTP, maNhom, donViTinh, quyCachDongGoi, loaiKhoBaoQuan, moTa, soLuongToiThieu, soLuongToiDa, trangThai, soLuongTon) VALUES
+('TP001', 'Bánh quy bơ Danisa Hoàng Gia 200g', 'NTP01', 'Hộp', '24 hộp/thùng', 'Thường', 'Bảo quản nơi khô ráo thoáng mát (< 25°C), tránh móp hộp thiếc.', 200, 5000, 'Hoạt động', 2465.00),
+('TP002', 'Bánh quy bơ Danisa Hộp thiếc 454g', 'NTP01', 'Hộp', '12 hộp/thùng', 'Thường', 'Hộp thiếc cao cấp quà biếu, xếp tối đa 5 thùng/pallet.', 150, 4000, 'Hoạt động', 1300.00),
+('TP003', 'Bánh quy bơ Danisa Đại Hộp thiếc 681g', 'NTP01', 'Hộp', '6 hộp/thùng', 'Thường', 'Hộp thiếc cỡ đại 681g, lưu trữ kệ tầng thấp Dãy B1.', 100, 2500, 'Hoạt động', 0.00),
+('TP004', 'Bánh quy Cosy Marie Kinh Đô 300g', 'NTP02', 'Gói', '20 gói/thùng', 'Thường', 'Tránh đè nén vật nặng lên thùng carton làm vỡ bánh.', 300, 6000, 'Hoạt động', 1200.00),
+('TP005', 'Bánh quy Cosy Mè dinh dưỡng 250g', 'NTP02', 'Gói', '24 gói/thùng', 'Thường', 'Dòng bánh quy mè dinh dưỡng ít ngọt, độ ẩm kho < 65%.', 250, 5000, 'Hoạt động', 0.00),
+('TP006', 'Bánh quy Socola Oreo Vani 133g', 'NTP03', 'Thanh', '24 thanh/thùng', 'Kho mát', 'Nhiệt độ kho bảo quản 18°C – 24°C tránh chảy kem vani.', 400, 8000, 'Hoạt động', 2000.00),
+('TP007', 'Bánh quy kem Socola Oreo 256.5g', 'NTP03', 'Hộp', '12 hộp/thùng', 'Kho mát', 'Tránh ánh nắng trực tiếp và nguồn nhiệt cao.', 200, 4000, 'Hoạt động', 0.00),
+('TP008', 'Bánh cracker AFC Lúa mì dinh dưỡng 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Thường', 'Bảo quản khô thoáng, cách tường tối thiểu 20cm.', 250, 5000, 'Hoạt động', 1100.00),
+('TP009', 'Bánh cracker AFC Tảo biển xanh 200g', 'NTP02', 'Hộp', '16 hộp/thùng', 'Thường', 'Kiểm tra độ kín màng co trước khi xếp lên kệ.', 200, 4500, 'Hoạt động', 0.00),
+('TP010', 'Bánh quy dừa nướng giòn Bến Tre 180g', 'NTP04', 'Gói', '24 gói/thùng', 'Thường', 'Đặc sản dừa nướng giòn, ưu tiên xuất kho theo FEFO.', 150, 3500, 'Hoạt động', 700.00),
+('TP011', 'Bánh quy gừng quế Noel ấm cúng 220g', 'NTP04', 'Hộp', '12 hộp/thùng', 'Thường', 'Sản phẩm mùa vụ Giáng Sinh.', 100, 2000, 'Hoạt động', 0.00),
+('TP012', 'Bánh quy Choreo chip socola giòn 150g', 'NTP03', 'Hộp', '20 hộp/thùng', 'Kho mát', 'Bảo quản mát dưới 28°C tránh mềm hạt chip.', 200, 4000, 'Hoạt động', 0.00),
+('TP013', 'Bánh quy bơ Hạt Điều Bình Phước 250g', 'NTP01', 'Hộp', '12 hộp/thùng', 'Thường', 'Sản phẩm mới chuẩn bị đưa vào sản xuất, hiện chưa có tồn kho.', 50, 1000, 'Hoạt động', 0.00);
 
 -- BẢNG 10: kehoachsanxuat
 CREATE TABLE kehoachsanxuat (
@@ -343,9 +409,9 @@ CREATE TABLE kho (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO kho (maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai) VALUES
-('KHO_NVL_01', 'Kho Nguyên Liệu Khô 1', 'Kho NVL', 'Kho khô', 'Khu A1 - Nhà máy Bánh Quy', 15000, 6100, 'Hoạt động'),
-('KHO_NVL_02', 'Kho Nguyên Liệu Lạnh', 'Kho NVL', 'Kho lạnh', 'Khu A2 - Nhà máy Bánh Quy', 10000, 6700, 'Hoạt động'),
-('KHO_NVL_03', 'Kho Nguyên Liệu Mát', 'Kho NVL', 'Kho mát', 'Khu A3 - Nhà máy Bánh Quy', 8000, 0, 'Hoạt động'),
+('KHO_NVL_01', 'Kho Nguyên Liệu Khô 1 (Bột & Đường)', 'Kho NVL', 'Kho khô', 'Khu A1 - Nhà máy Bánh Quy', 15000, 6100, 'Hoạt động'),
+('KHO_NVL_02', 'Kho Nguyên Liệu Lạnh (2°C–6°C)', 'Kho NVL', 'Kho lạnh', 'Khu A2 - Nhà máy Bánh Quy', 10000, 6700, 'Hoạt động'),
+('KHO_NVL_03', 'Kho Nguyên Liệu Mát (16°C–20°C)', 'Kho NVL', 'Kho mát', 'Khu A3 - Nhà máy Bánh Quy', 8000, 0, 'Hoạt động'),
 ('KHO_TP_01', 'Kho Thành Phẩm Bánh Quy 1', 'Kho Thành phẩm', 'Thường', 'Khu B1 - Nhà máy Bánh Quy', 20000, 8150, 'Hoạt động'),
 ('KHO_TP_02', 'Kho Thành Phẩm Bánh Quy 2', 'Kho Thành phẩm', 'Thường', 'Khu B2 - Nhà máy Bánh Quy', 15000, 700, 'Hoạt động'),
 ('KHO_LOI_01', 'Kho Hàng Lỗi & Cách Ly', 'Kho Hàng lỗi', 'Thường', 'Khu C - Nhà máy Bánh Quy', 3000, 15, 'Hoạt động'),
@@ -772,8 +838,8 @@ CREATE TABLE lenhdieuphoinhap (
 
 INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
 ('LDPN_20261026_001', 'PYCN_20261026_001', NULL, 'LOTP_20261026_001', 'KHO_TP_01', 1200.00, '2026-10-26 08:30:00', 'NV003', 'Tiếp nhận mẻ Danisa 200g từ PX1', 'Chờ nhập kho'),
-('LDPN_20261026_002', 'PYCN_20261026_001', NULL, 'LOTP_20261026_002', 'KHO_TP_01', 1500.00, '2026-10-26 10:00:00', 'NV004', 'Nhập kho bánh quy Cosy Marie 300g', 'Chờ nhập kho'),
-('LDPN_20261026_003', 'PYCN_20261026_001', NULL, 'LOTP_20261026_003', 'KHO_TP_01', 2000.00, '2026-10-26 13:45:00', 'NV003', 'Nhập kho lô Oreo Vani từ PX3', 'Chờ nhập kho'),
+('LDPN_20261026_002', 'PYCN_20261026_001', NULL, 'LOTP_20261026_002', 'KHO_TP_02', 1500.00, '2026-10-26 10:00:00', 'NV004', 'Nhập kho bánh quy Cosy Marie 300g', 'Chờ nhập kho'),
+('LDPN_20261026_003', 'PYCN_20261026_001', NULL, 'LOTP_20261026_003', 'KHO_TP_04', 2000.00, '2026-10-26 13:45:00', 'NV003', 'Nhập kho lô Oreo Vani từ PX3 vào Kho mát 4', 'Chờ nhập kho'),
 ('LDPN_20261002_001', 'PYCN_20261025_001', NULL, 'LOTP_20261002_001', 'KHO_TP_01', 600.00, '2026-10-02 08:30:00', 'NV003', 'Đã nhập mẻ Danisa đầu tháng', 'Đã nhập kho'),
 ('LDPN_20261006_001', 'PYCN_20261025_001', NULL, 'LOTP_20261006_001', 'KHO_TP_01', 2000.00, '2026-10-06 09:00:00', 'NV004', 'Đã nhập lô Oreo Vani', 'Đã nhập kho'),
 ('LDPN_20261022_001', 'PYCN_20261021_001', 'LONL_20261022_001', NULL, 'KHO_NVL_01', 2000.00, '2026-10-22 09:00:00', 'NV004', 'Điều phối 2 tấn bột mì số 8 vào Kho khô', 'Chờ nhập kho'),
@@ -1512,7 +1578,6 @@ SELECT
 FROM phieupheduyet pd
 JOIN nhanvien nv ON pd.nguoiPheDuyet = nv.maNV;
 
-SET FOREIGN_KEY_CHECKS = 1;
 
 
 -- =====================================================================
@@ -1520,7 +1585,6 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- Chạy ngay sau khi import file quanlykho_vuotqua.sql (42 bảng (gồm bảng chitietphieunhap))
 -- Mốc thời gian test: Cuối tháng 11/2026 (có sẵn dữ liệu Tháng 09, 10, 11)
 -- =====================================================================
-USE quanlykho_vuotqua;
 
 -- ---------------------------------------------------------------------
 -- 1. MODULE 3 & 5: Tài khoản Chờ kích hoạt, Kho Bảo trì, Kệ Khóa
@@ -1532,7 +1596,7 @@ INSERT INTO taikhoan (maTaiKhoan, maNV, maVaiTro, tenDangNhap, matKhau, ngayTao,
 ('TK017', 'NV017', 'VT03', 'bao_kho', '123456', '2026-11-25 08:00:00', 'Chờ kích hoạt');
 
 INSERT INTO kho (maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai) VALUES
-('KHO_NVL_04', 'Kho Nguyên Liệu Phụ 4', 'Kho NVL', 'Kho khô', 'Khu A4 - Đang bảo trì hệ thống hút ẩm', 5000, 0, 'Ngừng hoạt động');
+('KHO_NVL_04', 'Kho Nguyên Liệu Khô 3 (Bảo trì)', 'Kho NVL', 'Kho khô', 'Khu A4 - Đang bảo trì hệ thống hút ẩm', 5000, 0, 'Ngừng hoạt động');
 
 INSERT INTO vitrikho (maViTri, maKho, day, ke, tang, sucChuaKhaDung, trangThaiSuDung, trangThaiChuaHang) VALUES
 ('M1-K01-T03', 'KHO_NVL_03', 'M1', 'K01', 'T03', 1000, 'Trống', 'Khóa');
@@ -1851,7 +1915,7 @@ INSERT INTO chitietyeucaunhap (maChiTiet, maPhieuYeuCau, maNL, maTP, soLuongYeuC
 
 INSERT INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
 ('LDPN_20261124_003', 'PYCN_20261122_001', NULL, 'LOTP_20261124_001', 'KHO_TP_01', 600.00, '2026-11-24 15:00:00', 'NV003', 'Nhập 600 hộp Danisa 454g vào Kho Thành Phẩm 1', 'Chờ nhập kho'),
-('LDPN_20261124_004', 'PYCN_20261123_001', NULL, 'LOTP_20261124_002', 'KHO_TP_02', 400.00, '2026-11-24 15:30:00', 'NV003', 'Nhập 400 hộp Oreo Socola vào Kho Thành Phẩm 2', 'Chờ nhập kho');
+('LDPN_20261124_004', 'PYCN_20261123_001', NULL, 'LOTP_20261124_002', 'KHO_TP_04', 400.00, '2026-11-24 15:30:00', 'NV003', 'Nhập 400 hộp Oreo Socola vào Kho Thành Phẩm Mát 4', 'Chờ nhập kho');
 
 -- 7.4. MODULE 2 & 4: Thêm PXK Tháng 09 (NL), Tháng 11 (PXK thiếu NL + PXK Đã hủy TP),
 --      LĐPX đa lô Chờ xuất kho (NL & TP), Biên bản thiếu hàng & Hàng hỏng Từ chối
@@ -2193,14 +2257,13 @@ INSERT IGNORE INTO chitietyeucaunhap
 -- 4. Thêm Lệnh điều phối nhập tương ứng cho các lô đã điều phối (Phiếu 4 & Phiếu 8)
 INSERT IGNORE INTO lenhdieuphoinhap
 (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
-('LDPN_20261126_001', 'PYCN_20261126_001', NULL, 'LOTP_20261126_001', 'KHO_TP_01', 1200.00, '2026-11-26 10:00:00', 'NV004', 'Điều phối trước lô Oreo Vani 133g về Kho TP 01', 'Chờ nhập kho'),
+('LDPN_20261126_001', 'PYCN_20261126_001', NULL, 'LOTP_20261126_001', 'KHO_TP_04', 1200.00, '2026-11-26 10:00:00', 'NV004', 'Điều phối trước lô Oreo Vani 133g về Kho TP 04', 'Chờ nhập kho'),
 ('LDPN_20261122_001', 'PYCN_20261122_002', NULL, 'LOTP_20261122_011', 'KHO_TP_01', 700.00, '2026-11-22 09:30:00', 'NV003', 'Điều phối Danisa 200g vào Kho TP 01', 'Chờ nhập kho'),
 ('LDPN_20261122_002', 'PYCN_20261122_002', NULL, 'LOTP_20261122_012', 'KHO_TP_02', 850.00, '2026-11-22 09:35:00', 'NV003', 'Tách Cosy Marie 300g sang Kho TP 02', 'Chờ nhập kho');
 
 -- =========================================================================
 -- MIGRATION BẢNG THỨ 42: chitietphieunhap (NHẬP ĐA KỆ ĐỐI XỨNG chitietphieuxuat)
 -- =========================================================================
-USE quanlykho_vuotqua;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- 1. Tạo bảng chitietphieunhap
@@ -2294,11 +2357,9 @@ INSERT IGNORE INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung,
 ('LOTP_20261128_099', 'TP004', 'KHSX2026110105', '2026-11-28', '2027-05-28', 2500.00, 0.00, 'Đạt', 'Chờ nhập kho');
 
 INSERT IGNORE INTO lenhdieuphoinhap (maLenhDieuPhoi, maPhieuYeuCau, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai) VALUES
-('LDPN_20261128_099', 'PYCN_20261122_001', NULL, 'LOTP_20261128_099', 'KHO_TP_01', 2500.00, '2026-11-28 08:30:00', 'NV003', 'Lô xuất khẩu cuối năm 2.500 hộp bánh Cosy Marie', 'Chờ nhập kho');
+('LDPN_20261128_099', 'PYCN_20261122_001', NULL, 'LOTP_20261128_099', 'KHO_TP_05', 2500.00, '2026-11-28 08:30:00', 'NV003', 'Lô xuất khẩu cuối năm 2.500 hộp bánh Cosy Marie', 'Chờ nhập kho');
 
-SET FOREIGN_KEY_CHECKS = 1;
 
-USE quanlykho_vuotqua;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- =========================================================================
@@ -2388,7 +2449,6 @@ INSERT INTO phanquyen (maVaiTro, maChucNang, xem, them, sua, xoa, duyet) VALUES
 ('VT06', 'CN025', 1, 1, 1, 0, 1),
 ('VT06', 'CN027', 1, 0, 0, 0, 0);
 
-SET FOREIGN_KEY_CHECKS = 1;
 
 
 -- =========================================================================
@@ -2606,22 +2666,20 @@ INSERT INTO chitietkiemke (maChiTiet, maBienBan, maLoNL, maLoTP, maViTri, soLuon
 ('CTKK_20260928_026', 'BBKK_20260928_001', NULL, 'LOTP_20261201_008', 'B1-K06-T03', 400.00, 400.00, 0.00, 'Khớp 100% sổ sách'),
 ('CTKK_20260928_027', 'BBKK_20260928_001', NULL, 'LOTP_20261201_009', 'B1-K07-T01', 250.00, 250.00, 0.00, 'Khớp 100% sổ sách');
 
-SET FOREIGN_KEY_CHECKS = 1;
 
 
 -- =========================================================================
 -- MỞ RỘNG QUY MÔ DỮ LIỆU: 12 KHO (5 NVL - 5 TP - 2 LỖI), 81 KỆ BỔ SUNG,
 -- 10 THÀNH VIÊN NHÓM KIỂM KÊ (VT04) & 24 NHÂN VIÊN KHO (VT03)
 -- =========================================================================
-USE quanlykho_vuotqua;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- -------------------------------------------------------------------------
 -- 1. MỞ RỘNG DANH SÁCH KHO LÊN 12 KHO (5 KHO NVL | 5 KHO TP | 2 KHO LỖI)
 -- -------------------------------------------------------------------------
 INSERT IGNORE INTO kho (maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, sucChuaToiDa, sucChuaHienTai, trangThai) VALUES
-('KHO_NVL_05', 'Kho Nguyên Liệu Khô 2',            'Kho NVL',        'Kho khô', 'Khu A5 - Nhà máy Bánh Quy', 12000, 0, 'Hoạt động'),
-('KHO_TP_04',  'Kho Thành Phẩm Bánh Quy 4',        'Kho Thành phẩm', 'Thường',  'Khu B4 - Nhà máy Bánh Quy', 12000, 0, 'Hoạt động'),
+('KHO_NVL_05', 'Kho Nguyên Liệu Khô 2 (Phụ liệu khô)', 'Kho NVL',        'Kho khô', 'Khu A5 - Nhà máy Bánh Quy', 12000, 0, 'Hoạt động'),
+('KHO_TP_04',  'Kho Thành Phẩm Mát 4 (Socola & Kem)',  'Kho Thành phẩm', 'Kho mát', 'Khu B4 - Nhà máy Bánh Quy', 12000, 0, 'Hoạt động'),
 ('KHO_TP_05',  'Kho Thành Phẩm Xuất Khẩu 5',       'Kho Thành phẩm', 'Thường',  'Khu B5 - Nhà máy Bánh Quy', 15000, 0, 'Hoạt động'),
 ('KHO_LOI_02', 'Kho Hàng Lỗi & Chờ Tiêu Hủy 2',    'Kho Hàng lỗi',   'Thường',  'Khu C2 - Nhà máy Bánh Quy',  4000, 0, 'Hoạt động');
 
@@ -2789,7 +2847,6 @@ INSERT IGNORE INTO taikhoan (maTaiKhoan, maNV, maVaiTro, tenDangNhap, matKhau, n
 ('TK044', 'NV044', 'VT03', 'dung_kho',     '123456', '2026-11-28 09:30:00', 'Hoạt động'),
 ('TK045', 'NV045', 'VT03', 'nghia_kho',    '123456', '2026-11-28 09:35:00', 'Hoạt động');
 
-SET FOREIGN_KEY_CHECKS = 1;
 
 -- -------------------------------------------------------------------------
 -- 5. BỔ SUNG CỘT nguoiQuanLy CHO BẢNG kho (ĐỒNG BỘ VỚI mKho.php)
@@ -3048,4 +3105,5 @@ LEFT JOIN (
 ) s ON k.maKho = s.maKho
 SET k.sucChuaHienTai = COALESCE(s.tong, 0);
 
+-- Bật lại kiểm tra khóa ngoại sau khi đã nạp đủ dữ liệu
 SET FOREIGN_KEY_CHECKS = 1;

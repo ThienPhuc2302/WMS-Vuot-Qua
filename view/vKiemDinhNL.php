@@ -163,13 +163,13 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
         <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
                 <div class="flex items-center gap-1 -mb-px" role="tablist">
-                    <a href="<?= $e($urlTabPending) ?>" role="tab" aria-selected="<?= $activeQcTab === 'pending' ? 'true' : 'false' ?>"
+                    <a href="<?= $e($urlTabPending) ?>" onclick="event.preventDefault(); wmsSwapMainPartial(this.href);" role="tab" aria-selected="<?= $activeQcTab === 'pending' ? 'true' : 'false' ?>"
                         class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeQcTab === 'pending' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
                         <i class="fa-solid fa-list-check text-sm"></i>
                         <span>Phiếu chờ kiểm định</span>
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $activeQcTab === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countPhieuChoKD ?></span>
                     </a>
-                    <a href="<?= $e($urlTabHistory) ?>" role="tab" aria-selected="<?= $activeQcTab === 'history' ? 'true' : 'false' ?>"
+                    <a href="<?= $e($urlTabHistory) ?>" onclick="event.preventDefault(); wmsSwapMainPartial(this.href);" role="tab" aria-selected="<?= $activeQcTab === 'history' ? 'true' : 'false' ?>"
                         class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeQcTab === 'history' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
                         <i class="fa-solid fa-clock-rotate-left text-sm"></i>
                         <span>Lịch sử đã kiểm định</span>
@@ -224,23 +224,16 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
                                 'q' => $tuKhoa,
                                 'maPhieu' => $phieu['maPhieuYeuCau'],
                                 'p' => $currentPagePhieu
-                            ]);
+                            ]) . '#qc-lo-section';
 
-                            $trangThaiPhieu = (string)($phieu['trangThai'] ?? 'Chờ kiểm định');
                             $soLoCho = (int)($phieu['soLoChoKD'] ?? 0);
 
-                            if ($soLoCho === 0 && in_array($trangThaiPhieu, ['Chờ kiểm định', 'Chờ kiểm định QC'], true)) {
-                                $trangThaiPhieu = 'Đã kiểm định - Đạt';
-                            }
-
-                            if ($soLoCho > 0 || in_array($trangThaiPhieu, ['Chờ kiểm định', 'Chờ kiểm định QC'], true)) {
+                            if ($soLoCho > 0) {
                                 $trangThaiPhieu = 'Chờ kiểm định';
                                 $mauTextPhieu = 'text-amber-600';
                                 $mauDotPhieu = 'bg-amber-500';
-                            } elseif (in_array($trangThaiPhieu, ['Đã kiểm định - Không đạt', 'Đã hủy'], true)) {
-                                $mauTextPhieu = 'text-rose-600';
-                                $mauDotPhieu = 'bg-rose-500';
                             } else {
+                                $trangThaiPhieu = 'Đã kiểm định';
                                 $mauTextPhieu = 'text-emerald-600';
                                 $mauDotPhieu = 'bg-emerald-500';
                             }
@@ -248,7 +241,7 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
 
                             <tr
                                 id="qc-phieu-row-<?= $e($phieu['maPhieuYeuCau']) ?>"
-                                onclick="location.href='<?= $e($urlChonPhieu) ?>'"
+                                onclick="wmsSwapMainPartial('<?= $e($urlChonPhieu) ?>', '#qc-lo-section')"
                                 class="<?= $dangChon
                                     ? 'bg-amber-100/50 border-l-4 border-amber-500 font-semibold'
                                     : 'hover:bg-slate-50 cursor-pointer' ?> transition-colors"
@@ -366,7 +359,7 @@ $tenNguoiKiemDinh = $daKiemDinhXong && !empty($bienBanDaLuu['tenNguoiKiemDinh'])
 
         <?php if ($phieuDangChon): ?>
             <!-- BƯỚC 2: DANH SÁCH LÔ NGUYÊN LIỆU THUỘC PHIẾU (BẤM VÀO ĐỂ MỞ TRANG 2) -->
-            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <section id="qc-lo-section" class="scroll-mt-4 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-bold text-slate-900 flex items-center gap-2">
@@ -1289,6 +1282,13 @@ function showToast(message, type = 'success') {
             'csrf_token',
             window.csrfToken || form.querySelector('input[name="csrf_token"]').value
         );
+
+        const okConfirm = await wmsConfirm(
+            'Bạn có chắc chắn muốn xác nhận và lưu biên bản kiểm định nguyên liệu này không?',
+            'Xác nhận lưu biên bản kiểm định',
+            { okText: 'Xác nhận & lưu', variant: 'emerald' }
+        );
+        if (!okConfirm) return;
 
         dangLuu = true;
         btnLuu.disabled = true;

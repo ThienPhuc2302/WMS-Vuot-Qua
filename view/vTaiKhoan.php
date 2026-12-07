@@ -947,6 +947,15 @@ $nextMaTaiKhoan     = isset($nextMaTaiKhoan) ? (string)$nextMaTaiKhoan : '';
             }
         }
 
+        const okConfirm = await wmsConfirm(
+            isCreate
+                ? `Bạn có chắc chắn muốn tạo mới tài khoản "${tenDangNhap}" không?`
+                : `Bạn có chắc chắn muốn lưu các thay đổi cho tài khoản ${state.editingMaTK} không?`,
+            isCreate ? 'Xác nhận tạo tài khoản' : 'Xác nhận cập nhật tài khoản',
+            { okText: isCreate ? 'Xác nhận tạo' : 'Xác nhận cập nhật', variant: 'amber' }
+        );
+        if (!okConfirm) return;
+
         state.isSubmitting = true;
         const btnSubmit = document.getElementById('btnSubmitAccount');
         const labelEl   = document.getElementById('btnSubmitAccountLabel');

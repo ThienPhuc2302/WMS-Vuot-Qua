@@ -135,7 +135,7 @@
                                         <th class="py-3.5 px-2.5">Nhóm sản phẩm</th>
                                         <th class="py-3.5 px-2.5 whitespace-nowrap">ĐVT</th>
                                         <th class="py-3.5 px-2.5 whitespace-nowrap">Quy cách</th>
-                                        <th class="py-3.5 px-2.5 text-right whitespace-nowrap">Định mức (Min–Max)</th>
+                                        <th class="py-3.5 px-2.5 whitespace-nowrap">Bảo quản</th>
                                         <th class="py-3.5 px-2.5 text-right whitespace-nowrap">Tồn kho</th>
                                         <th class="py-3.5 pl-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
                                     </tr>
@@ -280,6 +280,19 @@
                         </div>
                         <input type="number" id="fieldMax" min="0" placeholder="VD: 5000"
                             class="w-full h-10 px-3.5 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:border-amberbrand-500">
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <div class="flex items-center justify-between h-5 mb-1.5">
+                            <label class="text-xs font-semibold text-slate-700">
+                                Điều kiện bảo quản kho <span class="text-red-500">*</span>
+                            </label>
+                        </div>
+                        <select id="fieldLoaiKhoBaoQuan"
+                            class="w-full h-10 px-3.5 py-2 border border-slate-300 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:border-amberbrand-500">
+                            <option value="Thường">Kho thường (Nhiệt độ phòng &lt; 28°C)</option>
+                            <option value="Kho mát">Kho mát (16°C – 24°C • Dòng Socola &amp; Kẹp kem)</option>
+                        </select>
                     </div>
 
                     <div class="sm:col-span-2">
@@ -588,11 +601,7 @@
                             <td class="py-3.5 px-2.5 text-slate-700 font-medium">${tp.tenNhom || tp.maNhom}</td>
                             <td class="py-3.5 px-2.5 text-slate-700 whitespace-nowrap">${tp.donViTinh}</td>
                             <td class="py-3.5 px-2.5 text-slate-600 whitespace-nowrap">${tp.quyCachDongGoi || '—'}</td>
-                            <td class="py-3.5 px-2.5 text-right text-slate-700 whitespace-nowrap tabular-nums">
-                                <span class="font-medium">${Number(tp.soLuongToiThieu).toLocaleString('vi-VN')}</span>
-                                <span class="text-slate-400 mx-0.5">–</span>
-                                <span class="font-medium">${Number(tp.soLuongToiDa).toLocaleString('vi-VN')}</span>
-                            </td>
+                            <td class="py-3.5 px-2.5 whitespace-nowrap">${renderStorageConditionBadge(tp.loaiKhoBaoQuan)}</td>
                             <td class="py-3.5 px-2.5 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                                 ${Number(tp.soLuongTon).toLocaleString('vi-VN')} ${tp.donViTinh}
                             </td>
@@ -642,6 +651,14 @@
             `;
 
             document.getElementById('paginationControls').innerHTML = pageButtonsHTML;
+        }
+
+        function renderStorageConditionBadge(loaiKho) {
+            const val = String(loaiKho || 'Thường').trim();
+            if (val === 'Kho mát') {
+                return '<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700"><i class="fa-regular fa-snowflake text-[11px]"></i>Kho mát</span>';
+            }
+            return '<span class="text-xs font-medium text-stone-600">Kho thường</span>';
         }
 
         function formatDateShortVN(dateStr) {
@@ -787,13 +804,17 @@
                                 <span class="text-xs font-medium text-slate-600 block">Quy cách đóng gói</span>
                                 <span class="text-sm font-medium text-slate-800 mt-1 block">${tp.quyCachDongGoi || 'Chưa cập nhật'}</span>
                             </div>
-                            <div class="pt-0.5">
-                                <span class="text-xs font-medium text-slate-600 block">Quy chuẩn bảo quản kho</span>
-                                <p class="text-sm font-medium text-slate-700 mt-1 leading-relaxed">${tp.moTa || (nhomInfo ? nhomInfo.moTa : 'Bảo quản nơi khô ráo, thoáng mát.')}</p>
+                            <div class="pb-3 border-b border-slate-100">
+                                <span class="text-xs font-medium text-slate-600 block">Điều kiện bảo quản</span>
+                                <div class="mt-1.5">${renderStorageConditionBadge(tp.loaiKhoBaoQuan)}</div>
                             </div>
-                            <div class="pt-0.5">
+                            <div class="pb-3 border-b border-slate-100">
                                 <span class="text-xs font-medium text-slate-600 block">Trạng thái sử dụng</span>
                                 <div class="mt-1.5">${renderStatusDot(tp.trangThai)}</div>
+                            </div>
+                            <div class="sm:col-span-2 pt-0.5">
+                                <span class="text-xs font-medium text-slate-600 block">Quy chuẩn bảo quản kho</span>
+                                <p class="text-sm font-medium text-slate-700 mt-1 leading-relaxed">${tp.moTa || (nhomInfo ? nhomInfo.moTa : 'Bảo quản nơi khô ráo, thoáng mát.')}</p>
                             </div>
                         </div>
                     </div>
@@ -883,11 +904,7 @@
             if (tpViewMode === 'detail' && selectedMaTP) {
                 const tp = thanhPhamList.find(x => x.maTP === selectedMaTP) || thanhPhamList[0];
                 if (listEl) listEl.classList.add('hidden');
-                if (detailEl) {
-                    detailEl.classList.remove('hidden', 'view-transition-in');
-                    void detailEl.offsetWidth;
-                    detailEl.classList.add('view-transition-in');
-                }
+                if (detailEl) triggerViewTransition(detailEl);
                 if (bcList) {
                     bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
                     bcList.onclick = backToProductList;
@@ -906,7 +923,7 @@
                 renderDetailCards();
             } else {
                 if (detailEl) detailEl.classList.add('hidden');
-                if (listEl) listEl.classList.remove('hidden');
+                if (listEl) triggerViewTransition(listEl);
                 if (bcList) {
                     bcList.className = 'text-slate-800 font-semibold';
                     bcList.onclick = null;
@@ -972,6 +989,7 @@
             updatePackagingUnitOptions(''); // Khóa mờ và hiển thị '-- Chọn ĐVT trước --'
             document.getElementById('fieldMin').value = '';
             document.getElementById('fieldMax').value = '';
+            document.getElementById('fieldLoaiKhoBaoQuan').value = 'Thường';
             document.getElementById('fieldMoTa').value = '';
 
             document.getElementById('productFormModal').classList.remove('hidden');
@@ -1021,6 +1039,7 @@
             updatePackagingUnitOptions(tp.donViTinh, preselectedQcUnit);
             document.getElementById('fieldMin').value = tp.soLuongToiThieu;
             document.getElementById('fieldMax').value = tp.soLuongToiDa;
+            document.getElementById('fieldLoaiKhoBaoQuan').value = tp.loaiKhoBaoQuan || 'Thường';
             document.getElementById('fieldMoTa').value = tp.moTa || '';
 
             document.getElementById('productFormModal').classList.remove('hidden');
@@ -1051,6 +1070,7 @@
 
             const minRaw = document.getElementById('fieldMin').value.trim();
             const maxRaw = document.getElementById('fieldMax').value.trim();
+            const loaiKhoBaoQuan = document.getElementById('fieldLoaiKhoBaoQuan').value || 'Thường';
             const moTa = document.getElementById('fieldMoTa').value.trim();
 
             // Client-side validation: Bắt buộc chọn / nhập các trường (*)
@@ -1085,7 +1105,18 @@
             formData.append('quyCachDongGoi', quyCachDongGoi);
             formData.append('soLuongToiThieu', minVal);
             formData.append('soLuongToiDa', maxVal);
+            formData.append('loaiKhoBaoQuan', loaiKhoBaoQuan);
             formData.append('moTa', moTa);
+
+            const isEditTp = (editingMaTP !== null);
+            const okConfirm = await wmsConfirm(
+                isEditTp
+                    ? `Bạn có chắc chắn muốn lưu các thay đổi cho thành phẩm "${tenTP}" (${editingMaTP}) không?`
+                    : `Bạn có chắc chắn muốn thêm thành phẩm mới "${tenTP}" vào danh mục không?`,
+                isEditTp ? 'Xác nhận cập nhật thành phẩm' : 'Xác nhận thêm thành phẩm',
+                { okText: isEditTp ? 'Xác nhận cập nhật' : 'Xác nhận lưu', variant: 'amber' }
+            );
+            if (!okConfirm) return;
 
             const action = editingMaTP === null ? 'create' : 'update';
             const submitBtn = document.getElementById('btnSubmitForm');

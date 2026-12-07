@@ -29,7 +29,7 @@ foreach ($dsChiTietKiet as $line) {
     }
 }
 
-$cmdStates = ['Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'];
+$cmdStates = ['Chờ xuất kho'];
 $receiptStates = ['Hoàn tất', 'Hoàn tất xuất kho (Thiếu hàng)'];
 $isDetailView = isset($maLenhChon) && $maLenhChon !== '';
 $listUrl = 'index.php?' . http_build_query([
@@ -698,8 +698,14 @@ const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
         const isOrders = tab === 'orders';
         const activeCls = 'pxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
         const inactiveCls = 'pxnl-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
-        if (ordersTabPanel) ordersTabPanel.classList.toggle('hidden', !isOrders);
-        if (receiptsTabPanel) receiptsTabPanel.classList.toggle('hidden', isOrders);
+        if (ordersTabPanel) {
+            if (isOrders) triggerViewTransition(ordersTabPanel, false);
+            else ordersTabPanel.classList.add('hidden');
+        }
+        if (receiptsTabPanel) {
+            if (!isOrders) triggerViewTransition(receiptsTabPanel, false);
+            else receiptsTabPanel.classList.add('hidden');
+        }
         if (orderStatusInput) orderStatusInput.classList.toggle('hidden', !isOrders);
         if (receiptStatusInput) receiptStatusInput.classList.toggle('hidden', isOrders);
         if (btnOrders) {
@@ -745,21 +751,7 @@ const setupPagedRows = (selector, prefix, emptyRowId, searchInput) => {
     if (searchForm) {
         searchForm.addEventListener('submit', event => {
             event.preventDefault();
-            if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', filter);
-    } else {
-        filter();
-    }
-        });
-    }
-    if (receiptForm) {
-        receiptForm.addEventListener('submit', event => {
-            event.preventDefault();
-            if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', filter);
-    } else {
-        filter();
-    }
+            filter();
         });
     }
     if (document.readyState === 'loading') {

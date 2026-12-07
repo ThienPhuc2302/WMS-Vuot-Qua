@@ -79,6 +79,7 @@ class mDieuPhoiNhapTP {
                 ct.maPhieuYeuCau,
                 ct.maTP,
                 tp.tenTP,
+                tp.loaiKhoBaoQuan,
                 ct.soLuongYeuCau,
                 ct.donViTinh,
                 COALESCE(ct.quyCachDongGoi, tp.quyCachDongGoi) AS quyCachDongGoi,
@@ -258,7 +259,7 @@ class mDieuPhoiNhapTP {
 
             // 2. Chuẩn bị truy vấn khóa kho & kiểm tra sức chứa còn trống dự kiến
             $stmtKho = $this->conn->prepare("
-                SELECT maKho, tenKho, loaiKho, sucChuaToiDa, sucChuaHienTai, trangThai
+                SELECT maKho, tenKho, loaiKho, dieuKienBaoQuan, sucChuaToiDa, sucChuaHienTai, trangThai
                 FROM kho
                 WHERE maKho = :maKho
                 FOR UPDATE
@@ -280,9 +281,12 @@ class mDieuPhoiNhapTP {
                     ct.soLuongYeuCau,
                     ct.trangThai AS chiTietTrangThai,
                     ltp.maLoTP,
+                    tp.tenTP,
+                    tp.loaiKhoBaoQuan,
                     COALESCE(ltp.trangThaiKiemDinh, 'Chờ kiểm định') AS trangThaiKiemDinh
                 FROM chitietyeucaunhap ct
                 INNER JOIN lothanhpham ltp ON ct.maLo = ltp.maLoTP
+                INNER JOIN thanhpham tp ON ct.maTP = tp.maTP
                 WHERE ct.maPhieuYeuCau = :maPhieu
                   AND ct.maLo = :maLoTP
                 FOR UPDATE
@@ -383,6 +387,16 @@ class mDieuPhoiNhapTP {
                 $loaiKho = $khoInfo['loaiKho'];
                 if ($qcStatus === 'Đạt' && $loaiKho !== 'Kho Thành phẩm') {
                     throw new Exception("Lô '{$maLoTP}' đạt chuẩn bắt buộc phải điều phối về Kho Thành phẩm.");
+                }
+                if ($qcStatus === 'Đạt') {
+                    $reqCondition = $loRow['loaiKhoBaoQuan'] ?? 'Thường';
+                    $khoCondition = $khoInfo['dieuKienBaoQuan'] ?? 'Thường';
+                    if ($khoCondition !== $reqCondition) {
+                        throw new Exception(
+                            "Lô '{$maLoTP}' ({$loRow['tenTP']}) yêu cầu điều kiện bảo quản '{$reqCondition}', " .
+                            "không thể điều phối vào {$khoInfo['tenKho']} (điều kiện: '{$khoCondition}')."
+                        );
+                    }
                 }
                 if ($qcStatus === 'Không đạt' && $loaiKho !== 'Kho Hàng lỗi') {
                     throw new Exception("Lô '{$maLoTP}' không đạt chuẩn bắt buộc phải điều phối về Kho Hàng lỗi.");

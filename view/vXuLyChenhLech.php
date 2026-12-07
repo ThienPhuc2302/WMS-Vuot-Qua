@@ -195,8 +195,16 @@ $formatDateVN = function ($dateStr) {
                 </button>
             </div>
 
-            <!-- Tìm kiếm -->
-            <div class="flex items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+            <!-- Tìm kiếm & Bộ lọc trạng thái -->
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+                <select id="filterBbStatus" onchange="onBbFilterChange()"
+                    class="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500 cursor-pointer"
+                    title="Lọc theo trạng thái xử lý">
+                    <option value="ALL">Tất cả trạng thái</option>
+                    <option value="Chưa xử lý">Chưa xử lý</option>
+                    <option value="Đang xử lý">Đang xử lý</option>
+                    <option value="Từ chối">Từ chối</option>
+                </select>
                 <div class="relative flex-1 sm:w-64">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input type="text" id="bbSearchInput" oninput="onBbFilterChange()"
@@ -714,6 +722,13 @@ $formatDateVN = function ($dateStr) {
         }
         if (badgeP) badgeP.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
         if (badgeS) badgeS.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        const fs = document.getElementById('filterBbStatus');
+        if (fs) {
+            fs.innerHTML = isP
+                ? '<option value="ALL">Tất cả trạng thái</option><option value="Chưa xử lý">Chưa xử lý</option><option value="Đang xử lý">Đang xử lý</option><option value="Từ chối">Từ chối</option>'
+                : '<option value="ALL">Tất cả trạng thái</option><option value="Chờ duyệt">Đã xử lý • Chờ duyệt</option><option value="Đã duyệt">Đã duyệt</option>';
+            fs.value = 'ALL';
+        }
         renderBbListTable();
     }
 
@@ -749,12 +764,22 @@ $formatDateVN = function ($dateStr) {
         }
 
         const kw = normalizeSearchText(document.getElementById('bbSearchInput')?.value || '');
+        const stFilter = document.getElementById('filterBbStatus')?.value || 'ALL';
 
         const filtered = allBbs.filter(bb => {
             const stInfo = resolveBienBanDisplayStatus(bb);
             const isPending = (stInfo.key === 'Chưa xử lý' || stInfo.key === 'Từ chối');
             if (activeBbTab === 'pending' && !isPending) return false;
             if (activeBbTab === 'submitted' && isPending) return false;
+            if (stFilter !== 'ALL') {
+                if (stFilter === 'Đang xử lý') {
+                    if (!(stInfo.key === 'Chưa xử lý' && stInfo.label.startsWith('Đang xử lý'))) return false;
+                } else if (stFilter === 'Chưa xử lý') {
+                    if (!(stInfo.key === 'Chưa xử lý' && stInfo.label === 'Chưa xử lý')) return false;
+                } else if (stInfo.key !== stFilter) {
+                    return false;
+                }
+            }
             if (kw !== '') {
                 const hay = normalizeSearchText([
                     bb.maBienBan || '',

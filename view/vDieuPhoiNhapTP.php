@@ -319,13 +319,16 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
     }
 
     function renderStatusDot(statusText) {
-        const text = statusText || '--';
+        const rawText = statusText || '--';
+        const text = (rawText === 'Đã kiểm định - Đạt' || rawText === 'Đã kiểm định - Không đạt')
+            ? 'Đã kiểm định'
+            : rawText;
         let dotClass = 'bg-amber-500';
-        if (text === 'Đã điều phối' || text === 'Đã nhập kho' || text === 'Hoàn tất' || text === 'Đạt' || text === 'Đã kiểm định - Đạt') {
+        if (text === 'Đã điều phối' || text === 'Đã nhập kho' || text === 'Hoàn tất' || text === 'Đạt' || text === 'Đã kiểm định') {
             dotClass = 'bg-emerald-500';
         } else if (text === 'Đang điều phối') {
             dotClass = 'bg-blue-500';
-        } else if (text === 'Không đạt' || text === 'Đã hủy' || text === 'Đã kiểm định - Không đạt') {
+        } else if (text === 'Không đạt' || text === 'Đã hủy') {
             dotClass = 'bg-red-500';
         }
         return `
@@ -394,7 +397,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                         <div class="min-w-0">
                             <div class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(kho.tenKho)}</div>
                             <div class="text-xs text-slate-500 mt-0.5">
-                                ${escapeHtml(kho.maKho)} • ${escapeHtml(kho.loaiKho)}
+                                ${escapeHtml(kho.maKho)} • ${escapeHtml(kho.loaiKho)}${kho.dieuKienBaoQuan ? ` • <span class="font-medium ${kho.dieuKienBaoQuan === 'Kho mát' ? 'text-sky-700' : 'text-slate-600'}">${escapeHtml(kho.dieuKienBaoQuan)}</span>` : ''}
                             </div>
                             <div class="text-[11px] text-slate-500 mt-1 truncate" title="${escapeHtml(kho.nguoiPhuTrachKho || 'Chưa phân công')}">
                                 <i class="fa-regular fa-user text-slate-400 mr-1"></i>Phụ trách: <span class="font-medium text-slate-700">${escapeHtml(kho.nguoiPhuTrachKho || 'Chưa phân công')}</span>
@@ -710,20 +713,32 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
     }
 
     // ==================== 5. RENDER CHI TIẾT PHIẾU & BẢNG PHÂN BỔ LÔ ====================
-    function buildWarehouseOptions(selectedMaKho, qcStatus, isReadOnly = false) {
+    function renderTpStorageBadge(loaiKho) {
+        const val = String(loaiKho || 'Thường').trim();
+        if (val === 'Kho mát') {
+            return '<span class="inline-flex items-center gap-1 text-xs font-semibold text-sky-700"><i class="fa-regular fa-snowflake text-[11px]"></i>Kho mát</span>';
+        }
+        return '<span class="text-xs font-medium text-stone-600">Kho thường</span>';
+    }
+
+    function buildWarehouseOptions(selectedMaKho, qcStatus, isReadOnly = false, requiredCondition = 'Thường') {
         let options = `<option value="" data-loai="">-- Chọn kho tiếp nhận --</option>`;
+        const reqCond = String(requiredCondition || 'Thường').trim();
         (window.wmsData.warehouses || []).forEach(kho => {
-            // Lọc kho theo kết quả QC: Đạt -> Kho Thành phẩm, Không đạt -> Kho Hàng lỗi
+            // Lọc kho theo kết quả QC: Đạt -> Kho Thành phẩm khớp điều kiện bảo quản, Không đạt -> Kho Hàng lỗi
             if (qcStatus === 'Đạt' && kho.loaiKho !== 'Kho Thành phẩm') return;
             if (qcStatus === 'Không đạt' && kho.loaiKho !== 'Kho Hàng lỗi') return;
 
-            const freeCap = getKhoFreeCap(kho);
             const isSelected = Boolean(selectedMaKho && selectedMaKho === kho.maKho);
+            const khoCond = String(kho.dieuKienBaoQuan || 'Thường').trim();
+            if (qcStatus === 'Đạt' && !isReadOnly && khoCond !== reqCond && !isSelected) return;
+
+            const freeCap = getKhoFreeCap(kho);
             const outOfSpace = !isReadOnly && !isSelected && freeCap <= 0;
 
             options += `
                 <option value="${escapeHtml(kho.maKho)}" data-loai="${escapeHtml(kho.loaiKho)}" ${isSelected ? 'selected' : ''} ${outOfSpace ? 'disabled' : ''}>
-                    ${escapeHtml(kho.maKho)} - ${escapeHtml(kho.tenKho)} (Còn trống: ${formatNumberVN(freeCap)})
+                    ${escapeHtml(kho.maKho)} - ${escapeHtml(kho.tenKho)} [${escapeHtml(khoCond)}] (Còn trống: ${formatNumberVN(freeCap)})
                 </option>
             `;
         });
@@ -846,9 +861,10 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                         <td class="py-3.5 px-5 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">${escapeHtml(lo.maLoTP)}</td>
                         <td class="py-3.5 px-4">
                             <div class="font-medium text-slate-900">${escapeHtml(lo.tenTP || '--')}</div>
-                            <div class="text-xs text-slate-500 mt-0.5">
-                                Mã TP: ${escapeHtml(lo.maTP || '--')}
-                                ${lo.quyCachDongGoi ? ` • ${escapeHtml(lo.quyCachDongGoi)}` : ''}
+                            <div class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
+                                <span>Mã TP: ${escapeHtml(lo.maTP || '--')}</span>
+                                ${lo.quyCachDongGoi ? `<span>• ${escapeHtml(lo.quyCachDongGoi)}</span>` : ''}
+                                ${renderTpStorageBadge(lo.loaiKhoBaoQuan)}
                             </div>
                         </td>
                         <td class="py-3.5 px-4 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
@@ -870,7 +886,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
                             ` : `
                                 <select ${disableSelect ? 'disabled' : ''}
                                     class="dp-warehouse-select w-full min-w-[230px] px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg ${disableSelect ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-800'} focus:outline-none focus:border-amber-500">
-                                    ${buildWarehouseOptions(savedKho, qcStatus, disableSelect)}
+                                    ${buildWarehouseOptions(savedKho, qcStatus, disableSelect, lo.loaiKhoBaoQuan || 'Thường')}
                                 </select>
                             `}
                         </td>
@@ -932,7 +948,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
 
         if (state.viewMode === 'detail' && state.selectedMaPhieu) {
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) detailEl.classList.remove('hidden');
+            if (detailEl) triggerViewTransition(detailEl);
 
             if (bcList) {
                 bcList.className = 'hover:text-amber-600 font-medium cursor-pointer transition';
@@ -947,7 +963,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             renderSelectedRequestDetails();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
 
             if (bcList) {
                 bcList.className = 'font-semibold text-slate-800';
@@ -1054,6 +1070,13 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             alertBox.classList.remove('hidden');
             return;
         }
+
+        const okConfirm = await wmsConfirm(
+            `Bạn có chắc chắn muốn xác nhận điều phối phiếu ${state.selectedMaPhieu} không? Lệnh nhập kho thành phẩm sẽ được sinh ra và gửi tới thủ kho.`,
+            'Xác nhận điều phối nhập thành phẩm',
+            { okText: 'Xác nhận điều phối', variant: 'amber' }
+        );
+        if (!okConfirm) return;
 
         // Chống double-click khi gửi POST AJAX
         state.isSubmitting = true;

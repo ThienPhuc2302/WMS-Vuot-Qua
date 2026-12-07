@@ -383,7 +383,14 @@
     }
 
     function renderStorageBadge(loaiKho) {
-        return `<span class="text-slate-700">${escapeHtml(loaiKho)}</span>`;
+        const val = String(loaiKho || '').trim();
+        if (val === 'Kho lạnh') {
+            return `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700"><i class="fa-regular fa-snowflake text-[11px]"></i>${escapeHtml(val)}</span>`;
+        }
+        if (val === 'Kho mát') {
+            return `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700"><i class="fa-regular fa-snowflake text-[11px]"></i>${escapeHtml(val)}</span>`;
+        }
+        return `<span class="text-xs font-medium text-stone-600">${escapeHtml(val || '—')}</span>`;
     }
 
     function renderStatusDot(trangThai) {
@@ -838,7 +845,7 @@
         if (nlViewMode === 'detail' && selectedMaNL) {
             const nl = nguyenLieuList.find(x => x.maNL === selectedMaNL) || nguyenLieuList[0];
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) detailEl.classList.remove('hidden');
+            if (detailEl) triggerViewTransition(detailEl);
             if (bcList) {
                 bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
                 bcList.onclick   = backToMaterialList;
@@ -864,7 +871,7 @@
             renderDetailCards();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
             if (bcList) {
                 bcList.className = 'font-semibold text-slate-800';
                 bcList.onclick   = null;
@@ -1048,6 +1055,16 @@
         formData.append('nhietDoTieuChuan', nhietDoRaw);
         formData.append('doAmTieuChuan', doAmRaw);
         formData.append('dinhMucToiThieu', minVal);
+
+        const isEditNl = (editingMaNL !== null);
+        const okConfirm = await wmsConfirm(
+            isEditNl
+                ? `Bạn có chắc chắn muốn lưu các thay đổi cho nguyên liệu "${tenNL}" (${editingMaNL}) không?`
+                : `Bạn có chắc chắn muốn thêm nguyên liệu mới "${tenNL}" vào danh mục không?`,
+            isEditNl ? 'Xác nhận cập nhật nguyên liệu' : 'Xác nhận thêm nguyên liệu',
+            { okText: isEditNl ? 'Xác nhận cập nhật' : 'Xác nhận lưu', variant: 'amber' }
+        );
+        if (!okConfirm) return;
 
         const action    = editingMaNL === null ? 'create' : 'update';
         const submitBtn = document.getElementById('btnSubmitForm');

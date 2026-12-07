@@ -170,8 +170,8 @@ $renderPagination = function (
                         class="py-1.5 px-2.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:border-amber-500">
                         <option value="">Tất cả kho <?= htmlspecialchars(mb_strtolower($tenLoaiTab, 'UTF-8')) ?></option>
                         <?php foreach (($danhSachKho ?? []) as $kho): ?>
-                            <option value="<?= htmlspecialchars($kho['maKho']) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($kho['tenKho']) ?>
+                            <option value="<?= htmlspecialchars((string)($kho['maKho'] ?? '')) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars((string)($kho['tenKho'] ?? '')) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -259,16 +259,16 @@ $renderPagination = function (
                         ?>
                             <tr class="transition-colors hover:bg-slate-50/80">
                                 <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                                    <?= htmlspecialchars($row['maLo']) ?>
+                                    <?= htmlspecialchars((string)($row['maLo'] ?? '')) ?>
                                 </td>
-                                <td class="py-2.5 px-3 font-medium text-slate-900 max-w-[200px]" title="<?= htmlspecialchars($row['tenMatHang']) ?> (Mã: <?= htmlspecialchars($row['maMatHang']) ?>)">
-                                    <div class="truncate"><?= htmlspecialchars($row['tenMatHang']) ?></div>
+                                <td class="py-2.5 px-3 font-medium text-slate-900 max-w-[200px]" title="<?= htmlspecialchars((string)($row['tenMatHang'] ?? '')) ?> (Mã: <?= htmlspecialchars((string)($row['maMatHang'] ?? '')) ?>)">
+                                    <div class="truncate"><?= htmlspecialchars((string)($row['tenMatHang'] ?? '')) ?></div>
                                 </td>
-                                <td class="py-2.5 px-3 text-slate-700 max-w-[160px]" title="<?= htmlspecialchars($row['tenKho']) ?>">
-                                    <div class="truncate"><?= htmlspecialchars($row['tenKho']) ?></div>
+                                <td class="py-2.5 px-3 text-slate-700 max-w-[160px]" title="<?= htmlspecialchars((string)($row['tenKho'] ?? '')) ?>">
+                                    <div class="truncate"><?= htmlspecialchars((string)($row['tenKho'] ?? '')) ?></div>
                                 </td>
-                                <td class="py-2.5 px-2.5 text-slate-700 font-mono whitespace-nowrap" title="<?= htmlspecialchars($row['viTriHienThi']) ?>">
-                                    <?= htmlspecialchars($row['maViTri']) ?>
+                                <td class="py-2.5 px-2.5 text-slate-700 font-mono whitespace-nowrap" title="<?= htmlspecialchars((string)($row['viTriHienThi'] ?? '')) ?>">
+                                    <?= htmlspecialchars((string)($row['maViTri'] ?? '')) ?>
                                 </td>
                                 <td class="py-2.5 px-2.5 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">
                                     <?= number_format($row['slTonThucTe'], 0) ?> <span class="inline-block w-11 text-left font-normal text-slate-500"><?= htmlspecialchars($dvt) ?></span>
@@ -351,18 +351,18 @@ $renderPagination = function (
                                         <a href="<?= htmlspecialchars($editUrl, ENT_QUOTES, 'UTF-8') ?>"
                                             onclick="event.stopPropagation()"
                                             class="inline-flex items-center gap-1.5 text-rose-700 hover:text-rose-900 hover:underline">
-                                            <span><?= htmlspecialchars($dn['maDeNghi']) ?></span>
+                                            <span><?= htmlspecialchars((string)($dn['maDeNghi'] ?? '')) ?></span>
                                             <i class="fa-solid fa-pen-to-square text-[11px]" title="Chỉnh sửa & gửi lại"></i>
                                         </a>
                                     <?php else: ?>
-                                        <?= htmlspecialchars($dn['maDeNghi']) ?>
+                                        <?= htmlspecialchars((string)($dn['maDeNghi'] ?? '')) ?>
                                     <?php endif; ?>
                                 </td>
                                 <td class="py-2.5 px-3 font-mono whitespace-nowrap <?= !empty($dn['maBienBan']) ? 'text-slate-700' : 'text-slate-400 font-sans italic' ?>">
                                     <?= htmlspecialchars(!empty($dn['maBienBan']) ? $dn['maBienBan'] : 'Chưa có') ?>
                                 </td>
                                 <td class="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">
-                                    <?= htmlspecialchars($dn['maLo']) ?>
+                                    <?= htmlspecialchars((string)($dn['maLo'] ?? '')) ?>
                                 </td>
                                 <td class="py-2.5 px-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
                                     <?= number_format((float)$dn['soLuong'], 0) ?>
@@ -370,8 +370,8 @@ $renderPagination = function (
                                 <td class="py-2.5 px-3 text-slate-700 max-w-[280px]" title="<?= htmlspecialchars($dn['lyDo'] ?? '') ?>">
                                     <div class="truncate"><?= htmlspecialchars($dn['lyDo'] ?? '') ?></div>
                                     <?php if ($isRejected && !empty($dn['lyDoTuChoi'])): ?>
-                                        <div class="truncate text-[11px] text-rose-600 mt-0.5" title="Lý do từ chối: <?= htmlspecialchars($dn['lyDoTuChoi']) ?>">
-                                            <i class="fa-solid fa-circle-exclamation mr-1"></i>Từ chối: <?= htmlspecialchars($dn['lyDoTuChoi']) ?>
+                                        <div class="truncate text-[11px] text-rose-600 mt-0.5" title="Lý do từ chối: <?= htmlspecialchars((string)($dn['lyDoTuChoi'] ?? '')) ?>">
+                                            <i class="fa-solid fa-circle-exclamation mr-1"></i>Từ chối: <?= htmlspecialchars((string)($dn['lyDoTuChoi'] ?? '')) ?>
                                         </div>
                                     <?php endif; ?>
                                 </td>
@@ -393,7 +393,7 @@ $renderPagination = function (
                                 </td>
                                 <td class="py-2.5 px-4 text-center whitespace-nowrap">
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border <?= $badgeClass ?>"
-                                        <?= $isRejected && !empty($dn['lyDoTuChoi']) ? 'title="Lý do từ chối: ' . htmlspecialchars($dn['lyDoTuChoi'], ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
+                                        <?= $isRejected && !empty($dn['lyDoTuChoi']) ? 'title="Lý do từ chối: ' . htmlspecialchars((string)($dn['lyDoTuChoi'] ?? ''), ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
                                         <span><?= htmlspecialchars($tt) ?></span>
                                     </span>
                                 </td>
@@ -427,8 +427,14 @@ function switchSectionTab(sec) {
     const badgeH = document.getElementById('thBadgeHistory');
     const activeCls = 'th-sec-tab px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
     const inactiveCls = 'th-sec-tab px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
-    if (panelS) panelS.classList.toggle('hidden', !isStock);
-    if (panelH) panelH.classList.toggle('hidden', isStock);
+    if (panelS) {
+        if (isStock) triggerViewTransition(panelS, false);
+        else panelS.classList.add('hidden');
+    }
+    if (panelH) {
+        if (!isStock) triggerViewTransition(panelH, false);
+        else panelH.classList.add('hidden');
+    }
     if (filterS) { filterS.classList.toggle('hidden', !isStock); filterS.classList.toggle('flex', isStock); }
     if (filterH) { filterH.classList.toggle('hidden', isStock); filterH.classList.toggle('flex', !isStock); }
     if (btnS) { btnS.className = isStock ? activeCls : inactiveCls; btnS.setAttribute('aria-selected', isStock ? 'true' : 'false'); }

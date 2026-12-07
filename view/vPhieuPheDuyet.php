@@ -765,11 +765,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
         if (ppdViewMode === 'detail' && selectedHoSoId) {
             const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) {
-                detailEl.classList.remove('hidden', 'view-transition-in');
-                void detailEl.offsetWidth;
-                detailEl.classList.add('view-transition-in');
-            }
+            if (detailEl) triggerViewTransition(detailEl);
             if (bcList) {
                 bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
                 bcList.onclick = backToPpdList;
@@ -787,7 +783,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
             renderPpdDetailView();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
             if (bcList) {
                 bcList.className = 'text-slate-800 font-semibold';
                 bcList.onclick = null;

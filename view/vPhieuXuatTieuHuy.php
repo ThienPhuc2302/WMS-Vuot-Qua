@@ -554,12 +554,12 @@ function moChiTietDeNghi(maDeNghi) {
     }
 
     document.getElementById('viewDanhSach').classList.add('hidden');
-    document.getElementById('viewChiTiet').classList.remove('hidden');
+    triggerViewTransition(document.getElementById('viewChiTiet'));
 }
 
 function quayLaiDanhSach() {
     document.getElementById('viewChiTiet').classList.add('hidden');
-    document.getElementById('viewDanhSach').classList.remove('hidden');
+    triggerViewTransition(document.getElementById('viewDanhSach'));
     renderDanhSach();
 }
 
@@ -723,6 +723,13 @@ function inPhieuXuatTieuHuy() {
 document.getElementById('formXacNhanTieuHuy').addEventListener('submit', async function (e) {
     e.preventDefault();
     if (!currentDeNghi) return;
+
+    const okConfirm = await wmsConfirm(
+        `Bạn có chắc chắn muốn xác nhận xuất kho tiêu hủy cho đề nghị ${currentDeNghi.maDeNghi || ''}? Thao tác này sẽ trừ tồn kho và không thể hoàn tác.`,
+        'Xác nhận xuất kho tiêu hủy',
+        { okText: 'Xác nhận tiêu hủy', variant: 'rose' }
+    );
+    if (!okConfirm) return;
 
     const btn = document.getElementById('btnXacNhanTieuHuy');
     btn.disabled = true;

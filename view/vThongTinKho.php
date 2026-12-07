@@ -271,7 +271,6 @@ foreach (($dsLoTonKho ?? []) as $lo) {
                 <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <i class="fa-solid fa-boxes-stacked text-amber-600"></i>
                     <span>Danh sách lô hàng đang lưu tại kho (FEFO)</span>
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums"><?= count($dsLoFormatted) ?></span>
                 </h2>
 
                 <div class="relative w-full sm:w-72">

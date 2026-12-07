@@ -148,10 +148,10 @@ $canPublish = ($hasKhoHoatDong && $hasThanhVienKK);
                         class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
                         <option value="">-- Chọn kho hoạt động --</option>
                         <?php foreach (($danhSachKhoHoatDong ?? []) as $kho): ?>
-                            <option value="<?= htmlspecialchars($kho['maKho']) ?>"
-                                data-loaikho="<?= htmlspecialchars($kho['loaiKho']) ?>"
-                                data-tenkho="<?= htmlspecialchars($kho['tenKho']) ?>">
-                                <?= htmlspecialchars($kho['tenKho']) ?> (<?= htmlspecialchars($kho['loaiKho']) ?>)
+                            <option value="<?= htmlspecialchars((string)($kho['maKho'] ?? '')) ?>"
+                                data-loaikho="<?= htmlspecialchars((string)($kho['loaiKho'] ?? '')) ?>"
+                                data-tenkho="<?= htmlspecialchars((string)($kho['tenKho'] ?? '')) ?>">
+                                <?= htmlspecialchars((string)($kho['tenKho'] ?? '')) ?> (<?= htmlspecialchars((string)($kho['loaiKho'] ?? '')) ?>)
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -982,7 +982,7 @@ function confirmCancelPlanAction() {
 }
 
 // Gửi ban hành kế hoạch đợt kiểm kê (Mục 6, 7 & 8)
-function submitPublishPlan() {
+async function submitPublishPlan() {
     hidePlanError();
     closeNvCombobox();
 
@@ -1059,6 +1059,13 @@ function submitPublishPlan() {
         showPlanError('Vai trò nhóm không hợp lệ', 'Bảng phân công phải có đúng 1 thành viên giữ vai trò Trưởng nhóm!');
         return;
     }
+
+    const okConfirm = await wmsConfirm(
+        'Bạn có chắc chắn muốn ban hành kế hoạch đợt kiểm kê này không? Hệ thống sẽ chốt số liệu sổ sách hiện tại và gửi phân công tới nhóm kiểm kê.',
+        'Xác nhận ban hành đợt kiểm kê',
+        { okText: 'Xác nhận ban hành', variant: 'amber' }
+    );
+    if (!okConfirm) return;
 
     const btn = document.getElementById('btnPublishPlan');
     if (btn) {

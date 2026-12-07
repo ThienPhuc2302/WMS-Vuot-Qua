@@ -126,13 +126,14 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($limit) {
                         ?>
                             <tr class="transition-colors hover:bg-slate-50/80">
                                 <td class="py-4 pl-6 pr-4 font-mono font-semibold text-slate-900 text-xs break-words align-top">
-                                    <?= htmlspecialchars($dot['maDotKiemKe']) ?>
+                                    <?= htmlspecialchars((string)($dot['maDotKiemKe'] ?? '')) ?>
                                 </td>
                                 <td class="py-4 px-4 font-medium text-slate-900 leading-relaxed break-words align-top">
-                                    <?= htmlspecialchars($dot['tenDotKiemKe']) ?>
+                                    <?= htmlspecialchars((string)($dot['tenDotKiemKe'] ?? '')) ?>
                                 </td>
                                 <td class="py-4 px-4 text-slate-700 leading-relaxed break-words align-top">
-                                    <?= htmlspecialchars($dot['tenKho'] ?? $dot['maKho']) ?>
+                                    <?php $tenKhoHienThi = trim((string)($dot['tenKho'] ?? $dot['maKho'] ?? '')); ?>
+                                    <?= $tenKhoHienThi !== '' ? htmlspecialchars($tenKhoHienThi) : '<span class="font-medium text-amber-700">Toàn bộ kho (Tất cả kho)</span>' ?>
                                 </td>
                                 <td class="py-4 px-4 text-slate-700 text-xs leading-relaxed align-top">
                                     <div class="font-medium text-slate-800 whitespace-nowrap"><?= date('d/m/Y', strtotime($dot['ngayBatDau'])) ?></div>
@@ -150,15 +151,15 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($limit) {
                                                     <span class="<?= $isLeader ? 'font-semibold text-amber-700' : 'text-slate-400' ?>">
                                                         <?= $isLeader ? 'Trưởng nhóm' : 'Thành viên' ?>
                                                     </span>
-                                                    <span class="truncate <?= $isLeader ? 'font-semibold text-slate-900' : 'font-medium text-slate-700' ?>" title="<?= htmlspecialchars($pc['hoTen']) ?>">
-                                                        <?= htmlspecialchars($pc['hoTen']) ?>
+                                                    <span class="truncate <?= $isLeader ? 'font-semibold text-slate-900' : 'font-medium text-slate-700' ?>" title="<?= htmlspecialchars((string)($pc['hoTen'] ?? '')) ?>">
+                                                        <?= htmlspecialchars((string)($pc['hoTen'] ?? '')) ?>
                                                     </span>
-                                                    <span class="text-slate-400 font-mono text-[11px] text-right"><?= htmlspecialchars($pc['maNV']) ?></span>
+                                                    <span class="text-slate-400 font-mono text-[11px] text-right"><?= htmlspecialchars((string)($pc['maNV'] ?? '')) ?></span>
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php else: ?>
-                                        <?= !empty($dot['tenNguoiKiemKe']) ? htmlspecialchars($dot['tenNguoiKiemKe']) : '<span class="text-slate-400 italic">Chưa phân công</span>' ?>
+                                        <?= !empty($dot['tenNguoiKiemKe']) ? htmlspecialchars((string)($dot['tenNguoiKiemKe'] ?? '')) : '<span class="text-slate-400 italic">Chưa phân công</span>' ?>
                                     <?php endif; ?>
                                 </td>
                                 <td class="py-4 pl-4 pr-6 text-center align-top">

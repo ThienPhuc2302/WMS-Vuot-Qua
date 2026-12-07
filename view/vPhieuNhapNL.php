@@ -1245,6 +1245,13 @@ async function saveMaterialInbound() {
     var ghiChu = document.getElementById('inputGhiChu')?.value || nlOrder.ghiChu || '';
     var btn = document.getElementById('btnSaveMaterialInbound');
     var originalText = btn ? btn.innerHTML : '';
+    var okConfirm = await wmsConfirm(
+        'Bạn có chắc chắn muốn lưu phiếu nhập kho cho lệnh ' + nlOrder.maLenhDP + ' không? Tồn kho và vị trí lưu trữ sẽ được cập nhật ngay lập tức.',
+        'Xác nhận lưu phiếu nhập nguyên liệu',
+        { okText: 'Xác nhận lưu phiếu', variant: 'emerald' }
+    );
+    if (!okConfirm) return;
+
     if (btn) {
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Đang lưu vào CSDL...</span>';

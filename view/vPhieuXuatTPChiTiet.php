@@ -21,7 +21,7 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
                 <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>" class="font-medium hover:text-amber-600 transition">Lập phiếu xuất thành phẩm</a>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="font-semibold text-slate-800"><?= !empty($chiTietLenh['maLenh']) ? htmlspecialchars($chiTietLenh['maLenh'], ENT_QUOTES, 'UTF-8') : 'Chi tiết lệnh điều phối' ?></span>
+                <span class="font-semibold text-slate-800"><?= !empty($chiTietLenh['maLenh']) ? htmlspecialchars((string)($chiTietLenh['maLenh'] ?? ''), ENT_QUOTES, 'UTF-8') : 'Chi tiết lệnh điều phối' ?></span>
             </nav>
             <h1 class="text-2xl font-bold text-slate-900 mt-1">
                 Chi tiết lệnh điều phối &amp; Lập phiếu xuất kho
@@ -60,7 +60,7 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                 <div class="flex flex-wrap items-center gap-3">
                     <i class="fa-solid fa-clipboard-list text-amber-600 text-lg"></i>
                     <h2 class="text-base font-bold text-slate-900">
-                        Lệnh điều phối: <span class="font-mono text-slate-900"><?= htmlspecialchars($chiTietLenh['maLenh']) ?></span>
+                        Lệnh điều phối: <span class="font-mono text-slate-900"><?= htmlspecialchars((string)($chiTietLenh['maLenh'] ?? '')) ?></span>
                     </h2>
                 </div>
             </div>
@@ -70,11 +70,11 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                 <div class="flex flex-wrap items-center gap-x-8 gap-y-2">
                     <div>
                         <span class="text-slate-500">Kho xuất:</span>
-                        <strong class="text-slate-900 ml-1"><?= htmlspecialchars($chiTietLenh['tenKho']) ?></strong>
+                        <strong class="text-slate-900 ml-1"><?= htmlspecialchars((string)($chiTietLenh['tenKho'] ?? '')) ?></strong>
                     </div>
                     <div>
                         <span class="text-slate-500">Đơn vị nhận:</span>
-                        <strong class="text-slate-900 ml-1"><?= htmlspecialchars($chiTietLenh['donViYeuCau']) ?></strong>
+                        <strong class="text-slate-900 ml-1"><?= htmlspecialchars((string)($chiTietLenh['donViYeuCau'] ?? '')) ?></strong>
                     </div>
                     <div>
                         <span class="text-slate-500">Tổng số lượng điều phối:</span>
@@ -87,10 +87,10 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                         Thông tin mở rộng
                     </summary>
                     <div class="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 space-y-1">
-                        <div>Phiếu yêu cầu gốc: <strong class="font-mono"><?= htmlspecialchars($chiTietLenh['maPhieuYeuCau']) ?></strong></div>
-                        <div>Người điều phối: <strong><?= htmlspecialchars($chiTietLenh['tenNguoiDieuPhoi']) ?></strong> (<?= date('d/m/Y H:i', strtotime($chiTietLenh['ngayDieuPhoi'])) ?>)</div>
+                        <div>Phiếu yêu cầu gốc: <strong class="font-mono"><?= htmlspecialchars((string)($chiTietLenh['maPhieuYeuCau'] ?? '')) ?></strong></div>
+                        <div>Người điều phối: <strong><?= htmlspecialchars((string)($chiTietLenh['tenNguoiDieuPhoi'] ?? '')) ?></strong> (<?= date('d/m/Y H:i', strtotime($chiTietLenh['ngayDieuPhoi'])) ?>)</div>
                         <?php if (!empty($chiTietLenh['lyDoXuat'])): ?>
-                            <div>Lý do xuất: <span><?= htmlspecialchars($chiTietLenh['lyDoXuat']) ?></span></div>
+                            <div>Lý do xuất: <span><?= htmlspecialchars((string)($chiTietLenh['lyDoXuat'] ?? '')) ?></span></div>
                         <?php endif; ?>
                     </div>
                 </details>
@@ -114,27 +114,27 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                         <?php foreach ($chiTietList as $ct): ?>
                             <tr class="<?= !$ct['isDuTon'] && $isChoXuat ? 'bg-rose-50/60' : 'hover:bg-slate-50' ?>">
                                 <td class="py-3 px-3 text-center font-semibold text-slate-700"><?= $ct['stt'] ?></td>
-                                <td class="py-3 px-3 font-semibold text-slate-900 truncate" title="<?= htmlspecialchars($ct['tenTP']) ?> (Mã TP: <?= htmlspecialchars($ct['maTP']) ?>)">
-                                    <?= htmlspecialchars($ct['tenTP']) ?>
+                                <td class="py-3 px-3 font-semibold text-slate-900 truncate" title="<?= htmlspecialchars((string)($ct['tenTP'] ?? '')) ?> (Mã TP: <?= htmlspecialchars((string)($ct['maTP'] ?? '')) ?>)">
+                                    <?= htmlspecialchars((string)($ct['tenTP'] ?? '')) ?>
                                 </td>
-                                <td class="py-3 px-3 font-mono font-semibold text-slate-900 truncate" title="<?= htmlspecialchars($ct['maLo']) ?>">
-                                    <?= htmlspecialchars($ct['maLo']) ?>
+                                <td class="py-3 px-3 font-mono font-semibold text-slate-900 truncate" title="<?= htmlspecialchars((string)($ct['maLo'] ?? '')) ?>">
+                                    <?= htmlspecialchars((string)($ct['maLo'] ?? '')) ?>
                                 </td>
                                 <td class="py-3 px-3 text-slate-700 whitespace-nowrap">
                                     <?= !empty($ct['hanSuDung']) ? date('d/m/Y', strtotime($ct['hanSuDung'])) : 'N/A' ?>
                                 </td>
-                                <td class="py-3 px-3 text-slate-800 truncate" title="<?= htmlspecialchars($ct['viTriHienThi']) ?> (<?= htmlspecialchars($ct['maViTri']) ?>)">
-                                    <?= htmlspecialchars($ct['viTriHienThi']) ?>
+                                <td class="py-3 px-3 text-slate-800 truncate" title="<?= htmlspecialchars((string)($ct['viTriHienThi'] ?? '')) ?> (<?= htmlspecialchars((string)($ct['maViTri'] ?? '')) ?>)">
+                                    <?= htmlspecialchars((string)($ct['viTriHienThi'] ?? '')) ?>
                                 </td>
                                 <td class="py-3 px-3 text-right whitespace-nowrap">
                                     <span class="font-semibold <?= $ct['isDuTon'] ? 'text-slate-800' : 'text-rose-600 font-bold' ?>">
                                         <?= number_format($ct['slTonHienTai'], 0) ?>
                                     </span>
                                     <span class="text-slate-400 mx-0.5">/</span>
-                                    <span class="text-slate-600"><?= number_format($ct['soLuongTamGiuHienTai'], 0) ?> <?= htmlspecialchars($ct['donViTinh']) ?></span>
+                                    <span class="text-slate-600"><?= number_format($ct['soLuongTamGiuHienTai'], 0) ?> <?= htmlspecialchars((string)($ct['donViTinh'] ?? '')) ?></span>
                                 </td>
                                 <td class="py-3 px-4 text-right font-bold text-slate-900 whitespace-nowrap">
-                                    <?= number_format($ct['soLuongPhanBo'], 0) ?> <?= htmlspecialchars($ct['donViTinh']) ?>
+                                    <?= number_format($ct['soLuongPhanBo'], 0) ?> <?= htmlspecialchars((string)($ct['donViTinh'] ?? '')) ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -187,7 +187,7 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
             </div>
 
             <form id="formLapPhieuXuatTP" onsubmit="event.preventDefault(); submitConfirmExport();" class="p-6 space-y-5">
-                <input type="hidden" id="inputMaLenh" name="maLenh" value="<?= htmlspecialchars($chiTietLenh['maLenh']) ?>">
+                <input type="hidden" id="inputMaLenh" name="maLenh" value="<?= htmlspecialchars((string)($chiTietLenh['maLenh'] ?? '')) ?>">
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                     <div>
@@ -230,17 +230,17 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                             ?>
                                 <tr id="rowChiTiet_<?= htmlspecialchars($maCT) ?>" class="<?= !$ct['isDuTon'] && $isChoXuat ? 'bg-rose-50/70' : '' ?>">
                                     <td class="py-3 px-3 text-center font-semibold text-slate-700"><?= $ct['stt'] ?></td>
-                                    <td class="py-3 px-3 font-semibold text-slate-900 truncate" title="<?= htmlspecialchars($ct['tenTP']) ?>">
-                                        <?= htmlspecialchars($ct['tenTP']) ?>
+                                    <td class="py-3 px-3 font-semibold text-slate-900 truncate" title="<?= htmlspecialchars((string)($ct['tenTP'] ?? '')) ?>">
+                                        <?= htmlspecialchars((string)($ct['tenTP'] ?? '')) ?>
                                     </td>
-                                    <td class="py-3 px-3 font-mono font-semibold text-slate-900 truncate" title="<?= htmlspecialchars($ct['maLo']) ?>">
-                                        <?= htmlspecialchars($ct['maLo']) ?>
+                                    <td class="py-3 px-3 font-mono font-semibold text-slate-900 truncate" title="<?= htmlspecialchars((string)($ct['maLo'] ?? '')) ?>">
+                                        <?= htmlspecialchars((string)($ct['maLo'] ?? '')) ?>
                                     </td>
-                                    <td class="py-3 px-3 text-slate-800 truncate" title="<?= htmlspecialchars($ct['viTriHienThi']) ?>">
-                                        <?= htmlspecialchars($ct['viTriHienThi']) ?>
+                                    <td class="py-3 px-3 text-slate-800 truncate" title="<?= htmlspecialchars((string)($ct['viTriHienThi'] ?? '')) ?>">
+                                        <?= htmlspecialchars((string)($ct['viTriHienThi'] ?? '')) ?>
                                     </td>
                                     <td class="py-3 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
-                                        <?= number_format($slPhanBo, 0) ?> <?= htmlspecialchars($ct['donViTinh']) ?>
+                                        <?= number_format($slPhanBo, 0) ?> <?= htmlspecialchars((string)($ct['donViTinh'] ?? '')) ?>
                                     </td>
                                     <td class="py-3 px-3 text-right">
                                         <div class="flex items-center justify-end gap-1">
@@ -249,17 +249,17 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                                                 id="inputThucXuat_<?= htmlspecialchars($maCT) ?>"
                                                 name="soLuongThucXuat[<?= htmlspecialchars($maCT) ?>]"
                                                 data-machitiet="<?= htmlspecialchars($maCT) ?>"
-                                                data-malo="<?= htmlspecialchars($ct['maLo']) ?>"
-                                                data-mavitri="<?= htmlspecialchars($ct['maViTri']) ?>"
-                                                data-tentp="<?= htmlspecialchars($ct['tenTP']) ?>"
-                                                data-dvt="<?= htmlspecialchars($ct['donViTinh']) ?>"
+                                                data-malo="<?= htmlspecialchars((string)($ct['maLo'] ?? '')) ?>"
+                                                data-mavitri="<?= htmlspecialchars((string)($ct['maViTri'] ?? '')) ?>"
+                                                data-tentp="<?= htmlspecialchars((string)($ct['tenTP'] ?? '')) ?>"
+                                                data-dvt="<?= htmlspecialchars((string)($ct['donViTinh'] ?? '')) ?>"
                                                 data-phanbo="<?= $slPhanBo ?>"
                                                 data-khadung="<?= min($ct['slTonHienTai'], $ct['slKhaDungChoLenh']) ?>"
                                                 value="<?= $slPhanBo ?>"
                                                 <?= !$isChoXuat ? 'disabled' : '' ?>
                                                 oninput="validateRowQuantity(this)"
                                                 class="input-thuc-xuat w-20 text-right px-2 py-1 border border-slate-300 rounded-md font-bold text-xs <?= $isChoXuat ? 'bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-amber-500' : 'bg-slate-100 text-slate-600' ?>">
-                                            <span class="text-[11px] text-slate-500"><?= htmlspecialchars($ct['donViTinh']) ?></span>
+                                            <span class="text-[11px] text-slate-500"><?= htmlspecialchars((string)($ct['donViTinh'] ?? '')) ?></span>
                                         </div>
                                     </td>
                                     <td class="py-3 px-4 text-center" id="statusCell_<?= htmlspecialchars($maCT) ?>">
@@ -294,13 +294,13 @@ $backUrl = $backUrl ?? 'index.php?page=vPhieuXuatTP';
                 <!-- Nút hành động -->
                 <?php $disableActions = ($isChoXuat && !$isDuTonToanBo); ?>
                 <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-end gap-3">
-                    <button type="button" <?= $disableActions ? 'disabled title="Không đủ tồn kho khả dụng"' : 'onclick="openPrintModal(\'' . htmlspecialchars($chiTietLenh['maLenh'], ENT_QUOTES, 'UTF-8') . '\')"' ?>
+                    <button type="button" <?= $disableActions ? 'disabled title="Không đủ tồn kho khả dụng"' : 'onclick="openPrintModal(\'' . htmlspecialchars((string)($chiTietLenh['maLenh'] ?? ''), ENT_QUOTES, 'UTF-8') . '\')"' ?>
                         class="px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition <?= $disableActions ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed' : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-xs cursor-pointer' ?>">
                         <i class="fa-solid fa-print <?= $disableActions ? 'text-slate-400' : 'text-amber-600' ?>"></i>
                         <span>In phiếu xuất kho</span>
                     </button>
                     <?php if ($isChoXuat): ?>
-                        <button type="button" id="btnCancelExport" onclick="handleCancelExport('<?= htmlspecialchars($chiTietLenh['maLenh'], ENT_QUOTES, 'UTF-8') ?>')"
+                        <button type="button" id="btnCancelExport" onclick="handleCancelExport('<?= htmlspecialchars((string)($chiTietLenh['maLenh'] ?? ''), ENT_QUOTES, 'UTF-8') ?>')"
                             class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-2 transition cursor-pointer">
                             <i class="fa-solid fa-xmark"></i>
                             <span>Hủy / Thoát</span>
@@ -491,7 +491,7 @@ function confirmCancelExportAction() {
     window.location.href = backToListUrl;
 }
 
-function submitConfirmExport() {
+async function submitConfirmExport() {
     hideValidationError();
 
     const maLenhEl = document.getElementById('inputMaLenh');
@@ -546,6 +546,13 @@ function submitConfirmExport() {
 
         soLuongMap[maCT] = val;
     }
+
+    const okConfirm = await wmsConfirm(
+        `Bạn có chắc chắn muốn xác nhận xuất kho thành phẩm cho lệnh ${maLenh} không? Tồn kho sẽ được trừ ngay lập tức.`,
+        'Xác nhận xuất kho thành phẩm',
+        { okText: 'Xác nhận xuất kho', variant: 'emerald' }
+    );
+    if (!okConfirm) return;
 
     const ghiChu = document.getElementById('inputGhiChuPXK') ? document.getElementById('inputGhiChuPXK').value.trim() : '';
     const btn = document.getElementById('btnConfirmExport');
