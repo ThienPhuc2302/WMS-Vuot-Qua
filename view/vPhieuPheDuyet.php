@@ -699,7 +699,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
                         </div>
                     </div>
 
-                    ${item.lyDoTuChoi ? `
+                    ${item.trangThai === 'Từ chối' && item.lyDoTuChoi ? `
                         <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs">
                             <div class="font-bold text-rose-700 uppercase text-[11px]">Lý do từ chối đã ghi nhận</div>
                             <div class="mt-1 text-rose-800 leading-relaxed">${escapeHtml(item.lyDoTuChoi)}</div>

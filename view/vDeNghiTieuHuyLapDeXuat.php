@@ -91,7 +91,7 @@ if ($isEditMode) {
                 </div>
             </div>
 
-            <?php if ($isEditMode && (!empty($proposalDetail['tuChoiGanNhat']) || $canResubmit)): ?>
+            <?php if ($isEditMode && $canResubmit): ?>
                 <!-- HỘP HIỂN THỊ LÝ DO TỪ CHỐI TỪ BAN GIÁM ĐỐC -->
                 <div class="mx-6 mt-4 p-4 rounded-xl border border-rose-300 bg-slate-50 text-slate-800 space-y-2">
                     <div class="flex items-center gap-2 text-xs font-bold text-rose-700 uppercase tracking-wide">

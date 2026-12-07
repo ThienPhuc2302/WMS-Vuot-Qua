@@ -224,9 +224,7 @@ class mDeNghiTieuHuy {
                 $slTamGiu = (float)$r['soLuongTamGiu'];
                 $slDaGiuXuat = min($slTamGiu, (float)$r['slDaGiuXuatRaw']);
                 $slDaKhoa = max(0.0, $slTamGiu - $slDaGiuXuat);
-                $slKhaDung = ($r['trangThaiTonKho'] === 'Khả dụng')
-                    ? max(0.0, $slTon - $slTamGiu)
-                    : 0.0;
+                $slKhaDung = max(0.0, round($slTon - $slTamGiu, 2));
 
                 $r['slTonThucTe'] = $slTon;
                 $r['slDaGiuXuat'] = $slDaGiuXuat;
@@ -415,14 +413,17 @@ class mDeNghiTieuHuy {
                     COALESCE(nv.hoTen, d.nguoiDeNghi) AS nguoiDeNghi,
                     d.ngayDeNghi,
                     d.trangThai,
-                    (
-                        SELECT ppd.lyDoTuChoi
-                        FROM phieupheduyet ppd
-                        WHERE ppd.maDeNghi = d.maDeNghi
-                          AND ppd.ketQua = 'Từ chối'
-                        ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
-                        LIMIT 1
-                    ) AS lyDoTuChoi,
+                    CASE
+                        WHEN d.trangThai = 'Từ chối' THEN (
+                            SELECT ppd.lyDoTuChoi
+                            FROM phieupheduyet ppd
+                            WHERE ppd.maDeNghi = d.maDeNghi
+                              AND ppd.ketQua = 'Từ chối'
+                            ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
+                            LIMIT 1
+                        )
+                        ELSE NULL
+                    END AS lyDoTuChoi,
                     COALESCE(
                         b.maBienBan,
                         NULLIF(d.maBienBanXuLy, ''),
@@ -550,10 +551,12 @@ class mDeNghiTieuHuy {
             $row['lichSuPheDuyet'] = $lichSuDuyet;
 
             $latestReject = null;
-            foreach ($lichSuDuyet as $pd) {
-                if (($pd['ketQua'] ?? '') === 'Từ chối') {
-                    $latestReject = $pd;
-                    break;
+            if (($row['trangThai'] ?? '') === 'Từ chối') {
+                foreach ($lichSuDuyet as $pd) {
+                    if (($pd['ketQua'] ?? '') === 'Từ chối') {
+                        $latestReject = $pd;
+                        break;
+                    }
                 }
             }
             $row['tuChoiGanNhat'] = $latestReject;
@@ -721,9 +724,7 @@ class mDeNghiTieuHuy {
 
             $slTonHienTai = (float)$ton['slTon'];
             $slTamGiuHienTai = (float)$ton['soLuongTamGiu'];
-            $slKhaDungHienTai = ($ton['trangThai'] === 'Khả dụng')
-                ? max(0.0, $slTonHienTai - $slTamGiuHienTai)
-                : 0.0;
+            $slKhaDungHienTai = max(0.0, round($slTonHienTai - $slTamGiuHienTai, 2));
 
             // Vì khi bị từ chối Ban giám đốc đã mở khóa lượng hàng hỏng cũ, kiểm tra lại khả dụng mới nhất để khóa lại
             if ($soLuongHong > $slKhaDungHienTai) {
@@ -791,15 +792,22 @@ class mDeNghiTieuHuy {
                 throw new Exception('Thông tin phương án xử lý vượt quá độ dài cột dữ liệu (255 ký tự)!');
             }
 
-            // 5. KHÓA LẠI số lượng hàng hỏng mới trong tonkho.soLuongTamGiu
+            // 5. KHÓA LẠI số lượng hàng hỏng mới trong tonkho.soLuongTamGiu & đồng bộ trạng thái tồn kho
+            // Chỉ đặt 'Chờ hủy' nếu toàn bộ tồn trên kệ đã bị khóa chờ hủy; khóa một phần đặt 'Đang giữ' để phần tốt còn lại vẫn khả dụng FEFO
+            $newTamGiu = round($slTamGiuHienTai + $soLuongHong, 2);
+            $newTrangThaiTon = ($slTonHienTai > 0 && $newTamGiu + 0.0001 >= $slTonHienTai)
+                ? 'Chờ hủy'
+                : 'Đang giữ';
             $this->conn->prepare("
                 UPDATE tonkho
-                SET soLuongTamGiu = soLuongTamGiu + :soLuongHong,
+                SET soLuongTamGiu = :newTamGiu,
+                    trangThai = :trangThaiTon,
                     ngayCapNhat = NOW()
                 WHERE maTonKho = :maTonKho
             ")->execute([
-                ':soLuongHong' => $soLuongHong,
-                ':maTonKho'    => $ton['maTonKho']
+                ':newTamGiu'    => $newTamGiu,
+                ':trangThaiTon' => $newTrangThaiTon,
+                ':maTonKho'     => $ton['maTonKho']
             ]);
 
             // 6. Cập nhật đề nghị tiêu hủy -> trạng thái 'Chờ duyệt' & tăng lanTrinh
@@ -1152,9 +1160,7 @@ class mDeNghiTieuHuy {
 
             $slTonHienTai = (float)$ton['slTon'];
             $slTamGiuHienTai = (float)$ton['soLuongTamGiu'];
-            $slKhaDungHienTai = ($ton['trangThai'] === 'Khả dụng')
-                ? max(0.0, $slTonHienTai - $slTamGiuHienTai)
-                : 0.0;
+            $slKhaDungHienTai = max(0.0, round($slTonHienTai - $slTamGiuHienTai, 2));
 
             // Kiểm tra số lượng khả dụng mới nhất (Mục 4.2 & 4.5)
             if ($soLuongHong > $slKhaDungHienTai) {
@@ -1273,17 +1279,23 @@ class mDeNghiTieuHuy {
             }
 
             // 5. Khóa số lượng hàng hỏng tại đúng lô – vị trí (Mục 3.6.1 & 3.7)
-            // KHÔNG trừ slTon, chỉ tăng soLuongTamGiu đúng bằng soLuongHong
+            // KHÔNG trừ slTon, tăng soLuongTamGiu đúng bằng soLuongHong & đồng bộ trangThai ('Đang giữ' nếu khóa một phần, 'Chờ hủy' nếu khóa toàn bộ kệ)
+            $newTamGiu = round($slTamGiuHienTai + $soLuongHong, 2);
+            $newTrangThaiTon = ($slTonHienTai > 0 && $newTamGiu + 0.0001 >= $slTonHienTai)
+                ? 'Chờ hủy'
+                : 'Đang giữ';
             $sqlUpdateTon = "
                 UPDATE tonkho
-                SET soLuongTamGiu = soLuongTamGiu + :soLuongHong,
+                SET soLuongTamGiu = :newTamGiu,
+                    trangThai = :trangThaiTon,
                     ngayCapNhat = NOW()
                 WHERE maTonKho = :maTonKho
             ";
             $stmtUpdateTon = $this->conn->prepare($sqlUpdateTon);
             $stmtUpdateTon->execute([
-                ':soLuongHong' => $soLuongHong,
-                ':maTonKho'    => $ton['maTonKho']
+                ':newTamGiu'    => $newTamGiu,
+                ':trangThaiTon' => $newTrangThaiTon,
+                ':maTonKho'     => $ton['maTonKho']
             ]);
 
             // 6. Lưu Biên bản xử lý hàng hỏng vào bảng bienbanxulyhanghong

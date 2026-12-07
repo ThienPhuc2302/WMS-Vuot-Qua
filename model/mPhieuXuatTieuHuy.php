@@ -292,12 +292,12 @@ class mPhieuXuatTieuHuy {
             $stmtOtherTH->execute([$dn['maTonKho'], $maDeNghi]);
             $hasOtherPendingTH = ((int)$stmtOtherTH->fetchColumn() > 0);
 
-            if ($hasOtherPendingTH) {
-                $trangThaiTonMoi = 'Chờ hủy';
-            } elseif ($slTamGiuMoi > 0) {
-                $trangThaiTonMoi = 'Đang giữ';
-            } else {
+            if ($slTamGiuMoi <= 0) {
                 $trangThaiTonMoi = 'Khả dụng';
+            } elseif ($hasOtherPendingTH && $slTonMoi > 0 && $slTamGiuMoi + 0.0001 >= $slTonMoi) {
+                $trangThaiTonMoi = 'Chờ hủy';
+            } else {
+                $trangThaiTonMoi = 'Đang giữ';
             }
 
             $stmtTon = $this->conn->prepare(

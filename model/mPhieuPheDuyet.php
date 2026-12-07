@@ -53,14 +53,17 @@ class mPhieuPheDuyet {
                 COALESCE(SUM(ctx.soLuongThucTe), 0) AS soLuongThucTe,
                 COALESCE(SUM(ctx.soLuongChenhLech), 0) AS soLuongChenhLech,
                 0 AS soLuongHong,
-                (
-                    SELECT ppd.lyDoTuChoi
-                    FROM phieupheduyet ppd
-                    WHERE ppd.maBienBanXuLy = xl.maBienBanXuLy
-                      AND ppd.ketQua = 'Từ chối'
-                    ORDER BY ppd.ngayPheDuyet DESC
-                    LIMIT 1
-                ) AS lyDoTuChoi
+                CASE
+                    WHEN xl.trangThai = 'Từ chối' THEN (
+                        SELECT ppd.lyDoTuChoi
+                        FROM phieupheduyet ppd
+                        WHERE ppd.maBienBanXuLy = xl.maBienBanXuLy
+                          AND ppd.ketQua = 'Từ chối'
+                        ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
+                        LIMIT 1
+                    )
+                    ELSE NULL
+                END AS lyDoTuChoi
             FROM bienbanxulychenhlech xl
             INNER JOIN bienbankiemke bb ON xl.maBienBan = bb.maBienBan
             LEFT JOIN kho k ON bb.maKho = k.maKho
@@ -96,7 +99,7 @@ class mPhieuPheDuyet {
                     WHEN dth.trangThai = 'Đã tiêu hủy' THEN 'Đã duyệt'
                     ELSE dth.trangThai
                 END AS trangThai,
-                1 AS lanTrinh,
+                COALESCE(dth.lanTrinh, 1) AS lanTrinh,
                 k.maKho,
                 k.tenKho,
                 COALESCE(tk.maLoTP, tk.maLoNL, '') AS maLo,
@@ -108,14 +111,17 @@ class mPhieuPheDuyet {
                 COALESCE(tp.tenTP, nl.tenNL, '') AS tenHang,
                 COALESCE(tp.donViTinh, nl.donViTinh, '') AS donViTinh,
                 dth.minhChung,
-                (
-                    SELECT ppd.lyDoTuChoi
-                    FROM phieupheduyet ppd
-                    WHERE ppd.maDeNghi = dth.maDeNghi
-                      AND ppd.ketQua = 'Từ chối'
-                    ORDER BY ppd.ngayPheDuyet DESC
-                    LIMIT 1
-                ) AS lyDoTuChoi
+                CASE
+                    WHEN dth.trangThai = 'Từ chối' THEN (
+                        SELECT ppd.lyDoTuChoi
+                        FROM phieupheduyet ppd
+                        WHERE ppd.maDeNghi = dth.maDeNghi
+                          AND ppd.ketQua = 'Từ chối'
+                        ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
+                        LIMIT 1
+                    )
+                    ELSE NULL
+                END AS lyDoTuChoi
             FROM denghitieuhuy dth
             INNER JOIN tonkho tk ON dth.maTonKho = tk.maTonKho
             INNER JOIN vitrikho v ON tk.maViTri = v.maViTri
@@ -164,14 +170,17 @@ class mPhieuPheDuyet {
                 0 AS soLuongThucTe,
                 -bbhh.soLuongXuLy AS soLuongChenhLech,
                 bbhh.soLuongXuLy AS soLuongHong,
-                (
-                    SELECT ppd.lyDoTuChoi
-                    FROM phieupheduyet ppd
-                    WHERE ppd.maBienBanHangHong = bbhh.maBienBan
-                      AND ppd.ketQua = 'Từ chối'
-                    ORDER BY ppd.ngayPheDuyet DESC
-                    LIMIT 1
-                ) AS lyDoTuChoi
+                CASE
+                    WHEN bbhh.trangThai = 'Từ chối' THEN (
+                        SELECT ppd.lyDoTuChoi
+                        FROM phieupheduyet ppd
+                        WHERE ppd.maBienBanHangHong = bbhh.maBienBan
+                          AND ppd.ketQua = 'Từ chối'
+                        ORDER BY ppd.ngayPheDuyet DESC, ppd.maPheDuyet DESC
+                        LIMIT 1
+                    )
+                    ELSE NULL
+                END AS lyDoTuChoi
             FROM bienbanxulyhanghong bbhh
             LEFT JOIN nhanvien nv ON bbhh.nguoiLap = nv.maNV
             LEFT JOIN chitietxulyhanghong cthh ON bbhh.maBienBan = cthh.maBienBan
@@ -333,19 +342,19 @@ class mPhieuPheDuyet {
 
             if ($source === 'TIEU_HUY') {
                 $stmtLockTH = $this->conn->prepare("
-                    SELECT trangThai
+                    SELECT trangThai, COALESCE(lanTrinh, 1) AS lanTrinh, maBienBanXuLy
                     FROM denghitieuhuy
                     WHERE maDeNghi = ?
                     LIMIT 1
                     FOR UPDATE
                 ");
                 $stmtLockTH->execute([$maHoSo]);
-                $lockedStatusTH = $stmtLockTH->fetchColumn();
-                if ($lockedStatusTH === false) {
+                $lockedTH = $stmtLockTH->fetch(PDO::FETCH_ASSOC);
+                if (!$lockedTH) {
                     throw new Exception("Không tìm thấy hồ sơ '{$maHoSo}' trong hệ thống.");
                 }
-                if ($this->isLockedForDecision($lockedStatusTH)) {
-                    throw new Exception("Hồ sơ '{$maHoSo}' đã ở trạng thái '{$lockedStatusTH}' và đã khóa thao tác phê duyệt.");
+                if ($this->isLockedForDecision($lockedTH['trangThai'])) {
+                    throw new Exception("Hồ sơ '{$maHoSo}' đã ở trạng thái '{$lockedTH['trangThai']}' và đã khóa thao tác phê duyệt.");
                 }
 
                 // Cập nhật đề nghị tiêu hủy -> Đã duyệt (giữ nguyên khóa lô hàng chờ xuất tiêu hủy)
@@ -356,13 +365,25 @@ class mPhieuPheDuyet {
                 ");
                 $stmtUpdTH->execute([$maHoSo]);
 
+                // Đồng bộ biên bản xử lý hàng hỏng liên kết (nếu có) sang 'Đã duyệt'
+                $maBBLinked = (strpos($maHoSo, 'DNTH_') === 0)
+                    ? ('BBHH_' . substr($maHoSo, 5))
+                    : trim((string)($lockedTH['maBienBanXuLy'] ?? ''));
+                if ($maBBLinked !== '') {
+                    $this->conn->prepare("
+                        UPDATE bienbanxulyhanghong
+                        SET trangThai = 'Đã duyệt'
+                        WHERE maBienBan = ? AND trangThai = 'Chờ duyệt'
+                    ")->execute([$maBBLinked]);
+                }
+
                 $stmtPD = $this->conn->prepare("
                     INSERT INTO phieupheduyet (
                         maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
                         ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
-                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, 1, NOW(), ?, 'Đồng ý', NULL)
+                    ) VALUES (?, 'Đề nghị tiêu hủy', ?, ?, NOW(), ?, 'Đồng ý', NULL)
                 ");
-                $stmtPD->execute([$maPheDuyet, $maHoSo, $nguoiDuyet]);
+                $stmtPD->execute([$maPheDuyet, $maHoSo, (int)$lockedTH['lanTrinh'], $nguoiDuyet]);
 
                 $this->conn->commit();
                 return [
@@ -465,18 +486,53 @@ class mPhieuPheDuyet {
                     ) VALUES (?, 'Xử lý chênh lệch', ?, ?, NOW(), ?, 'Từ chối', ?)
                 ")->execute([$maPheDuyet, $maHoSo, (int)($record['lanTrinh'] ?? 1), $nguoiDuyet, $lyDoTuChoi]);
             } elseif ($source === 'TIEU_HUY') {
+                $stmtLockTH = $this->conn->prepare("
+                    SELECT trangThai, maTonKho, soLuong, COALESCE(lanTrinh, 1) AS lanTrinh, maBienBanXuLy
+                    FROM denghitieuhuy
+                    WHERE maDeNghi = ?
+                    LIMIT 1
+                    FOR UPDATE
+                ");
+                $stmtLockTH->execute([$maHoSo]);
+                $lockedTH = $stmtLockTH->fetch(PDO::FETCH_ASSOC);
+                if (!$lockedTH) {
+                    throw new Exception("Không tìm thấy hồ sơ '{$maHoSo}' trong hệ thống.");
+                }
+                if ($this->isLockedForDecision($lockedTH['trangThai'])) {
+                    throw new Exception("Hồ sơ '{$maHoSo}' đã ở trạng thái '{$lockedTH['trangThai']}' và đã khóa thao tác.");
+                }
+
                 $this->conn->prepare("UPDATE denghitieuhuy SET trangThai = 'Từ chối' WHERE maDeNghi = ?")
                     ->execute([$maHoSo]);
 
-                // Giải phóng lượng hàng đã khóa trên tonkho của đề nghị tiêu hủy bị bác bỏ
-                $maTonKho = trim((string)($record['maTonKho'] ?? ''));
-                $soLuongHuy = max(0.0, (float)($record['soLuong'] ?? 0));
+                // Đồng bộ biên bản xử lý hàng hỏng liên kết (nếu có) về 'Từ chối'
+                $maBBLinked = (strpos($maHoSo, 'DNTH_') === 0)
+                    ? ('BBHH_' . substr($maHoSo, 5))
+                    : trim((string)($lockedTH['maBienBanXuLy'] ?? ''));
+                if ($maBBLinked !== '') {
+                    $this->conn->prepare("
+                        UPDATE bienbanxulyhanghong
+                        SET trangThai = 'Từ chối'
+                        WHERE maBienBan = ? AND trangThai = 'Chờ duyệt'
+                    ")->execute([$maBBLinked]);
+                }
+
+                // Giải phóng lượng hàng đã khóa trên tonkho của đề nghị tiêu hủy bị bác bỏ (có FOR UPDATE)
+                $maTonKho = trim((string)($lockedTH['maTonKho'] ?? ''));
+                $soLuongHuy = max(0.0, (float)($lockedTH['soLuong'] ?? 0));
                 if ($maTonKho !== '' && $soLuongHuy > 0) {
-                    $stmtTK = $this->conn->prepare("SELECT COALESCE(soLuongTamGiu, 0) AS soLuongTamGiu FROM tonkho WHERE maTonKho = ? LIMIT 1");
+                    $stmtTK = $this->conn->prepare("
+                        SELECT slTon, COALESCE(soLuongTamGiu, 0) AS soLuongTamGiu
+                        FROM tonkho
+                        WHERE maTonKho = ?
+                        LIMIT 1
+                        FOR UPDATE
+                    ");
                     $stmtTK->execute([$maTonKho]);
-                    $curTamGiu = $stmtTK->fetchColumn();
-                    if ($curTamGiu !== false) {
-                        $newTamGiu = max(0.0, (float)$curTamGiu - $soLuongHuy);
+                    $tkRow = $stmtTK->fetch(PDO::FETCH_ASSOC);
+                    if ($tkRow !== false) {
+                        $slTonCur = round((float)$tkRow['slTon'], 2);
+                        $newTamGiu = max(0.0, round((float)$tkRow['soLuongTamGiu'] - $soLuongHuy, 2));
 
                         $stmtOtherTH = $this->conn->prepare("
                             SELECT COUNT(*) FROM denghitieuhuy
@@ -485,12 +541,12 @@ class mPhieuPheDuyet {
                         $stmtOtherTH->execute([$maTonKho, $maHoSo]);
                         $hasOtherPendingTH = ((int)$stmtOtherTH->fetchColumn() > 0);
 
-                        if ($hasOtherPendingTH) {
-                            $newTrangThaiTK = 'Chờ hủy';
-                        } elseif ($newTamGiu > 0) {
-                            $newTrangThaiTK = 'Đang giữ';
-                        } else {
+                        if ($newTamGiu <= 0) {
                             $newTrangThaiTK = 'Khả dụng';
+                        } elseif ($hasOtherPendingTH && $slTonCur > 0 && $newTamGiu + 0.0001 >= $slTonCur) {
+                            $newTrangThaiTK = 'Chờ hủy';
+                        } else {
+                            $newTrangThaiTK = 'Đang giữ';
                         }
 
                         $this->conn->prepare("
@@ -506,7 +562,7 @@ class mPhieuPheDuyet {
                         maPheDuyet, loaiPheDuyet, maDeNghi, lanTrinh,
                         ngayPheDuyet, nguoiPheDuyet, ketQua, lyDoTuChoi
                     ) VALUES (?, 'Đề nghị tiêu hủy', ?, ?, NOW(), ?, 'Từ chối', ?)
-                ")->execute([$maPheDuyet, $maHoSo, (int)($record['lanTrinh'] ?? 1), $nguoiDuyet, $lyDoTuChoi]);
+                ")->execute([$maPheDuyet, $maHoSo, (int)$lockedTH['lanTrinh'], $nguoiDuyet, $lyDoTuChoi]);
             } else {
                 $this->conn->prepare("UPDATE bienbanxulyhanghong SET trangThai = 'Từ chối' WHERE maBienBan = ?")
                     ->execute([$maHoSo]);
