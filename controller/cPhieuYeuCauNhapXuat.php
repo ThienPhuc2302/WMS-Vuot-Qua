@@ -55,10 +55,11 @@ class cPhieuYeuCauNhapXuat {
             exit();
         }
 
-        $dsPhieuNhap = $this->model->getDSPhieuYeuCauNhap();
-        $dsPhieuXuat = $this->model->getDSPhieuYeuCauXuat();
-        $currentUser = $_SESSION['user'] ?? null;
-        $zipEnabled  = class_exists('ZipArchive');
+        $dsPhieuNhap  = $this->model->getDSPhieuYeuCauNhap();
+        $dsPhieuXuat  = $this->model->getDSPhieuYeuCauXuat();
+        $dsXuatBoSung = $this->model->getDSYeuCauXuatBoSung();
+        $currentUser  = $_SESSION['user'] ?? null;
+        $zipEnabled   = class_exists('ZipArchive');
 
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vPhieuYeuCauNhapXuat.php';
@@ -76,10 +77,14 @@ class cPhieuYeuCauNhapXuat {
             return;
         }
         try {
-            $tab = ($_GET['tab'] ?? 'nhap') === 'xuat' ? 'xuat' : 'nhap';
-            $data = ($tab === 'xuat')
-                ? $this->model->getDSPhieuYeuCauXuat()
-                : $this->model->getDSPhieuYeuCauNhap();
+            $rawTab = $_GET['tab'] ?? 'nhap';
+            if ($rawTab === 'xuat') {
+                $data = $this->model->getDSPhieuYeuCauXuat();
+            } elseif ($rawTab === 'bosung') {
+                $data = $this->model->getDSYeuCauXuatBoSung();
+            } else {
+                $data = $this->model->getDSPhieuYeuCauNhap();
+            }
             echo json_encode([
                 'success' => true,
                 'data'    => $data
@@ -105,9 +110,10 @@ class cPhieuYeuCauNhapXuat {
         }
         try {
             echo json_encode([
-                'success'     => true,
-                'dsPhieuNhap' => $this->model->getDSPhieuYeuCauNhap(),
-                'dsPhieuXuat' => $this->model->getDSPhieuYeuCauXuat()
+                'success'      => true,
+                'dsPhieuNhap'  => $this->model->getDSPhieuYeuCauNhap(),
+                'dsPhieuXuat'  => $this->model->getDSPhieuYeuCauXuat(),
+                'dsXuatBoSung' => $this->model->getDSYeuCauXuatBoSung()
             ], JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
             http_response_code(500);

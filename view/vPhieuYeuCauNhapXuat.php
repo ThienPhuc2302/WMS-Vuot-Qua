@@ -8,9 +8,11 @@
  * =========================================================================
  */
 $csrfToken = class_exists('CsrfHelper') ? CsrfHelper::getToken() : '';
-$initialTab = ($_GET['tab'] ?? 'nhap') === 'xuat' ? 'xuat' : 'nhap';
+$rawInitialTab = $_GET['tab'] ?? 'nhap';
+$initialTab = in_array($rawInitialTab, ['nhap', 'xuat', 'bosung'], true) ? $rawInitialTab : 'nhap';
 $initNhap = isset($dsPhieuNhap) && is_array($dsPhieuNhap) ? $dsPhieuNhap : null;
 $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
+$initBoSung = isset($dsXuatBoSung) && is_array($dsXuatBoSung) ? $dsXuatBoSung : null;
 ?>
 
 <style>
@@ -56,13 +58,14 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
         <div id="kpiValAll" class="text-2xl font-bold text-slate-900 mt-1 wms-tabular">0</div>
       </button>
 
-      <button type="button" onclick="filterByKpi('Chờ xác nhận')" id="kpiCardPending"
+      <button type="button" onclick="filterByKpi('PENDING_KPI')" id="kpiCardPending"
         class="text-left bg-white rounded-xl border border-slate-200 px-4 py-3 hover:border-amber-300 transition-all">
         <div class="flex items-center justify-between">
           <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-amber-500"></span>Chờ xác nhận
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span id="kpiLabelPending">Chờ xác nhận</span>
           </span>
-          <span class="text-[11px] text-amber-600 font-medium">Cần duyệt</span>
+          <span id="kpiSubPending" class="text-[11px] text-amber-600 font-medium">Cần duyệt</span>
         </div>
         <div id="kpiValPending" class="text-2xl font-bold text-amber-600 mt-1 wms-tabular">0</div>
       </button>
@@ -79,11 +82,12 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
         <div id="kpiValNext" class="text-2xl font-bold text-blue-600 mt-1 wms-tabular">0</div>
       </button>
 
-      <button type="button" onclick="filterByKpi('Đã hủy')" id="kpiCardCancel"
+      <button type="button" onclick="filterByKpi('CANCEL_KPI')" id="kpiCardCancel"
         class="text-left bg-white rounded-xl border border-slate-200 px-4 py-3 hover:border-rose-300 transition-all">
         <div class="flex items-center justify-between">
           <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-slate-400"></span>Đã hủy
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="kpiLabelCancel">Đã hủy</span>
           </span>
           <i class="fa-solid fa-ban text-slate-300 text-xs"></i>
         </div>
@@ -109,13 +113,19 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
             <span>Phiếu yêu cầu Xuất</span>
             <span id="badgeTabXuat" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums wms-tabular">0</span>
           </button>
+          <button type="button" id="tabBtnBoSung" onclick="switchMainTab('bosung')" role="tab" aria-selected="false"
+            class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+            <i class="fa-solid fa-file-circle-plus text-sm"></i>
+            <span>Phiếu yêu cầu Xuất bổ sung</span>
+            <span id="badgeTabBoSung" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums wms-tabular">0</span>
+          </button>
         </div>
         <span id="tableTitle" class="hidden">DANH SÁCH PHIẾU YÊU CẦU NHẬP KHO</span>
       </div>
 
       <!-- Hàng 2: Thanh lọc ngang (Nhóm hàng + Nhóm trạng thái + Dropdown trạng thái + Tìm kiếm) -->
       <div class="px-6 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div id="standardSegmentFilters" class="flex flex-wrap items-center gap-2.5">
           <!-- Segmented Control 1: Tất cả / Nguyên liệu / Thành phẩm -->
           <div class="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200/70">
             <button type="button" onclick="setGroupFilter('ALL')" id="segAll"
@@ -149,6 +159,11 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
               Tiến độ &amp; Đóng phiếu
             </button>
           </div>
+        </div>
+
+        <div id="boSungReadOnlyHint" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200/80 text-xs text-slate-600">
+          <i class="fa-solid fa-eye text-slate-400"></i>
+          <span>Chỉ xem danh sách đã import (Ban giám đốc phê duyệt)</span>
         </div>
 
         <div class="flex items-center gap-2.5 w-full lg:w-auto">
@@ -360,30 +375,36 @@ const state = {
   perPage: 10,
   data: {
     nhap: <?= json_encode($initNhap ?? []) ?>,
-    xuat: <?= json_encode($initXuat ?? []) ?>
+    xuat: <?= json_encode($initXuat ?? []) ?>,
+    bosung: <?= json_encode($initBoSung ?? []) ?>
   },
   loaded: {
     nhap: <?= $initNhap !== null ? 'true' : 'false' ?>,
-    xuat: <?= $initXuat !== null ? 'true' : 'false' ?>
+    xuat: <?= $initXuat !== null ? 'true' : 'false' ?>,
+    bosung: <?= $initBoSung !== null ? 'true' : 'false' ?>
   },
   currentDetail: null
 };
 
 const STATUS_DOT_MAP = {
   'Chờ xác nhận':             { dot: 'bg-amber-500',   text: 'text-amber-700' },
+  'Chờ duyệt':                { dot: 'bg-amber-500',   text: 'text-amber-700' },
   'Chờ kiểm định':            { dot: 'bg-amber-500',   text: 'text-amber-700' },
   'Chờ điều phối':            { dot: 'bg-amber-500',   text: 'text-amber-700' },
   'Đang điều phối':           { dot: 'bg-blue-600',    text: 'text-blue-700' },
   'Đã điều phối':             { dot: 'bg-blue-600',    text: 'text-blue-700' },
   'Đã kiểm định':             { dot: 'bg-emerald-600', text: 'text-emerald-700' },
   'Đã kiểm định - Đạt':       { dot: 'bg-emerald-600', text: 'text-emerald-700' },
+  'Đã duyệt':                 { dot: 'bg-emerald-600', text: 'text-emerald-700' },
   'Hoàn tất':                 { dot: 'bg-emerald-600', text: 'text-emerald-700' },
   'Đã kiểm định - Không đạt': { dot: 'bg-emerald-600', text: 'text-emerald-700' },
+  'Từ chối':                  { dot: 'bg-rose-500',    text: 'text-rose-600' },
   'Đã hủy':                   { dot: 'bg-slate-300',   text: 'text-slate-400 line-through' }
 };
 
 const STATUS_PRIORITY_MAP = {
   'Chờ xác nhận':             0,
+  'Chờ duyệt':                0,
   'Chờ kiểm định':            1,
   'Chờ điều phối':            1,
   'Đã kiểm định':             1,
@@ -391,7 +412,9 @@ const STATUS_PRIORITY_MAP = {
   'Đã kiểm định - Không đạt': 1,
   'Đang điều phối':           1,
   'Đã điều phối':             1,
+  'Đã duyệt':                 1,
   'Hoàn tất':                 2,
+  'Từ chối':                  2,
   'Đã hủy':                   2
 };
 
@@ -474,42 +497,58 @@ function switchMainTab(tab) {
 
   const btnNhap = document.getElementById('tabBtnNhap');
   const btnXuat = document.getElementById('tabBtnXuat');
+  const btnBoSung = document.getElementById('tabBtnBoSung');
   const badgeNhap = document.getElementById('badgeTabNhap');
   const badgeXuat = document.getElementById('badgeTabXuat');
+  const badgeBoSung = document.getElementById('badgeTabBoSung');
+  const stdFilters = document.getElementById('standardSegmentFilters');
+  const boSungHint = document.getElementById('boSungReadOnlyHint');
 
   const activeTabCls = 'px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
   const inactiveTabCls = 'px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
   const activeBadgeCls = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums wms-tabular';
   const inactiveBadgeCls = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums wms-tabular';
 
+  [
+    [btnNhap, badgeNhap, tab === 'nhap'],
+    [btnXuat, badgeXuat, tab === 'xuat'],
+    [btnBoSung, badgeBoSung, tab === 'bosung']
+  ].forEach(([btn, badge, isAct]) => {
+    if (!btn || !badge) return;
+    btn.className = isAct ? activeTabCls : inactiveTabCls;
+    btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    badge.className = isAct ? activeBadgeCls : inactiveBadgeCls;
+  });
+
   if (tab === 'nhap') {
-    btnNhap.className = activeTabCls;
-    btnNhap.setAttribute('aria-selected', 'true');
-    badgeNhap.className = activeBadgeCls;
-    btnXuat.className = inactiveTabCls;
-    btnXuat.setAttribute('aria-selected', 'false');
-    badgeXuat.className = inactiveBadgeCls;
+    if (stdFilters) stdFilters.classList.remove('hidden');
+    if (boSungHint) boSungHint.classList.add('hidden');
     document.getElementById('btnImportLabel').textContent = 'Import Excel Nhập kho';
     document.getElementById('tableTitle').textContent = 'DANH SÁCH PHIẾU YÊU CẦU NHẬP KHO';
+    document.getElementById('thColCode').textContent = 'Mã phiếu & Ngày lập';
+    document.getElementById('thColPartner').textContent = 'Đối tác / Đơn vị & Phân loại';
+    document.getElementById('thColQty').textContent = 'Số lượng';
     document.getElementById('thColDate').textContent = 'Ngày giao dự kiến';
     document.getElementById('thColStock').style.display = 'none';
+    document.getElementById('thColAction').style.display = '';
     document.getElementById('thColCode').className = 'py-3.5 pl-5 pr-2 w-[17%] whitespace-nowrap';
     document.getElementById('thColPartner').className = 'py-3.5 px-3 w-[33%]';
     document.getElementById('thColQty').className = 'py-3.5 pl-2 pr-4 w-[12%] text-right whitespace-nowrap';
     document.getElementById('thColDate').className = 'py-3.5 px-3 w-[13%] text-center whitespace-nowrap';
     document.getElementById('thColStatus').className = 'py-3.5 px-3 w-[17%] whitespace-nowrap';
     document.getElementById('thColAction').className = 'py-3.5 pl-2 pr-6 w-[8%] text-center whitespace-nowrap';
-  } else {
-    btnXuat.className = activeTabCls;
-    btnXuat.setAttribute('aria-selected', 'true');
-    badgeXuat.className = activeBadgeCls;
-    btnNhap.className = inactiveTabCls;
-    btnNhap.setAttribute('aria-selected', 'false');
-    badgeNhap.className = inactiveBadgeCls;
+    document.getElementById('filterKeyword').placeholder = 'Tìm mã phiếu, đối tác, chứng từ...';
+  } else if (tab === 'xuat') {
+    if (stdFilters) stdFilters.classList.remove('hidden');
+    if (boSungHint) boSungHint.classList.add('hidden');
     document.getElementById('btnImportLabel').textContent = 'Import Excel Xuất kho';
     document.getElementById('tableTitle').textContent = 'DANH SÁCH PHIẾU YÊU CẦU XUẤT KHO';
+    document.getElementById('thColCode').textContent = 'Mã phiếu & Ngày lập';
+    document.getElementById('thColPartner').textContent = 'Đối tác / Đơn vị & Phân loại';
+    document.getElementById('thColQty').textContent = 'Số lượng';
     document.getElementById('thColDate').textContent = 'Ngày yêu cầu';
     document.getElementById('thColStock').style.display = '';
+    document.getElementById('thColAction').style.display = '';
     document.getElementById('thColCode').className = 'py-3.5 pl-5 pr-2 w-[16%] whitespace-nowrap';
     document.getElementById('thColPartner').className = 'py-3.5 px-3 w-[26%]';
     document.getElementById('thColQty').className = 'py-3.5 pl-2 pr-4 w-[11%] text-right whitespace-nowrap';
@@ -517,6 +556,25 @@ function switchMainTab(tab) {
     document.getElementById('thColStock').className = 'py-3.5 px-3 w-[12%] whitespace-nowrap';
     document.getElementById('thColStatus').className = 'py-3.5 px-3 w-[16%] whitespace-nowrap';
     document.getElementById('thColAction').className = 'py-3.5 pl-2 pr-6 w-[8%] text-center whitespace-nowrap';
+    document.getElementById('filterKeyword').placeholder = 'Tìm mã phiếu, đối tác, chứng từ...';
+  } else {
+    // Tab Phiếu yêu cầu Xuất bổ sung (chỉ xem danh sách import, không cho thao tác)
+    if (stdFilters) stdFilters.classList.add('hidden');
+    if (boSungHint) boSungHint.classList.remove('hidden');
+    document.getElementById('btnImportLabel').textContent = 'Import Excel Xuất bổ sung';
+    document.getElementById('tableTitle').textContent = 'DANH SÁCH PHIẾU YÊU CẦU XUẤT BỔ SUNG';
+    document.getElementById('thColCode').textContent = 'Mã yêu cầu & Ngày lập';
+    document.getElementById('thColPartner').textContent = 'Phiếu xuất gốc & Lý do / Minh chứng';
+    document.getElementById('thColQty').textContent = 'SL bổ sung';
+    document.getElementById('thColDate').textContent = 'Người tiếp nhận';
+    document.getElementById('thColStock').style.display = 'none';
+    document.getElementById('thColAction').style.display = 'none';
+    document.getElementById('thColCode').className = 'py-3.5 pl-5 pr-2 w-[18%] whitespace-nowrap';
+    document.getElementById('thColPartner').className = 'py-3.5 px-3 w-[42%]';
+    document.getElementById('thColQty').className = 'py-3.5 pl-2 pr-4 w-[11%] text-right whitespace-nowrap';
+    document.getElementById('thColDate').className = 'py-3.5 px-3 w-[15%] text-center whitespace-nowrap';
+    document.getElementById('thColStatus').className = 'py-3.5 px-3 w-[14%] whitespace-nowrap';
+    document.getElementById('filterKeyword').placeholder = 'Tìm mã YC, mã PXK gốc, lý do, minh chứng...';
   }
 
   setGroupFilter('ALL');
@@ -529,6 +587,12 @@ function getStatusGroupsForTab() {
     return {
       pending: ['Chờ xác nhận', 'Chờ kiểm định'],
       progress: ['Đã kiểm định - Đạt', 'Đã kiểm định - Không đạt', 'Đang điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy']
+    };
+  }
+  if (state.tab === 'bosung') {
+    return {
+      pending: ['Chờ duyệt'],
+      progress: ['Đã duyệt', 'Từ chối']
     };
   }
   return {
@@ -581,8 +645,12 @@ function populateStatusDropdown() {
 
 function filterByKpi(target) {
   setStatusGroupFilter('ALL');
-  if (target === 'NEXT_STEP') {
-    state.status = state.tab === 'nhap' ? 'Chờ kiểm định' : 'Chờ điều phối';
+  if (target === 'PENDING_KPI') {
+    state.status = state.tab === 'bosung' ? 'Chờ duyệt' : 'Chờ xác nhận';
+  } else if (target === 'NEXT_STEP') {
+    state.status = state.tab === 'nhap' ? 'Chờ kiểm định' : (state.tab === 'xuat' ? 'Chờ điều phối' : 'Đã duyệt');
+  } else if (target === 'CANCEL_KPI') {
+    state.status = state.tab === 'bosung' ? 'Từ chối' : 'Đã hủy';
   } else {
     state.status = target;
   }
@@ -611,28 +679,47 @@ function resetFilters() {
 
 function renderAll() {
   const list = state.data[state.tab] || [];
-  const nextStatus = state.tab === 'nhap' ? 'Chờ kiểm định' : 'Chờ điều phối';
 
   // Cập nhật badge trên tab pill
   document.getElementById('badgeTabNhap').textContent = (state.data.nhap || []).length;
   document.getElementById('badgeTabXuat').textContent = (state.data.xuat || []).length;
+  const badgeBS = document.getElementById('badgeTabBoSung');
+  if (badgeBS) badgeBS.textContent = (state.data.bosung || []).length;
 
   // Cập nhật 4 thẻ KPI
-  document.getElementById('kpiLabelAll').textContent = state.tab === 'nhap' ? 'Tổng phiếu nhập' : 'Tổng phiếu xuất';
-  document.getElementById('kpiLabelNext').textContent = nextStatus;
-  document.getElementById('kpiSubNext').textContent = state.tab === 'nhap' ? 'Đã chuyển QC' : 'Sẵn sàng FEFO';
+  if (state.tab === 'bosung') {
+    document.getElementById('kpiLabelAll').textContent = 'Tổng YC xuất bổ sung';
+    document.getElementById('kpiLabelPending').textContent = 'Chờ duyệt';
+    document.getElementById('kpiSubPending').textContent = 'Chờ BGD duyệt';
+    document.getElementById('kpiLabelNext').textContent = 'Đã duyệt';
+    document.getElementById('kpiSubNext').textContent = 'BGD phê duyệt';
+    document.getElementById('kpiLabelCancel').textContent = 'Từ chối';
 
-  document.getElementById('kpiValAll').textContent = list.length;
-  document.getElementById('kpiValPending').textContent = list.filter(r => r.trangThai === 'Chờ xác nhận').length;
-  document.getElementById('kpiValNext').textContent = list.filter(r => r.trangThai === nextStatus).length;
-  document.getElementById('kpiValCancel').textContent = list.filter(r => r.trangThai === 'Đã hủy').length;
+    document.getElementById('kpiValAll').textContent = list.length;
+    document.getElementById('kpiValPending').textContent = list.filter(r => r.trangThai === 'Chờ duyệt').length;
+    document.getElementById('kpiValNext').textContent = list.filter(r => r.trangThai === 'Đã duyệt').length;
+    document.getElementById('kpiValCancel').textContent = list.filter(r => r.trangThai === 'Từ chối').length;
+  } else {
+    const nextStatus = state.tab === 'nhap' ? 'Chờ kiểm định' : 'Chờ điều phối';
+    document.getElementById('kpiLabelAll').textContent = state.tab === 'nhap' ? 'Tổng phiếu nhập' : 'Tổng phiếu xuất';
+    document.getElementById('kpiLabelPending').textContent = 'Chờ xác nhận';
+    document.getElementById('kpiSubPending').textContent = 'Cần duyệt';
+    document.getElementById('kpiLabelNext').textContent = nextStatus;
+    document.getElementById('kpiSubNext').textContent = state.tab === 'nhap' ? 'Đã chuyển QC' : 'Sẵn sàng FEFO';
+    document.getElementById('kpiLabelCancel').textContent = 'Đã hủy';
 
-  // Cập nhật số lượng theo nhóm hàng trên Segmented Control
-  const cntNL = list.filter(isNguyenLieuRow).length;
-  const cntTP = list.length - cntNL;
-  document.getElementById('cntGroupAll').textContent = list.length;
-  document.getElementById('cntGroupNL').textContent = cntNL;
-  document.getElementById('cntGroupTP').textContent = cntTP;
+    document.getElementById('kpiValAll').textContent = list.length;
+    document.getElementById('kpiValPending').textContent = list.filter(r => r.trangThai === 'Chờ xác nhận').length;
+    document.getElementById('kpiValNext').textContent = list.filter(r => r.trangThai === nextStatus).length;
+    document.getElementById('kpiValCancel').textContent = list.filter(r => r.trangThai === 'Đã hủy').length;
+
+    // Cập nhật số lượng theo nhóm hàng trên Segmented Control
+    const cntNL = list.filter(isNguyenLieuRow).length;
+    const cntTP = list.length - cntNL;
+    document.getElementById('cntGroupAll').textContent = list.length;
+    document.getElementById('cntGroupNL').textContent = cntNL;
+    document.getElementById('cntGroupTP').textContent = cntTP;
+  }
 
   renderTable();
 }
@@ -640,6 +727,74 @@ function renderAll() {
 function renderTable() {
   const raw = state.data[state.tab] || [];
   const groups = getStatusGroupsForTab();
+
+  if (state.tab === 'bosung') {
+    const filteredBS = raw.filter(row => {
+      if (state.status !== 'ALL' && row.trangThai !== state.status) return false;
+      if (state.keyword) {
+        const hay = [
+          row.maYeuCau, row.maPXKGoc, row.donViNhan,
+          row.nguoiYeuCau, row.tenNguoiYeuCau, row.lyDoYeuCau, row.minhChung
+        ].join(' ').toLowerCase();
+        if (!hay.includes(state.keyword)) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      const pa = STATUS_PRIORITY_MAP[a.trangThai] ?? 1;
+      const pb = STATUS_PRIORITY_MAP[b.trangThai] ?? 1;
+      if (pa !== pb) return pa - pb;
+      const da = String(a.ngayYeuCau || '');
+      const db = String(b.ngayYeuCau || '');
+      if (da !== db) return db.localeCompare(da);
+      return String(b.maYeuCau || '').localeCompare(String(a.maYeuCau || ''));
+    });
+
+    const totalPages = Math.max(1, Math.ceil(filteredBS.length / state.perPage));
+    if (state.page > totalPages) state.page = totalPages;
+    const start = (state.page - 1) * state.perPage;
+    const pageItems = filteredBS.slice(start, start + state.perPage);
+
+    const tbody = document.getElementById('tableBody');
+    if (pageItems.length === 0) {
+      tbody.innerHTML = `<tr>
+        <td colspan="5" class="py-12 text-center text-slate-400 text-xs">
+          Chưa có phiếu yêu cầu xuất bổ sung nào được import phù hợp với điều kiện lọc hiện tại.
+        </td>
+      </tr>`;
+    } else {
+      tbody.innerHTML = pageItems.map(row => {
+        const pxkGoc = row.maPXKGoc ? escapeHtml(row.maPXKGoc) : 'Không gắn PXK gốc';
+        const donVi = row.donViNhan ? ` · ${escapeHtml(row.donViNhan)}` : '';
+        const minhChung = row.minhChung
+          ? `<div class="text-[11px] text-slate-400 mt-0.5 truncate" title="${escapeHtml(row.minhChung)}"><i class="fa-solid fa-paperclip text-[10px] mr-1"></i>${escapeHtml(row.minhChung)}</div>`
+          : '';
+        return `<tr class="hover:bg-slate-50/70 transition-colors">
+          <td class="py-3.5 pl-5 pr-2 whitespace-nowrap align-top">
+            <div class="font-semibold text-slate-900 wms-tabular truncate">${escapeHtml(row.maYeuCau)}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Ngày YC: ${formatDateVN(row.ngayYeuCau)}</div>
+          </td>
+          <td class="py-3.5 px-3 align-top">
+            <div class="text-xs font-semibold text-slate-700 truncate">${pxkGoc}<span class="font-normal text-slate-500">${donVi}</span></div>
+            <div class="text-xs text-slate-600 mt-0.5 line-clamp-2" title="${escapeHtml(row.lyDoYeuCau || '')}">${escapeHtml(row.lyDoYeuCau || '—')}</div>
+            ${minhChung}
+          </td>
+          <td class="py-3.5 pl-2 pr-4 text-right whitespace-nowrap align-top">
+            <div class="font-semibold text-slate-900 wms-tabular">${formatQty(row.soLuongXuatBoSung)}</div>
+          </td>
+          <td class="py-3.5 px-3 text-center text-xs text-slate-700 whitespace-nowrap align-top">
+            <div class="font-medium text-slate-800 truncate">${escapeHtml(row.tenNguoiYeuCau || row.nguoiYeuCau || '—')}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(row.nguoiYeuCau || '')}</div>
+          </td>
+          <td class="py-3.5 px-3 whitespace-nowrap align-top">
+            ${renderStatusDot(row.trangThai)}
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    renderPagination(filteredBS.length, totalPages, start);
+    return;
+  }
   const filtered = raw.filter(row => {
     const isNL = isNguyenLieuRow(row);
     if (state.group === 'NL' && !isNL) return false;
@@ -1098,10 +1253,10 @@ const SAMPLE_TEMPLATES = {
 
 function openImportModal() {
   const sel = document.getElementById('importLoaiChungTu');
-  sel.value = state.tab === 'nhap' ? 'NHAP_NL' : 'XUAT_NL';
-  updateImportTemplateHint();
+  const defaultType = state.tab === 'nhap' ? 'NHAP_NL' : (state.tab === 'bosung' ? 'XUAT_BS' : 'XUAT_NL');
   document.getElementById('importForm').reset();
-  sel.value = state.tab === 'nhap' ? 'NHAP_NL' : 'XUAT_NL';
+  sel.value = defaultType;
+  updateImportTemplateHint();
   document.getElementById('selectedFileName').textContent = 'Nhấn để chọn file Excel (.xlsx) hoặc CSV (.csv)';
   const errBox = document.getElementById('importErrorBox');
   if (errBox) {
@@ -1173,6 +1328,8 @@ async function submitImportExcel(e) {
     const isImportXuat = loaiVal.startsWith('XUAT_');
     closeImportModal();
     if (loaiVal === 'XUAT_BS') {
+      state.loaded.bosung = false;
+      switchMainTab('bosung');
       return;
     }
     state.loaded.nhap = false;
@@ -1189,18 +1346,22 @@ async function submitImportExcel(e) {
 // Khởi chạy trang
 document.addEventListener('DOMContentLoaded', () => {
   switchMainTab(state.tab);
-  // Nạp ngầm tab còn lại để hiển thị chính xác tổng số trên cả 2 nút pill
-  const otherTab = state.tab === 'nhap' ? 'xuat' : 'nhap';
-  fetch(`${API_BASE}&action=getList&tab=${otherTab}`)
-    .then(r => r.json())
-    .then(j => {
-      if (j.success) {
-        state.data[otherTab] = j.data || [];
-        state.loaded[otherTab] = true;
-        document.getElementById('badgeTabNhap').textContent = (state.data.nhap || []).length;
-        document.getElementById('badgeTabXuat').textContent = (state.data.xuat || []).length;
-      }
-    })
-    .catch(() => {});
+  // Nạp ngầm các tab còn lại nếu chưa được truyền sẵn từ server
+  ['nhap', 'xuat', 'bosung'].forEach(t => {
+    if (t === state.tab || state.loaded[t]) return;
+    fetch(`${API_BASE}&action=getList&tab=${t}`)
+      .then(r => r.json())
+      .then(j => {
+        if (j.success) {
+          state.data[t] = j.data || [];
+          state.loaded[t] = true;
+          document.getElementById('badgeTabNhap').textContent = (state.data.nhap || []).length;
+          document.getElementById('badgeTabXuat').textContent = (state.data.xuat || []).length;
+          const badgeBS = document.getElementById('badgeTabBoSung');
+          if (badgeBS) badgeBS.textContent = (state.data.bosung || []).length;
+        }
+      })
+      .catch(() => {});
+  });
 });
 </script>

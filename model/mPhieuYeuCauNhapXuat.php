@@ -223,6 +223,42 @@ class mPhieuYeuCauNhapXuat {
     }
 
     /**
+     * Lấy danh sách Phiếu yêu cầu Xuất bổ sung đã import (chỉ xem tại UC 1.1; Ban giám đốc duyệt tại UC 4.3)
+     */
+    public function getDSYeuCauXuatBoSung(): array {
+        $sql = "
+            SELECT
+                yc.maYeuCau,
+                yc.maPXKGoc,
+                yc.ngayYeuCau,
+                yc.nguoiYeuCau,
+                COALESCE(nv.hoTen, yc.nguoiYeuCau) AS tenNguoiYeuCau,
+                yc.soLuongXuatBoSung,
+                yc.lyDoYeuCau,
+                yc.minhChung,
+                yc.trangThai,
+                pxk.donViNhan
+            FROM yeucauxuatbosung yc
+            LEFT JOIN nhanvien nv ON yc.nguoiYeuCau = nv.maNV
+            LEFT JOIN phieuxuatkho pxk ON yc.maPXKGoc = pxk.maPXK
+            ORDER BY
+                CASE yc.trangThai
+                    WHEN 'Chờ duyệt' THEN 0
+                    WHEN 'Đã duyệt' THEN 1
+                    ELSE 2
+                END ASC,
+                yc.ngayYeuCau DESC,
+                yc.maYeuCau DESC
+        ";
+        $rows = $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            $r['soLuongXuatBoSung'] = (float)$r['soLuongXuatBoSung'];
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
      * Map tồn kho khả dụng chuẩn FEFO từ View v_GoiYXuatKhoFEFO
      */
     private function getTonKhoKhaDungMap(): array {
