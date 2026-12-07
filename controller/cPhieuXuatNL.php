@@ -94,9 +94,12 @@ class cPhieuXuatNL {
                 throw new DomainException('Dữ liệu dòng xuất kho không đúng định dạng.');
             }
             $result = $this->model->insertPhieuXuatNL($maLenh, $nv, $actual, $reasons);
+            $remainNote = !empty($result['conKhoChuaXuat'])
+                ? ' Lệnh điều phối vẫn đang chờ ' . (int)$result['conKhoChuaXuat'] . ' kho khác hoàn tất phần còn lại.'
+                : '';
             $msg = $result['soLuongThieu'] > 0.00001
-                ? 'Đã lập phiếu ' . $result['maPXK'] . ' (xuất thiếu ' . number_format($result['soLuongThieu'], 2, ',', '.') . ') và tự động lập biên bản thiếu hàng.'
-                : 'Lập phiếu xuất thành công. Mã phiếu: ' . $result['maPXK'];
+                ? 'Đã lập phiếu ' . $result['maPXK'] . ' (xuất thiếu ' . number_format($result['soLuongThieu'], 2, ',', '.') . ') và tự động lập biên bản thiếu hàng.' . $remainNote
+                : 'Lập phiếu xuất thành công. Mã phiếu: ' . $result['maPXK'] . '.' . $remainNote;
             $_SESSION['phieuxuatnl_flash'] = ['type' => 'success', 'message' => $msg];
         } catch (DomainException $e) {
             $_SESSION['phieuxuatnl_flash'] = ['type' => 'error', 'message' => $e->getMessage()];

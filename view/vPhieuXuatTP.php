@@ -193,7 +193,9 @@ $renderPagination = function (
                         </tr>
                     <?php else: ?>
                         <?php foreach ($danhSachLenh as $row):
-                            $isChoXuat = in_array($row['trangThai'], ['Chờ xuất', 'Chờ xuất kho']);
+                            $daXuatKhoNay = !empty($row['maPXK']);
+                            $isChoXuat = in_array($row['trangThai'], ['Chờ xuất', 'Chờ xuất kho']) && !$daXuatKhoNay;
+                            $isChoKhoKhac = $daXuatKhoNay && in_array($row['trangThai'], ['Chờ xuất', 'Chờ xuất kho']);
                             $detailUrl = $buildPageUrl(['action' => 'detail', 'lenh' => $row['maLenh']]);
                         ?>
                             <tr onclick="window.location.href='<?= htmlspecialchars($detailUrl, ENT_QUOTES, 'UTF-8') ?>'"
@@ -227,6 +229,11 @@ $renderPagination = function (
                                             <span class="inline-flex items-center gap-1.5 font-semibold text-amber-700">
                                                 <span class="w-2 h-2 rounded-full bg-amber-500"></span>
                                                 Chờ xuất kho
+                                            </span>
+                                        <?php elseif ($isChoKhoKhac): ?>
+                                            <span class="inline-flex items-center gap-1.5 font-semibold text-sky-700">
+                                                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                                                Đã xuất (Chờ kho khác)
                                             </span>
                                         <?php else: ?>
                                             <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700">

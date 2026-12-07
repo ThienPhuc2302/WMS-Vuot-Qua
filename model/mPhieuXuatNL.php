@@ -49,14 +49,34 @@ class mPhieuXuatNL {
 
         $where = ["p.loaiYeuCau = 'Xuất nguyên liệu'"];
         $params = [];
+        $detailJoinFilter = '';
         if ($scope['scoped']) {
-            $where[] = 'l.maKho = :vt03Kho';
-            $params[':vt03Kho'] = $scope['maKho'];
+            $where[] = 'EXISTS (
+                SELECT 1
+                FROM chitietdieuphoixuat d_sc
+                JOIN vitrikho v_sc ON v_sc.maViTri = d_sc.maViTri
+                WHERE d_sc.maLenh = l.maLenh
+                  AND v_sc.maKho = :vt03KhoExist
+            )';
+            $params[':vt03KhoExist'] = $scope['maKho'];
+            $detailJoinFilter = ' AND v.maKho = :vt03KhoJoin';
+            $params[':vt03KhoJoin'] = $scope['maKho'];
         }
         $valid = ['Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)', 'Đã hủy'];
         if (in_array($status, $valid, true)) {
             $where[] = 'l.trangThai = :status';
             $params[':status'] = $status;
+            if ($scope['scoped'] && $status === 'Chờ xuất kho') {
+                // Kho của VT03 đã lập phiếu hoàn tất thì không hiện lại trong danh sách chờ xuất của kho đó
+                $where[] = "NOT EXISTS (
+                    SELECT 1
+                    FROM phieuxuatkho px_done
+                    WHERE px_done.maLenh = l.maLenh
+                      AND px_done.maKho = :vt03KhoNotDone
+                      AND px_done.trangThai = 'Hoàn tất'
+                )";
+                $params[':vt03KhoNotDone'] = $scope['maKho'];
+            }
         }
         if ($search !== '') {
             $where[] = '(l.maLenh LIKE :s1 OR l.maPhieuYeuCau LIKE :s2 OR p.xuongYeuCau LIKE :s3 OR k.tenKho LIKE :s4 OR n.tenNL LIKE :s5)';
@@ -68,14 +88,14 @@ class mPhieuXuatNL {
                 COUNT(DISTINCT v.maKho) AS soKhoNguon,
                 GROUP_CONCAT(DISTINCT ks.tenKho ORDER BY ks.tenKho SEPARATOR \' / \') AS cacKhoNguon,
                 GROUP_CONCAT(DISTINCT n.tenNL ORDER BY n.tenNL SEPARATOR \' \') AS cacNguyenLieu,
-                COALESCE(SUM(d.soLuongPhanBo), 0) AS tongPhanBo
+                COALESCE(SUM(CASE WHEN v.maViTri IS NOT NULL THEN d.soLuongPhanBo ELSE 0 END), 0) AS tongPhanBo
             FROM lenhdieuphoixuat l
             JOIN phieuyeucauxuat p ON p.maPhieuYeuCau = l.maPhieuYeuCau
             LEFT JOIN kho k ON k.maKho = l.maKho
             LEFT JOIN chitietdieuphoixuat d ON d.maLenh = l.maLenh
-            LEFT JOIN vitrikho v ON v.maViTri = d.maViTri
+            LEFT JOIN vitrikho v ON v.maViTri = d.maViTri' . $detailJoinFilter . '
             LEFT JOIN kho ks ON ks.maKho = v.maKho
-            LEFT JOIN longuyenlieu lo ON lo.maLoNL = d.maLoNL
+            LEFT JOIN longuyenlieu lo ON lo.maLoNL = d.maLoNL AND v.maViTri IS NOT NULL
             LEFT JOIN nguyenlieu n ON n.maNL = lo.maNL
             WHERE ' . implode(' AND ', $where) . '
             GROUP BY l.maLenh, l.maPhieuYeuCau, l.maKho, l.ngayDieuPhoi, l.trangThai,
@@ -101,9 +121,26 @@ class mPhieuXuatNL {
 
         $params = [':id' => $id];
         $whereScope = '';
+        $pxkKhoSelect = 'NULL AS maPXKKhoNay, NULL AS trangThaiPXKKhoNay';
         if ($scope['scoped']) {
-            $whereScope = ' AND l.maKho = :vt03Kho';
+            $whereScope = ' AND EXISTS (
+                SELECT 1
+                FROM chitietdieuphoixuat d_sc
+                JOIN vitrikho v_sc ON v_sc.maViTri = d_sc.maViTri
+                WHERE d_sc.maLenh = l.maLenh
+                  AND v_sc.maKho = :vt03Kho
+            )';
             $params[':vt03Kho'] = $scope['maKho'];
+            $pxkKhoSelect = "(SELECT pxk_k.maPXK
+                 FROM phieuxuatkho pxk_k
+                 WHERE pxk_k.maLenh = l.maLenh AND pxk_k.maKho = :vt03KhoPxk AND pxk_k.trangThai = 'Hoàn tất'
+                 ORDER BY pxk_k.ngayXuat DESC LIMIT 1) AS maPXKKhoNay,
+                (SELECT pxk_k2.trangThai
+                 FROM phieuxuatkho pxk_k2
+                 WHERE pxk_k2.maLenh = l.maLenh AND pxk_k2.maKho = :vt03KhoPxk2 AND pxk_k2.trangThai = 'Hoàn tất'
+                 ORDER BY pxk_k2.ngayXuat DESC LIMIT 1) AS trangThaiPXKKhoNay";
+            $params[':vt03KhoPxk'] = $scope['maKho'];
+            $params[':vt03KhoPxk2'] = $scope['maKho'];
         }
 
         $sql = 'SELECT l.*, p.xuongYeuCau AS donViYeuCau, p.lyDoXuat, p.nguoiYeuCau, k.tenKho,
@@ -111,17 +148,30 @@ class mPhieuXuatNL {
                  FROM chitietdieuphoixuat d2
                  JOIN vitrikho v2 ON v2.maViTri = d2.maViTri
                  JOIN kho ks ON ks.maKho = v2.maKho
-                 WHERE d2.maLenh = l.maLenh) AS cacKhoNguon,
+                 WHERE d2.maLenh = l.maLenh' . ($scope['scoped'] ? ' AND v2.maKho = :vt03KhoTen' : '') . ') AS cacKhoNguon,
+                (SELECT COUNT(DISTINCT v3.maKho)
+                 FROM chitietdieuphoixuat d3
+                 JOIN vitrikho v3 ON v3.maViTri = d3.maViTri
+                 WHERE d3.maLenh = l.maLenh) AS tongSoKhoTrongLenh,
+                ' . $pxkKhoSelect . ',
                 nv.hoTen AS tenNguoiDieuPhoi
             FROM lenhdieuphoixuat l
             JOIN phieuyeucauxuat p ON p.maPhieuYeuCau = l.maPhieuYeuCau
             LEFT JOIN kho k ON k.maKho = l.maKho
             LEFT JOIN nhanvien nv ON nv.maNV = l.nguoiDieuPhoi
             WHERE l.maLenh = :id AND p.loaiYeuCau = \'Xuất nguyên liệu\'' . $whereScope;
+        if ($scope['scoped']) {
+            $params[':vt03KhoTen'] = $scope['maKho'];
+        }
         $st = $this->conn->prepare($sql);
         $st->execute($params);
         $r = $st->fetch(PDO::FETCH_ASSOC);
-        return $r ?: null;
+        if (!$r) {
+            return null;
+        }
+        $r['daXuatKhoNay'] = $scope['scoped'] && !empty($r['maPXKKhoNay']);
+        $r['khoDangThaoTac'] = $scope['scoped'] ? $scope['maKho'] : null;
+        return $r;
     }
 
     public function selectDanhSachChiTietXuat(string $id): array {
@@ -131,13 +181,16 @@ class mPhieuXuatNL {
         }
 
         $params = [':id' => $id];
-        $joinScope = '';
         $whereScope = '';
+        $pxkKhoCond = '';
         if ($scope['scoped']) {
-            $joinScope = ' JOIN lenhdieuphoixuat ldp_sc ON ldp_sc.maLenh = d.maLenh';
-            $whereScope = ' AND ldp_sc.maKho = :vt03Kho';
+            $whereScope = ' AND v.maKho = :vt03Kho';
+            $pxkKhoCond = ' AND p2.maKho = :vt03KhoPx2';
             $params[':vt03Kho'] = $scope['maKho'];
+            $params[':vt03KhoPx2'] = $scope['maKho'];
+            $params[':vt03KhoPx3'] = $scope['maKho'];
         }
+        $pxkKhoCond3 = $scope['scoped'] ? ' AND p3.maKho = :vt03KhoPx3' : '';
 
         $sql = "SELECT d.maChiTiet, d.maLoNL AS maLo, d.maViTri, d.soLuongPhanBo AS soLuongDuKien,
                 n.maNL, n.tenNL, n.donViTinh, l.hanSuDung, l.trangThai AS trangThaiLo,
@@ -148,7 +201,7 @@ class mPhieuXuatNL {
                     FROM chitietphieuxuat c2
                     JOIN phieuxuatkho p2 ON p2.maPXK = c2.maPXK
                     WHERE p2.maLenh = d.maLenh
-                      AND p2.trangThai = 'Hoàn tất'
+                      AND p2.trangThai = 'Hoàn tất'{$pxkKhoCond}
                       AND c2.maLoNL = d.maLoNL
                       AND c2.maViTri = d.maViTri
                 ) AS soLuongThucXuat,
@@ -157,11 +210,11 @@ class mPhieuXuatNL {
                     FROM chitietphieuxuat c3
                     JOIN phieuxuatkho p3 ON p3.maPXK = c3.maPXK
                     WHERE p3.maLenh = d.maLenh
-                      AND p3.trangThai = 'Hoàn tất'
+                      AND p3.trangThai = 'Hoàn tất'{$pxkKhoCond3}
                       AND c3.maLoNL = d.maLoNL
                       AND c3.maViTri = d.maViTri
                 ) AS lyDoDong
-            FROM chitietdieuphoixuat d{$joinScope}
+            FROM chitietdieuphoixuat d
             JOIN longuyenlieu l ON l.maLoNL = d.maLoNL
             JOIN nguyenlieu n ON n.maNL = l.maNL
             JOIN vitrikho v ON v.maViTri = d.maViTri
@@ -188,11 +241,11 @@ class mPhieuXuatNL {
         }
         if ($status === 'Hoàn tất') {
             $where[] = 'x.trangThai = :status';
-            $where[] = "l.trangThai = 'Hoàn tất xuất kho'";
+            $where[] = 'NOT EXISTS (SELECT 1 FROM chitietphieuxuat cx WHERE cx.maPXK = x.maPXK AND cx.soLuongThucXuat + 0.00001 < cx.soLuongDuKien)';
             $params[':status'] = $status;
         } elseif ($status === 'Hoàn tất xuất kho (Thiếu hàng)') {
             $where[] = 'x.trangThai = :status';
-            $where[] = "l.trangThai = 'Hoàn tất xuất kho (Thiếu hàng)'";
+            $where[] = 'EXISTS (SELECT 1 FROM chitietphieuxuat cx WHERE cx.maPXK = x.maPXK AND cx.soLuongThucXuat + 0.00001 < cx.soLuongDuKien)';
             $params[':status'] = 'Hoàn tất';
         } elseif ($status === 'Đã hủy') {
             $where[] = 'x.trangThai = :status';
@@ -251,39 +304,69 @@ class mPhieuXuatNL {
                 throw new DomainException('Không tìm thấy lệnh điều phối xuất nguyên liệu.');
             }
             $scope = $this->resolveVt03WarehouseScope();
-            if ($scope['scoped'] && ($scope['maKho'] === null || $order['maKho'] !== $scope['maKho'])) {
-                throw new DomainException('Lệnh điều phối này không thuộc kho được phân công cho bạn.');
+            if ($scope['scoped'] && $scope['maKho'] === null) {
+                throw new DomainException('Tài khoản nhân viên kho chưa được phân công kho phụ trách.');
             }
             if ($order['trangThai'] !== 'Chờ xuất kho') {
                 throw new DomainException('Lệnh này đã được xử lý hoặc không còn ở trạng thái Chờ xuất kho.');
             }
 
-            $st = $this->conn->prepare("SELECT maPXK
-                FROM phieuxuatkho
-                WHERE maLenh = :id AND trangThai = 'Hoàn tất'
-                LIMIT 1 FOR UPDATE");
-            $st->execute([':id' => $id]);
-            if ($st->fetchColumn()) {
-                throw new DomainException('Lệnh đã có phiếu xuất hoàn tất, không thể lập trùng.');
-            }
+            if ($scope['scoped']) {
+                $targetKho = $scope['maKho'];
+                $st = $this->conn->prepare("SELECT maPXK
+                    FROM phieuxuatkho
+                    WHERE maLenh = :id AND maKho = :kho AND trangThai = 'Hoàn tất'
+                    LIMIT 1 FOR UPDATE");
+                $st->execute([':id' => $id, ':kho' => $targetKho]);
+                if ($st->fetchColumn()) {
+                    throw new DomainException('Kho của bạn đã lập phiếu xuất hoàn tất cho lệnh này, không thể lập trùng.');
+                }
 
-            $st = $this->conn->prepare('SELECT d.maChiTiet, d.maLoNL, d.maViTri, d.soLuongPhanBo,
-                    l.maNL, l.hanSuDung, l.trangThaiKiemDinh, l.trangThai AS trangThaiLo,
-                    n.tenNL, n.donViTinh,
-                    v.maKho, v.trangThaiChuaHang, k.trangThai AS trangThaiKho,
-                    t.maTonKho, t.slTon, t.soLuongTamGiu, t.trangThai AS trangThaiTonKho
-                FROM chitietdieuphoixuat d
-                JOIN longuyenlieu l ON l.maLoNL = d.maLoNL
-                JOIN nguyenlieu n ON n.maNL = l.maNL
-                JOIN vitrikho v ON v.maViTri = d.maViTri
-                JOIN kho k ON k.maKho = v.maKho
-                LEFT JOIN tonkho t ON t.maLoNL = d.maLoNL AND t.maViTri = d.maViTri
-                WHERE d.maLenh = :id
-                ORDER BY d.maChiTiet FOR UPDATE');
-            $st->execute([':id' => $id]);
-            $lines = $st->fetchAll(PDO::FETCH_ASSOC);
-            if (!$lines) {
-                throw new DomainException('Lệnh điều phối chưa có dòng phân bổ nguyên liệu.');
+                $st = $this->conn->prepare('SELECT d.maChiTiet, d.maLoNL, d.maViTri, d.soLuongPhanBo,
+                        l.maNL, l.hanSuDung, l.trangThaiKiemDinh, l.trangThai AS trangThaiLo,
+                        n.tenNL, n.donViTinh,
+                        v.maKho, v.trangThaiChuaHang, k.trangThai AS trangThaiKho,
+                        t.maTonKho, t.slTon, t.soLuongTamGiu, t.trangThai AS trangThaiTonKho
+                    FROM chitietdieuphoixuat d
+                    JOIN longuyenlieu l ON l.maLoNL = d.maLoNL
+                    JOIN nguyenlieu n ON n.maNL = l.maNL
+                    JOIN vitrikho v ON v.maViTri = d.maViTri
+                    JOIN kho k ON k.maKho = v.maKho
+                    LEFT JOIN tonkho t ON t.maLoNL = d.maLoNL AND t.maViTri = d.maViTri
+                    WHERE d.maLenh = :id AND v.maKho = :kho
+                    ORDER BY d.maChiTiet FOR UPDATE');
+                $st->execute([':id' => $id, ':kho' => $targetKho]);
+                $lines = $st->fetchAll(PDO::FETCH_ASSOC);
+                if (!$lines) {
+                    throw new DomainException('Lệnh điều phối này không có dòng nguyên liệu nào thuộc kho được phân công cho bạn.');
+                }
+            } else {
+                // Vai trò không bị giới hạn 1 kho: chỉ lấy các dòng thuộc kho chưa lập phiếu hoàn tất
+                $st = $this->conn->prepare("SELECT d.maChiTiet, d.maLoNL, d.maViTri, d.soLuongPhanBo,
+                        l.maNL, l.hanSuDung, l.trangThaiKiemDinh, l.trangThai AS trangThaiLo,
+                        n.tenNL, n.donViTinh,
+                        v.maKho, v.trangThaiChuaHang, k.trangThai AS trangThaiKho,
+                        t.maTonKho, t.slTon, t.soLuongTamGiu, t.trangThai AS trangThaiTonKho
+                    FROM chitietdieuphoixuat d
+                    JOIN longuyenlieu l ON l.maLoNL = d.maLoNL
+                    JOIN nguyenlieu n ON n.maNL = l.maNL
+                    JOIN vitrikho v ON v.maViTri = d.maViTri
+                    JOIN kho k ON k.maKho = v.maKho
+                    LEFT JOIN tonkho t ON t.maLoNL = d.maLoNL AND t.maViTri = d.maViTri
+                    WHERE d.maLenh = :id
+                      AND NOT EXISTS (
+                          SELECT 1 FROM phieuxuatkho px_done
+                          WHERE px_done.maLenh = d.maLenh
+                            AND px_done.maKho = v.maKho
+                            AND px_done.trangThai = 'Hoàn tất'
+                      )
+                    ORDER BY d.maChiTiet FOR UPDATE");
+                $st->execute([':id' => $id]);
+                $lines = $st->fetchAll(PDO::FETCH_ASSOC);
+                if (!$lines) {
+                    throw new DomainException('Lệnh đã có phiếu xuất hoàn tất cho tất cả các kho, không thể lập trùng.');
+                }
+                $targetKho = $lines[0]['maKho'] ?? $order['maKho'];
             }
 
             // Chặn gửi thêm mã dòng không thuộc lệnh
@@ -395,7 +478,7 @@ class mPhieuXuatNL {
             $st->execute([
                 ':px'     => $maPXK,
                 ':lenh'   => $id,
-                ':kho'    => $order['maKho'],
+                ':kho'    => $targetKho,
                 ':donvi'  => $order['xuongYeuCau'],
                 ':nv'     => $nv,
                 ':total'  => $totalActual,
@@ -479,17 +562,46 @@ class mPhieuXuatNL {
                 WHERE l.maLoNL IN (SELECT DISTINCT d.maLoNL FROM chitietdieuphoixuat d WHERE d.maLenh = :id)")
                 ->execute([':id' => $id]);
 
-            $status = $totalShort > 0.00001 ? 'Hoàn tất xuất kho (Thiếu hàng)' : 'Hoàn tất xuất kho';
-            $st = $this->conn->prepare("UPDATE lenhdieuphoixuat
-                SET trangThai = :s
-                WHERE maLenh = :id AND trangThai = 'Chờ xuất kho'");
-            $st->execute([':s' => $status, ':id' => $id]);
-            if ($st->rowCount() !== 1) {
-                throw new DomainException('Trạng thái lệnh điều phối vừa thay đổi; hãy tải lại trang.');
-            }
+            $stRemain = $this->conn->prepare("SELECT COUNT(DISTINCT v.maKho)
+                FROM chitietdieuphoixuat d
+                JOIN vitrikho v ON v.maViTri = d.maViTri
+                WHERE d.maLenh = :id
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM phieuxuatkho px
+                      WHERE px.maLenh = d.maLenh
+                        AND px.maKho = v.maKho
+                        AND px.trangThai = 'Hoàn tất'
+                  )");
+            $stRemain->execute([':id' => $id]);
+            $remainingWarehouses = (int)$stRemain->fetchColumn();
 
-            $this->conn->prepare("UPDATE phieuyeucauxuat SET trangThai = 'Hoàn tất' WHERE maPhieuYeuCau = :pyc")
-                ->execute([':pyc' => $order['maPhieuYeuCau']]);
+            if ($remainingWarehouses === 0 || !$scope['scoped']) {
+                $stAnyShort = $this->conn->prepare("SELECT 1
+                    FROM chitietphieuxuat c
+                    JOIN phieuxuatkho p ON p.maPXK = c.maPXK
+                    WHERE p.maLenh = :id
+                      AND p.trangThai = 'Hoàn tất'
+                      AND c.soLuongThucXuat + 0.00001 < c.soLuongDuKien
+                    LIMIT 1");
+                $stAnyShort->execute([':id' => $id]);
+                $hasAnyShortage = (bool)$stAnyShort->fetchColumn() || ($totalShort > 0.00001);
+
+                $status = $hasAnyShortage ? 'Hoàn tất xuất kho (Thiếu hàng)' : 'Hoàn tất xuất kho';
+                $st = $this->conn->prepare("UPDATE lenhdieuphoixuat
+                    SET trangThai = :s
+                    WHERE maLenh = :id AND trangThai = 'Chờ xuất kho'");
+                $st->execute([':s' => $status, ':id' => $id]);
+                if ($st->rowCount() !== 1) {
+                    throw new DomainException('Trạng thái lệnh điều phối vừa thay đổi; hãy tải lại trang.');
+                }
+
+                $this->conn->prepare("UPDATE phieuyeucauxuat SET trangThai = 'Hoàn tất' WHERE maPhieuYeuCau = :pyc")
+                    ->execute([':pyc' => $order['maPhieuYeuCau']]);
+            } else {
+                // Còn kho khác trong cùng lệnh điều phối chưa lập phiếu xuất
+                $status = 'Chờ xuất kho';
+            }
 
             if ($totalShort > 0.00001) {
                 $st = $this->conn->prepare('INSERT INTO bienbanthieuhang (maBienBan, maPXK, ngayLap, nguoiLap, noiDung, soLuongThieu, lyDoThieu)
@@ -498,7 +610,7 @@ class mPhieuXuatNL {
                     ':bb'     => 'BBTH_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(4))),
                     ':px'     => $maPXK,
                     ':nv'     => $nv,
-                    ':body'   => 'Ghi nhận thiếu hàng khi xuất nguyên liệu theo lệnh ' . $id . '.',
+                    ':body'   => 'Ghi nhận thiếu hàng khi xuất nguyên liệu theo lệnh ' . $id . ' tại kho ' . $targetKho . '.',
                     ':qty'    => $totalShort,
                     ':reason' => $summary ?: 'Xuất thiếu theo thực tế kiểm đếm tại kho',
                 ]);
@@ -506,10 +618,11 @@ class mPhieuXuatNL {
 
             $this->conn->commit();
             return [
-                'maPXK'        => $maPXK,
-                'tongThucXuat' => $totalActual,
-                'soLuongThieu' => $totalShort,
-                'trangThai'    => $status,
+                'maPXK'               => $maPXK,
+                'tongThucXuat'        => $totalActual,
+                'soLuongThieu'        => $totalShort,
+                'trangThai'           => $status,
+                'conKhoChuaXuat'      => ($scope['scoped'] ? $remainingWarehouses : 0),
             ];
         } catch (Throwable $e) {
             if ($this->conn->inTransaction()) {

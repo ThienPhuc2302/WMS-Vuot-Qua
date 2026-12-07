@@ -110,27 +110,64 @@ class mPhieuXuatTP {
             "k.loaiKho = 'Kho Thành phẩm'",
             "p.loaiYeuCau = 'Xuất thành phẩm'"
         ];
+        $assignedKho = null;
 
         if (!empty($maNV) && $this->isNhanVienKhoVt03($maNV)) {
             $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
             if ($assignedKho === null) {
-                return ['empty' => true, 'whereSql' => '1 = 0', 'params' => []];
+                return ['empty' => true, 'whereSql' => '1 = 0', 'params' => [], 'assignedKho' => null];
             }
-            $where[] = "l.maKho = :assignedKho";
+            $where[] = "EXISTS (
+                SELECT 1
+                FROM chitietdieuphoixuat ct_sc
+                INNER JOIN vitrikho vk_sc ON ct_sc.maViTri = vk_sc.maViTri
+                WHERE ct_sc.maLenh = l.maLenh
+                  AND vk_sc.maKho = :assignedKho
+            )";
             $params[':assignedKho'] = $assignedKho;
         }
 
         if ($trangThaiFilter === 'CHO_XUAT') {
             $where[] = "l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')";
+            if ($assignedKho !== null) {
+                $where[] = "NOT EXISTS (
+                    SELECT 1
+                    FROM phieuxuatkho px_done
+                    WHERE px_done.maLenh = l.maLenh
+                      AND px_done.maKho = :assignedKhoNotDone
+                      AND px_done.trangThai = 'Hoàn tất'
+                )";
+                $params[':assignedKhoNotDone'] = $assignedKho;
+            }
         } elseif ($trangThaiFilter === 'DA_HOAN_TAT') {
-            $where[] = "l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)')";
+            if ($assignedKho !== null) {
+                $where[] = "(
+                    l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)')
+                    OR EXISTS (
+                        SELECT 1
+                        FROM phieuxuatkho px_done
+                        WHERE px_done.maLenh = l.maLenh
+                          AND px_done.maKho = :assignedKhoDone
+                          AND px_done.trangThai = 'Hoàn tất'
+                    )
+                )";
+                $params[':assignedKhoDone'] = $assignedKho;
+            } else {
+                $where[] = "l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)')";
+            }
         } elseif (!empty($trangThaiFilter) && $trangThaiFilter !== 'ALL') {
             $where[] = "l.trangThai = :trangThai";
             $params[':trangThai'] = trim($trangThaiFilter);
         }
 
         if (!empty($maKhoFilter)) {
-            $where[] = "l.maKho = :maKho";
+            $where[] = "EXISTS (
+                SELECT 1
+                FROM chitietdieuphoixuat ct_kf
+                INNER JOIN vitrikho vk_kf ON ct_kf.maViTri = vk_kf.maViTri
+                WHERE ct_kf.maLenh = l.maLenh
+                  AND vk_kf.maKho = :maKho
+            )";
             $params[':maKho'] = trim($maKhoFilter);
         }
 
@@ -160,9 +197,10 @@ class mPhieuXuatTP {
         }
 
         return [
-            'empty'    => false,
-            'whereSql' => implode(' AND ', $where),
-            'params'   => $params
+            'empty'       => false,
+            'whereSql'    => implode(' AND ', $where),
+            'params'      => $params,
+            'assignedKho' => $assignedKho
         ];
     }
 
@@ -203,18 +241,37 @@ class mPhieuXuatTP {
             }
             $whereSql = $filter['whereSql'];
             $params = $filter['params'];
+            $assignedKho = $filter['assignedKho'] ?? null;
 
             $limitSql = '';
             if ($limit !== null && (int)$limit > 0) {
                 $limitSql = " LIMIT :limit OFFSET :offset";
             }
 
+            $ctKhoJoin = '';
+            $pxkJoinCond = "l.maLenh = pxk.maLenh AND pxk.trangThai = 'Hoàn tất'";
+            $tenKhoSelect = "COALESCE(GROUP_CONCAT(DISTINCT k_vt.tenKho ORDER BY k_vt.tenKho SEPARATOR ' / '), k.tenKho) AS tenKho";
+            $maKhoSelect = "l.maKho";
+            $soDongSelect = "COUNT(DISTINCT ct.maChiTiet) AS soDongPhanBo";
+            $tongPhanBoSelect = "COALESCE(SUM(ct.soLuongPhanBo), 0) AS tongSoLuongPhanBo";
+            if ($assignedKho !== null) {
+                $ctKhoJoin = " AND vk_ct.maKho = :assignedKhoCt";
+                $pxkJoinCond = "l.maLenh = pxk.maLenh AND pxk.maKho = :assignedKhoPxk AND pxk.trangThai = 'Hoàn tất'";
+                $tenKhoSelect = "COALESCE(MAX(k_vt.tenKho), k.tenKho) AS tenKho";
+                $maKhoSelect = ":assignedKhoOut AS maKho";
+                $soDongSelect = "COUNT(DISTINCT CASE WHEN vk_ct.maViTri IS NOT NULL THEN ct.maChiTiet END) AS soDongPhanBo";
+                $tongPhanBoSelect = "COALESCE(SUM(CASE WHEN vk_ct.maViTri IS NOT NULL THEN ct.soLuongPhanBo ELSE 0 END), 0) AS tongSoLuongPhanBo";
+                $params[':assignedKhoCt'] = $assignedKho;
+                $params[':assignedKhoPxk'] = $assignedKho;
+                $params[':assignedKhoOut'] = $assignedKho;
+            }
+
             $sql = "
                 SELECT 
                     l.maLenh,
                     l.maPhieuYeuCau,
-                    l.maKho,
-                    k.tenKho,
+                    {$maKhoSelect},
+                    {$tenKhoSelect},
                     k.loaiKho,
                     l.ngayDieuPhoi,
                     l.nguoiDieuPhoi,
@@ -226,27 +283,29 @@ class mPhieuXuatTP {
                     p.lyDoXuat,
                     p.ngayYeuCau,
                     p.tongSoLuong AS tongSoLuongYeuCau,
-                    COUNT(ct.maChiTiet) AS soDongPhanBo,
-                    COALESCE(SUM(ct.soLuongPhanBo), 0) AS tongSoLuongPhanBo,
-                    GROUP_CONCAT(DISTINCT CONCAT(tp.tenTP, ' (Lô: ', ct.maLoTP, ' - ', FORMAT(ct.soLuongPhanBo, 0), ' ', tp.donViTinh, ')') SEPARATOR '; ') AS tomTatMatHang,
-                    pxk.maPXK,
-                    pxk.ngayXuat AS ngayXuatThucTe,
-                    COALESCE(nv_pxk.hoTen, pxk.nguoiLap) AS nguoiXuat,
-                    pxk.lyDoChenhLech AS ghiChuPhieuXuat
+                    {$soDongSelect},
+                    {$tongPhanBoSelect},
+                    GROUP_CONCAT(DISTINCT CASE WHEN vk_ct.maViTri IS NOT NULL THEN CONCAT(tp.tenTP, ' (Lô: ', ct.maLoTP, ' - ', FORMAT(ct.soLuongPhanBo, 0), ' ', tp.donViTinh, ')') END SEPARATOR '; ') AS tomTatMatHang,
+                    MAX(pxk.maPXK) AS maPXK,
+                    MAX(pxk.ngayXuat) AS ngayXuatThucTe,
+                    MAX(COALESCE(nv_pxk.hoTen, pxk.nguoiLap)) AS nguoiXuat,
+                    MAX(pxk.lyDoChenhLech) AS ghiChuPhieuXuat
                 FROM lenhdieuphoixuat l
                 INNER JOIN kho k ON l.maKho = k.maKho
                 INNER JOIN phieuyeucauxuat p ON l.maPhieuYeuCau = p.maPhieuYeuCau
                 LEFT JOIN nhanvien nv ON l.nguoiDieuPhoi = nv.maNV
                 LEFT JOIN chitietdieuphoixuat ct ON l.maLenh = ct.maLenh
-                LEFT JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
+                LEFT JOIN vitrikho vk_ct ON ct.maViTri = vk_ct.maViTri{$ctKhoJoin}
+                LEFT JOIN kho k_vt ON vk_ct.maKho = k_vt.maKho
+                LEFT JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP AND vk_ct.maViTri IS NOT NULL
                 LEFT JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                LEFT JOIN phieuxuatkho pxk ON l.maLenh = pxk.maLenh
+                LEFT JOIN phieuxuatkho pxk ON {$pxkJoinCond}
                 LEFT JOIN nhanvien nv_pxk ON pxk.nguoiLap = nv_pxk.maNV
                 WHERE {$whereSql}
                 GROUP BY l.maLenh
                 ORDER BY 
                     CASE 
-                        WHEN l.trangThai IN ('Chờ xuất', 'Chờ xuất kho') THEN 0 
+                        WHEN l.trangThai IN ('Chờ xuất', 'Chờ xuất kho') AND MAX(pxk.maPXK) IS NULL THEN 0 
                         ELSE 1 
                     END ASC,
                     l.ngayDieuPhoi DESC,
@@ -457,16 +516,57 @@ class mPhieuXuatTP {
             }
 
             // Kiểm tra kho của lệnh có thuộc kho được phân công cho Nhân viên kho thành phẩm không
+            $isVt03 = (!empty($maNV) && $this->isNhanVienKhoVt03($maNV));
+            $assignedKho = $isVt03 ? $this->getMaKhoPhanCongCuaNhanVien($maNV) : null;
             $isKhoDuocPhanCong = (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') === 'kho thành phẩm');
-            if ($isKhoDuocPhanCong && !empty($maNV) && $this->isNhanVienKhoVt03($maNV)) {
-                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
-                $isKhoDuocPhanCong = ($assignedKho !== null && $lenh['maKho'] === $assignedKho);
-            }
-            $lenh['isKhoDuocPhanCong'] = $isKhoDuocPhanCong;
-            $lenh['isChoXuat'] = in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho'], true);
-            $lenh['isDaHoanTat'] = in_array($lenh['trangThai'], ['Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'], true);
 
-            // Lấy chi tiết phân bổ theo từng Lô – Vị trí
+            if ($isKhoDuocPhanCong && $isVt03) {
+                if ($assignedKho === null) {
+                    $isKhoDuocPhanCong = false;
+                } else {
+                    $stmtCheckKho = $this->conn->prepare("
+                        SELECT k_vt.tenKho
+                        FROM chitietdieuphoixuat ct
+                        INNER JOIN vitrikho vk ON ct.maViTri = vk.maViTri
+                        INNER JOIN kho k_vt ON vk.maKho = k_vt.maKho
+                        WHERE ct.maLenh = :maLenh AND vk.maKho = :assignedKho
+                        LIMIT 1
+                    ");
+                    $stmtCheckKho->execute([':maLenh' => $maLenh, ':assignedKho' => $assignedKho]);
+                    $tenKhoAssigned = $stmtCheckKho->fetchColumn();
+                    $isKhoDuocPhanCong = ($tenKhoAssigned !== false);
+                    if ($isKhoDuocPhanCong) {
+                        $lenh['maKho'] = $assignedKho;
+                        $lenh['tenKho'] = $tenKhoAssigned;
+
+                        // Nạp đúng Phiếu xuất kho của kho được phân công (nếu kho này đã xuất)
+                        $stmtPxkKho = $this->conn->prepare("
+                            SELECT pxk.maPXK, pxk.ngayXuat AS ngayXuatThucTe,
+                                   COALESCE(nv_pxk.hoTen, pxk.nguoiLap) AS nguoiXuat,
+                                   pxk.lyDoChenhLech AS ghiChuPhieuXuat
+                            FROM phieuxuatkho pxk
+                            LEFT JOIN nhanvien nv_pxk ON pxk.nguoiLap = nv_pxk.maNV
+                            WHERE pxk.maLenh = :maLenh AND pxk.maKho = :assignedKho AND pxk.trangThai = 'Hoàn tất'
+                            ORDER BY pxk.ngayXuat DESC
+                            LIMIT 1
+                        ");
+                        $stmtPxkKho->execute([':maLenh' => $maLenh, ':assignedKho' => $assignedKho]);
+                        $pxkKho = $stmtPxkKho->fetch(PDO::FETCH_ASSOC);
+                        $lenh['maPXK'] = $pxkKho['maPXK'] ?? null;
+                        $lenh['ngayXuatThucTe'] = $pxkKho['ngayXuatThucTe'] ?? null;
+                        $lenh['nguoiXuat'] = $pxkKho['nguoiXuat'] ?? null;
+                        $lenh['ghiChuPhieuXuat'] = $pxkKho['ghiChuPhieuXuat'] ?? null;
+                    }
+                }
+            }
+            $daXuatKhoNay = ($isVt03 && !empty($lenh['maPXK']));
+            $lenh['daXuatKhoNay'] = $daXuatKhoNay;
+            $lenh['isKhoDuocPhanCong'] = $isKhoDuocPhanCong;
+            $lenh['isChoXuat'] = in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho'], true) && !$daXuatKhoNay;
+            $lenh['isDaHoanTat'] = !$lenh['isChoXuat'] && ($daXuatKhoNay || in_array($lenh['trangThai'], ['Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'], true));
+
+            // Lấy chi tiết phân bổ theo từng Lô – Vị trí (VT03 chỉ lấy các dòng thuộc kho mình phụ trách)
+            $whereKhoCT = ($isVt03 && $assignedKho !== null) ? " AND vk.maKho = :assignedKhoCT" : "";
             $sqlCT = "
                 SELECT 
                     ct.maChiTiet,
@@ -504,11 +604,15 @@ class mPhieuXuatTP {
                 INNER JOIN vitrikho vk ON ct.maViTri = vk.maViTri
                 INNER JOIN kho k_vt ON vk.maKho = k_vt.maKho
                 LEFT JOIN tonkho tk ON (tk.maLoTP = ct.maLoTP AND tk.maViTri = ct.maViTri)
-                WHERE ct.maLenh = :maLenh
+                WHERE ct.maLenh = :maLenh{$whereKhoCT}
                 ORDER BY lotp.hanSuDung ASC, ct.maChiTiet ASC
             ";
             $stmtCT = $this->conn->prepare($sqlCT);
-            $stmtCT->execute([':maLenh' => $maLenh]);
+            $ctParams = [':maLenh' => $maLenh];
+            if ($isVt03 && $assignedKho !== null) {
+                $ctParams[':assignedKhoCT'] = $assignedKho;
+            }
+            $stmtCT->execute($ctParams);
             $rows = $stmtCT->fetchAll(PDO::FETCH_ASSOC);
 
             $chiTiet = [];
@@ -682,16 +786,15 @@ class mPhieuXuatTP {
                     'message'   => "Từ chối truy cập: Lệnh '{$maLenh}' thuộc '{$lenh['tenKho']}' ({$lenh['loaiKho']}), không phải lệnh xuất Kho thành phẩm!"
                 ];
             }
-            if ($this->isNhanVienKhoVt03($maNV)) {
-                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
-                if ($assignedKho === null || $lenh['maKho'] !== $assignedKho) {
-                    $this->conn->rollBack();
-                    return [
-                        'success'   => false,
-                        'errorCode' => 'FORBIDDEN_WAREHOUSE',
-                        'message'   => "Từ chối truy cập: Lệnh '{$maLenh}' thuộc '{$lenh['tenKho']}' ({$lenh['loaiKho']}), không thuộc Kho thành phẩm được phân công cho bạn!"
-                    ];
-                }
+            $isVt03 = $this->isNhanVienKhoVt03($maNV);
+            $assignedKho = $isVt03 ? $this->getMaKhoPhanCongCuaNhanVien($maNV) : null;
+            if ($isVt03 && $assignedKho === null) {
+                $this->conn->rollBack();
+                return [
+                    'success'   => false,
+                    'errorCode' => 'FORBIDDEN_WAREHOUSE',
+                    'message'   => 'Tài khoản Nhân viên kho của bạn chưa được phân công Kho thành phẩm phụ trách!'
+                ];
             }
 
             // 3. Kiểm tra lệnh vẫn ở trạng thái 'Chờ xuất' (Mục 3.4.2 & Ngoại lệ: Lệnh đã bị xử lý trước)
@@ -705,49 +808,99 @@ class mPhieuXuatTP {
                 ];
             }
 
-            // Kiểm tra xem đã có Phiếu xuất kho hoàn tất cho lệnh này chưa
-            $stmtCheckPXK = $this->conn->prepare("SELECT maPXK FROM phieuxuatkho WHERE maLenh = :maLenh AND trangThai = 'Hoàn tất' LIMIT 1 FOR UPDATE");
-            $stmtCheckPXK->execute([':maLenh' => $maLenh]);
-            $existingPXK = $stmtCheckPXK->fetchColumn();
-            if ($existingPXK) {
-                $this->conn->rollBack();
-                return [
-                    'success'       => false,
-                    'errorCode'     => 'ALREADY_PROCESSED',
-                    'requireReload' => true,
-                    'message'       => "Lệnh điều phối '{$maLenh}' đã được lập Phiếu xuất kho ({$existingPXK}) trước đó. Hệ thống sẽ tải lại dữ liệu!"
-                ];
-            }
+            // 4. Lấy danh sách chi tiết điều phối xuất kho theo kho được phân công (nếu VT03) hoặc phần chưa xuất
+            if ($isVt03) {
+                $stmtCheckPXK = $this->conn->prepare("
+                    SELECT maPXK
+                    FROM phieuxuatkho
+                    WHERE maLenh = :maLenh AND maKho = :maKho AND trangThai = 'Hoàn tất'
+                    LIMIT 1 FOR UPDATE
+                ");
+                $stmtCheckPXK->execute([':maLenh' => $maLenh, ':maKho' => $assignedKho]);
+                $existingPXK = $stmtCheckPXK->fetchColumn();
+                if ($existingPXK) {
+                    $this->conn->rollBack();
+                    return [
+                        'success'       => false,
+                        'errorCode'     => 'ALREADY_PROCESSED',
+                        'requireReload' => true,
+                        'message'       => "Kho của bạn đã lập Phiếu xuất kho ({$existingPXK}) cho lệnh '{$maLenh}' trước đó. Hệ thống sẽ tải lại dữ liệu!"
+                    ];
+                }
 
-            // 4. Lấy danh sách chi tiết điều phối xuất kho
-            $sqlCT = "
-                SELECT 
-                    ct.maChiTiet,
-                    ct.maLenh,
-                    ct.maLoTP AS maLo,
-                    ct.maViTri,
-                    ct.soLuongPhanBo,
-                    lotp.maTP,
-                    tp.tenTP,
-                    tp.donViTinh
-                FROM chitietdieuphoixuat ct
-                INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
-                INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
-                WHERE ct.maLenh = :maLenh
-                ORDER BY ct.maChiTiet ASC
-                FOR UPDATE
-            ";
-            $stmtCT = $this->conn->prepare($sqlCT);
-            $stmtCT->execute([':maLenh' => $maLenh]);
-            $chiTietList = $stmtCT->fetchAll(PDO::FETCH_ASSOC);
+                $sqlCT = "
+                    SELECT 
+                        ct.maChiTiet,
+                        ct.maLenh,
+                        ct.maLoTP AS maLo,
+                        ct.maViTri,
+                        ct.soLuongPhanBo,
+                        lotp.maTP,
+                        tp.tenTP,
+                        tp.donViTinh,
+                        vk.maKho AS maKhoViTri
+                    FROM chitietdieuphoixuat ct
+                    INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
+                    INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                    INNER JOIN vitrikho vk ON ct.maViTri = vk.maViTri
+                    WHERE ct.maLenh = :maLenh AND vk.maKho = :assignedKho
+                    ORDER BY ct.maChiTiet ASC
+                    FOR UPDATE
+                ";
+                $stmtCT = $this->conn->prepare($sqlCT);
+                $stmtCT->execute([':maLenh' => $maLenh, ':assignedKho' => $assignedKho]);
+                $chiTietList = $stmtCT->fetchAll(PDO::FETCH_ASSOC);
 
-            if (empty($chiTietList)) {
-                $this->conn->rollBack();
-                return [
-                    'success'   => false,
-                    'errorCode' => 'EMPTY_DETAILS',
-                    'message'   => "Lệnh điều phối '{$maLenh}' không có chi tiết lô – vị trí nào để xuất kho!"
-                ];
+                if (empty($chiTietList)) {
+                    $this->conn->rollBack();
+                    return [
+                        'success'   => false,
+                        'errorCode' => 'FORBIDDEN_WAREHOUSE',
+                        'message'   => "Từ chối truy cập: Lệnh '{$maLenh}' không có mặt hàng nào thuộc Kho thành phẩm được phân công cho bạn!"
+                    ];
+                }
+                $targetKho = $assignedKho;
+            } else {
+                $sqlCT = "
+                    SELECT 
+                        ct.maChiTiet,
+                        ct.maLenh,
+                        ct.maLoTP AS maLo,
+                        ct.maViTri,
+                        ct.soLuongPhanBo,
+                        lotp.maTP,
+                        tp.tenTP,
+                        tp.donViTinh,
+                        vk.maKho AS maKhoViTri
+                    FROM chitietdieuphoixuat ct
+                    INNER JOIN lothanhpham lotp ON ct.maLoTP = lotp.maLoTP
+                    INNER JOIN thanhpham tp ON lotp.maTP = tp.maTP
+                    INNER JOIN vitrikho vk ON ct.maViTri = vk.maViTri
+                    WHERE ct.maLenh = :maLenh
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM phieuxuatkho px_done
+                          WHERE px_done.maLenh = ct.maLenh
+                            AND px_done.maKho = vk.maKho
+                            AND px_done.trangThai = 'Hoàn tất'
+                      )
+                    ORDER BY ct.maChiTiet ASC
+                    FOR UPDATE
+                ";
+                $stmtCT = $this->conn->prepare($sqlCT);
+                $stmtCT->execute([':maLenh' => $maLenh]);
+                $chiTietList = $stmtCT->fetchAll(PDO::FETCH_ASSOC);
+
+                if (empty($chiTietList)) {
+                    $this->conn->rollBack();
+                    return [
+                        'success'       => false,
+                        'errorCode'     => 'ALREADY_PROCESSED',
+                        'requireReload' => true,
+                        'message'       => "Lệnh điều phối '{$maLenh}' đã được lập Phiếu xuất kho hoàn tất cho tất cả các kho!"
+                    ];
+                }
+                $targetKho = $chiTietList[0]['maKhoViTri'] ?? $lenh['maKho'];
             }
 
             // 5. Kiểm tra số lượng thực xuất hợp lệ (cho phép 0 <= thực xuất <= điều phối, ghi nhận thiếu hàng nếu thực xuất < điều phối)
@@ -887,6 +1040,7 @@ class mPhieuXuatTP {
                         'maLo'           => $ct['maLo'],
                         'maTP'           => $ct['maTP'],
                         'maViTri'        => $ct['maViTri'],
+                        'maKhoViTri'     => $ct['maKhoViTri'] ?? $targetKho,
                         'slPhanBo'       => $slPhanBo,
                         'slXuat'         => $slThucXuat,
                         'slTonMoi'       => $slTonMoi,
@@ -962,7 +1116,7 @@ class mPhieuXuatTP {
             $stmtInsertPXK->execute([
                 ':maPXK'         => $maPXK,
                 ':maLenh'        => $maLenh,
-                ':maKho'         => $lenh['maKho'],
+                ':maKho'         => $targetKho,
                 ':donViNhan'     => $lenh['donViYeuCau'],
                 ':nguoiLap'      => $maNV,
                 ':tongSoLuong'   => $tongXuat,
@@ -1093,45 +1247,86 @@ class mPhieuXuatTP {
                 $stmtSyncLoStatus->execute([':maLo' => $maLoTouch]);
             }
 
-            // Cập nhật sức chứa hiện tại của Kho xuất
+            // Cập nhật sức chứa hiện tại theo từng Kho xuất thực tế
+            $whDeduct = [];
+            foreach ($tonKhoUpdates as $u) {
+                if ($u['slXuat'] > 0.001) {
+                    $mk = $u['maKhoViTri'] ?? $targetKho;
+                    $whDeduct[$mk] = round(($whDeduct[$mk] ?? 0.0) + $u['slXuat'], 2);
+                }
+            }
             $sqlUpdateKho = "
                 UPDATE kho
                 SET sucChuaHienTai = GREATEST(0, sucChuaHienTai - :tongXuat)
                 WHERE maKho = :maKho
             ";
             $stmtUpdateKho = $this->conn->prepare($sqlUpdateKho);
-            $stmtUpdateKho->execute([
-                ':tongXuat' => (int)round($tongXuat),
-                ':maKho'    => $lenh['maKho']
-            ]);
+            foreach ($whDeduct as $maKhoTru => $slTruKho) {
+                $stmtUpdateKho->execute([
+                    ':tongXuat' => (int)round($slTruKho),
+                    ':maKho'    => $maKhoTru
+                ]);
+            }
 
-            // 10. Cập nhật trạng thái lệnh điều phối xuất kho
-            $trangThaiLenhMoi = $isThieuHang ? 'Hoàn tất xuất kho (Thiếu hàng)' : 'Hoàn tất xuất kho';
-            $sqlUpdateLenh = "
-                UPDATE lenhdieuphoixuat
-                SET trangThai = :trangThaiLenh
-                WHERE maLenh = :maLenh
-            ";
-            $stmtUpdateLenh = $this->conn->prepare($sqlUpdateLenh);
-            $stmtUpdateLenh->execute([
-                ':trangThaiLenh' => $trangThaiLenhMoi,
-                ':maLenh'        => $maLenh
-            ]);
+            // 10. Chỉ hoàn tất lệnh & phiếu yêu cầu khi TẤT CẢ các kho trong lệnh đã lập phiếu xuất hoàn tất
+            $stmtRemainKho = $this->conn->prepare("
+                SELECT COUNT(DISTINCT vk.maKho)
+                FROM chitietdieuphoixuat ct
+                INNER JOIN vitrikho vk ON ct.maViTri = vk.maViTri
+                WHERE ct.maLenh = :maLenh
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM phieuxuatkho px
+                      WHERE px.maLenh = ct.maLenh
+                        AND px.maKho = vk.maKho
+                        AND px.trangThai = 'Hoàn tất'
+                  )
+            ");
+            $stmtRemainKho->execute([':maLenh' => $maLenh]);
+            $remainingWarehouses = (int)$stmtRemainKho->fetchColumn();
 
-            // Cập nhật trạng thái phiếu yêu cầu xuất tương ứng
-            $sqlUpdatePYC = "
-                UPDATE phieuyeucauxuat
-                SET trangThai = 'Hoàn tất'
-                WHERE maPhieuYeuCau = :maPYC
-            ";
-            $stmtUpdatePYC = $this->conn->prepare($sqlUpdatePYC);
-            $stmtUpdatePYC->execute([':maPYC' => $lenh['maPhieuYeuCau']]);
+            if ($remainingWarehouses === 0 || !$isVt03) {
+                $stmtAnyShort = $this->conn->prepare("
+                    SELECT 1
+                    FROM chitietphieuxuat c
+                    INNER JOIN phieuxuatkho p ON p.maPXK = c.maPXK
+                    WHERE p.maLenh = :maLenh
+                      AND p.trangThai = 'Hoàn tất'
+                      AND c.soLuongThucXuat + 0.001 < c.soLuongDuKien
+                    LIMIT 1
+                ");
+                $stmtAnyShort->execute([':maLenh' => $maLenh]);
+                $hasAnyShortage = (bool)$stmtAnyShort->fetchColumn() || $isThieuHang;
+
+                $trangThaiLenhMoi = $hasAnyShortage ? 'Hoàn tất xuất kho (Thiếu hàng)' : 'Hoàn tất xuất kho';
+                $sqlUpdateLenh = "
+                    UPDATE lenhdieuphoixuat
+                    SET trangThai = :trangThaiLenh
+                    WHERE maLenh = :maLenh
+                ";
+                $stmtUpdateLenh = $this->conn->prepare($sqlUpdateLenh);
+                $stmtUpdateLenh->execute([
+                    ':trangThaiLenh' => $trangThaiLenhMoi,
+                    ':maLenh'        => $maLenh
+                ]);
+
+                // Cập nhật trạng thái phiếu yêu cầu xuất tương ứng
+                $sqlUpdatePYC = "
+                    UPDATE phieuyeucauxuat
+                    SET trangThai = 'Hoàn tất'
+                    WHERE maPhieuYeuCau = :maPYC
+                ";
+                $stmtUpdatePYC = $this->conn->prepare($sqlUpdatePYC);
+                $stmtUpdatePYC->execute([':maPYC' => $lenh['maPhieuYeuCau']]);
+            } else {
+                $trangThaiLenhMoi = 'Chờ xuất kho';
+            }
 
             // 10b. Nếu xuất thiếu (soLuongThucXuat < soLuongPhanBo) -> tự động lập Biên bản thiếu hàng
             $maBienBan = null;
             if ($isThieuHang) {
                 $maBienBan = 'BBTH_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(4)));
-                $noiDungBB = "Ghi nhận thiếu hàng khi xuất thành phẩm theo lệnh {$maLenh} cho {$lenh['donViYeuCau']}.";
+                $noiDungBB = "Ghi nhận thiếu hàng khi xuất thành phẩm theo lệnh {$maLenh} tại kho {$targetKho} cho {$lenh['donViYeuCau']}.";
                 $lyDoBB = $ghiChuTrim !== ''
                     ? $ghiChuTrim
                     : ($summaryShortage !== '' ? $summaryShortage : 'Xuất thiếu theo thực tế kiểm đếm tại kho');
@@ -1152,16 +1347,22 @@ class mPhieuXuatTP {
             // 11. Commit toàn bộ Transaction
             $this->conn->commit();
 
+            $conKhoChuaXuat = $isVt03 ? $remainingWarehouses : 0;
+            $remainNote = $conKhoChuaXuat > 0
+                ? " Lệnh {$maLenh} vẫn đang chờ {$conKhoChuaXuat} kho khác hoàn tất phần còn lại."
+                : " Đã cập nhật lệnh {$maLenh} thành '{$trangThaiLenhMoi}'.";
+
             return [
-                'success'      => true,
-                'maPXK'        => $maPXK,
-                'maLenh'       => $maLenh,
-                'maBienBan'    => $maBienBan,
-                'soLuongThieu' => $tongThieu,
-                'trangThai'    => $trangThaiLenhMoi,
-                'message'      => $isThieuHang
-                    ? "Xác nhận xuất kho (Thiếu hàng) thành công! Đã lưu Phiếu xuất kho {$maPXK}, lập Biên bản thiếu hàng {$maBienBan} và cập nhật lệnh {$maLenh} thành 'Hoàn tất xuất kho (Thiếu hàng)'."
-                    : "Xác nhận xuất kho thành công! Đã lưu Phiếu xuất kho {$maPXK}, trừ tồn kho thành phẩm, giải phóng lượng hàng giữ và cập nhật lệnh {$maLenh} thành 'Hoàn tất xuất kho'."
+                'success'        => true,
+                'maPXK'          => $maPXK,
+                'maLenh'         => $maLenh,
+                'maBienBan'      => $maBienBan,
+                'soLuongThieu'   => $tongThieu,
+                'trangThai'      => $trangThaiLenhMoi,
+                'conKhoChuaXuat' => $conKhoChuaXuat,
+                'message'        => $isThieuHang
+                    ? "Xác nhận xuất kho (Thiếu hàng) thành công! Đã lưu Phiếu xuất kho {$maPXK}, lập Biên bản thiếu hàng {$maBienBan}.{$remainNote}"
+                    : "Xác nhận xuất kho thành công! Đã lưu Phiếu xuất kho {$maPXK}, trừ tồn kho thành phẩm và giải phóng lượng hàng giữ.{$remainNote}"
             ];
         } catch (Exception $e) {
             // Ngoại lệ 9.1: Rollback toàn bộ khi xảy ra lỗi lưu hoặc cập nhật tồn

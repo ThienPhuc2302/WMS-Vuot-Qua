@@ -14,8 +14,12 @@ $stateLabel = static fn($state) => $state === 'Hoàn tất xuất kho (Thiếu h
     ? 'Hoàn tất (Thiếu hàng)'
     : $state;
 
-$isPending = isset($chiTiet['trangThai']) && $chiTiet['trangThai'] === 'Chờ xuất kho';
+$daXuatKhoNay = !empty($chiTiet['daXuatKhoNay']);
+$isPending = isset($chiTiet['trangThai']) && $chiTiet['trangThai'] === 'Chờ xuất kho' && !$daXuatKhoNay;
 $isDaHoanTat = isset($chiTiet) && !$isPending;
+$trangThaiChiTietHienThi = $daXuatKhoNay && (($chiTiet['trangThai'] ?? '') === 'Chờ xuất kho')
+    ? 'Đã xuất phần kho này (Chờ kho khác)'
+    : ($chiTiet['trangThai'] ?? '');
 $linePlan = 0.0;
 $lineActual = 0.0;
 $hasInsufficientStock = false;
@@ -41,10 +45,14 @@ $listUrl = 'index.php?' . http_build_query([
 
 $maPhieuHienThi = '';
 if (!empty($chiTiet['maLenh'])) {
-    foreach ($dsPhieuDaLap as $pxRow) {
-        if ($pxRow['maLenh'] === $chiTiet['maLenh'] && $pxRow['trangThaiPhieu'] === 'Hoàn tất') {
-            $maPhieuHienThi = $pxRow['maPXK'];
-            break;
+    if (!empty($chiTiet['maPXKKhoNay'])) {
+        $maPhieuHienThi = $chiTiet['maPXKKhoNay'];
+    } else {
+        foreach ($dsPhieuDaLap as $pxRow) {
+            if ($pxRow['maLenh'] === $chiTiet['maLenh'] && $pxRow['trangThaiPhieu'] === 'Hoàn tất') {
+                $maPhieuHienThi = $pxRow['maPXK'];
+                break;
+            }
         }
     }
     if ($maPhieuHienThi === '') {
@@ -257,9 +265,10 @@ if (!empty($chiTiet['maLenh'])) {
                     <?php if (!empty($dsPhieuDaLap)): ?>
                     <?php foreach ($dsPhieuDaLap as $r):
                             $url = 'index.php?page=vPhieuXuatNL&maLenh=' . rawurlencode($r['maLenh']) . '&search=' . rawurlencode($search) . '&status=' . rawurlencode($status) . '&receiptStatus=' . rawurlencode($receiptStatus);
+                            $phieuThieu = (float)($r['soLuongThieu'] ?? 0) > 0.00001;
                             $rowStatus = $r['trangThaiPhieu'] === 'Đã hủy'
                                 ? 'Đã hủy'
-                                : ($r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)'
+                                : ($phieuThieu
                                     ? 'Hoàn tất xuất kho (Thiếu hàng)'
                                     : $r['trangThaiPhieu']);
                         ?>
@@ -287,8 +296,8 @@ if (!empty($chiTiet['maLenh'])) {
                         <td class="py-3.5 px-6 whitespace-nowrap">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-2 text-sm font-medium text-slate-800 whitespace-nowrap">
-                                    <span class="w-2.5 h-2.5 rounded-full <?= $r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)' ? 'bg-rose-500' : ($r['trangThaiPhieu'] === 'Hoàn tất' ? 'bg-emerald-500' : 'bg-slate-400') ?> shrink-0"></span>
-                                    <?= $e($r['trangThaiLenh'] === 'Hoàn tất xuất kho (Thiếu hàng)' ? $stateLabel($r['trangThaiLenh']) : $r['trangThaiPhieu']) ?>
+                                    <span class="w-2.5 h-2.5 rounded-full <?= $phieuThieu ? 'bg-rose-500' : ($r['trangThaiPhieu'] === 'Hoàn tất' ? 'bg-emerald-500' : 'bg-slate-400') ?> shrink-0"></span>
+                                    <?= $e($phieuThieu ? 'Hoàn tất (Thiếu hàng)' : $r['trangThaiPhieu']) ?>
                                 </span>
                                 <i class="fa-solid fa-chevron-right text-xs text-slate-300 transition group-hover:text-amber-600"
                                     title="Xem phiếu xuất"></i>
@@ -381,7 +390,7 @@ if (!empty($chiTiet['maLenh'])) {
                             <span
                                 class="mt-1 w-2.5 h-2.5 rounded-full <?= $isPending ? 'bg-amber-500' : (str_contains($chiTiet['trangThai'], 'Thiếu') ? 'bg-rose-500' : 'bg-emerald-500') ?> shrink-0"></span>
                             <span class="min-w-0 break-words text-sm font-medium leading-5 text-slate-800">
-                                <?= $e($stateLabel($chiTiet['trangThai'])) ?>
+                                <?= $e($stateLabel($trangThaiChiTietHienThi)) ?>
                             </span>
                         </div>
                     </div>
