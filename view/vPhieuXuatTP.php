@@ -137,8 +137,8 @@ $renderPagination = function (
                     class="py-2 px-3 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:border-amber-500">
                     <option value="">Tất cả kho được phân công</option>
                     <?php foreach (($danhSachKhoPhanCong ?? []) as $kho): ?>
-                        <option value="<?= htmlspecialchars($kho['maKho']) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($kho['tenKho']) ?>
+                        <option value="<?= htmlspecialchars((string)($kho['maKho'] ?? '')) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string)($kho['tenKho'] ?? '')) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -200,10 +200,10 @@ $renderPagination = function (
                                 class="group hover:bg-amber-50/40 cursor-pointer transition-colors">
                                 <td class="py-3.5 px-6 font-mono whitespace-nowrap" title="<?= htmlspecialchars($isTabDone && !empty($row['maPXK']) ? $row['maPXK'] : $row['maLenh']) ?>">
                                     <?php if ($isTabDone && !empty($row['maPXK'])): ?>
-                                        <div class="font-semibold text-slate-900"><?= htmlspecialchars($row['maPXK']) ?></div>
-                                        <div class="text-[11px] text-slate-400 mt-0.5"><?= htmlspecialchars($row['maLenh']) ?></div>
+                                        <div class="font-semibold text-slate-900"><?= htmlspecialchars((string)($row['maPXK'] ?? '')) ?></div>
+                                        <div class="text-[11px] text-slate-400 mt-0.5"><?= htmlspecialchars((string)($row['maLenh'] ?? '')) ?></div>
                                     <?php else: ?>
-                                        <span class="font-semibold text-slate-900"><?= htmlspecialchars($row['maLenh']) ?></span>
+                                        <span class="font-semibold text-slate-900"><?= htmlspecialchars((string)($row['maLenh'] ?? '')) ?></span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
@@ -212,11 +212,11 @@ $renderPagination = function (
                                         echo !empty($ngayHienThi) ? date('d/m/Y H:i', strtotime($ngayHienThi)) : 'N/A';
                                     ?>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-800" title="<?= htmlspecialchars($row['tenKho']) ?>">
-                                    <?= htmlspecialchars($row['tenKho']) ?>
+                                <td class="py-3.5 px-4 text-slate-800" title="<?= htmlspecialchars((string)($row['tenKho'] ?? '')) ?>">
+                                    <?= htmlspecialchars((string)($row['tenKho'] ?? '')) ?>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-800" title="<?= htmlspecialchars($row['donViYeuCau']) ?>">
-                                    <?= htmlspecialchars($row['donViYeuCau']) ?>
+                                <td class="py-3.5 px-4 text-slate-800" title="<?= htmlspecialchars((string)($row['donViYeuCau'] ?? '')) ?>">
+                                    <?= htmlspecialchars((string)($row['donViYeuCau'] ?? '')) ?>
                                 </td>
                                 <td class="py-3.5 px-4 text-right font-semibold text-slate-900 whitespace-nowrap">
                                     <?= number_format((float)$row['tongSoLuongPhanBo'], 0) ?>

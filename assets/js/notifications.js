@@ -103,6 +103,9 @@
         } else {
             badge.classList.add('hidden');
         }
+        try {
+            window.sessionStorage.setItem('wms_notif_badge_' + maNV, String(unreadSum));
+        } catch (e) { /* bỏ qua nếu sessionStorage bị chặn */ }
         if (totalBadge) {
             totalBadge.textContent = state.total > 99 ? '99+' : String(state.total);
         }

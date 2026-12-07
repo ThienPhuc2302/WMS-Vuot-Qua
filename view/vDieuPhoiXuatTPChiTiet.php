@@ -52,7 +52,7 @@ $formatQty = static function ($value) {
                 $lenhTop = $phieuTop['lenhDieuPhoi'] ?? null;
             ?>
                 <button type="button"
-                    onclick="printAllocation('<?= htmlspecialchars($phieuTop['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($lenhTop['maLenh'] ?? '', ENT_QUOTES, 'UTF-8') ?>')"
+                    onclick="printAllocation('<?= htmlspecialchars((string)($phieuTop['maPhieuYeuCau'] ?? ''), ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($lenhTop['maLenh'] ?? '', ENT_QUOTES, 'UTF-8') ?>')"
                     class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition cursor-pointer">
                     <i class="fa-solid fa-print text-slate-500"></i>
                     <span>In bảng phân bổ (A4)</span>
@@ -99,7 +99,7 @@ $formatQty = static function ($value) {
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
                         <i class="fa-solid fa-file-invoice text-slate-500"></i>
                         <span>Mã lệnh:</span>
-                        <span class="font-mono font-bold text-slate-800"><?= htmlspecialchars($lenhSaved['maLenh'], ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="font-mono font-bold text-slate-800"><?= htmlspecialchars((string)($lenhSaved['maLenh'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
                     </span>
                 <?php endif; ?>
             </div>
@@ -109,14 +109,14 @@ $formatQty = static function ($value) {
                 <div>
                     <div class="text-xs text-slate-500 mb-1">Mã phiếu yêu cầu</div>
                     <div class="text-sm font-bold text-slate-900 font-mono">
-                        <?= htmlspecialchars($phieu['maPhieuYeuCau']) ?>
+                        <?= htmlspecialchars((string)($phieu['maPhieuYeuCau'] ?? '')) ?>
                     </div>
                 </div>
 
                 <div>
                     <div class="text-xs text-slate-500 mb-1">Đơn vị yêu cầu</div>
                     <div class="text-sm font-bold text-slate-900 leading-snug">
-                        <?= htmlspecialchars($phieu['donViYeuCau']) ?>
+                        <?= htmlspecialchars((string)($phieu['donViYeuCau'] ?? '')) ?>
                     </div>
                 </div>
 
@@ -127,7 +127,7 @@ $formatQty = static function ($value) {
                     </div>
                     <?php if (!empty($phieu['nguoiYeuCau'])): ?>
                         <div class="text-xs text-slate-500 mt-0.5">
-                            <?= htmlspecialchars($phieu['nguoiYeuCau']) ?>
+                            <?= htmlspecialchars((string)($phieu['nguoiYeuCau'] ?? '')) ?>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -189,17 +189,17 @@ $formatQty = static function ($value) {
                                     <tr class="<?= $groupTopBorder ?> hover:bg-slate-50/50">
                                         <td class="py-4 px-6 align-top border-r border-slate-100">
                                             <div class="font-bold text-slate-900 leading-snug">
-                                                <?= htmlspecialchars($mh['tenMatHang']) ?>
+                                                <?= htmlspecialchars((string)($mh['tenMatHang'] ?? '')) ?>
                                             </div>
                                             <div class="text-xs text-slate-500 mt-1">
-                                                Cần <?= $formatQty($mh['soLuongYeuCau']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                                Cần <?= $formatQty($mh['soLuongYeuCau']) ?> <?= htmlspecialchars((string)($mh['donViTinh'] ?? '')) ?>
                                             </div>
                                         </td>
                                         <td colspan="3" class="py-4 px-4 text-rose-600 text-xs sm:text-sm font-medium align-middle">
                                             Không có lô thành phẩm đạt kiểm định, còn hạn và có tồn khả dụng.
                                         </td>
                                         <td class="py-4 px-6 text-right font-bold text-rose-600 whitespace-nowrap align-middle">
-                                            <?= $formatQty(0) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                            <?= $formatQty(0) ?> <?= htmlspecialchars((string)($mh['donViTinh'] ?? '')) ?>
                                         </td>
                                     </tr>
                                 <?php else: ?>
@@ -217,16 +217,16 @@ $formatQty = static function ($value) {
                                             <?php if ($loIdx === 0): ?>
                                                 <td rowspan="<?= $rowCount ?>" class="py-4 px-6 align-top border-r border-slate-100 bg-white">
                                                     <div class="font-bold text-slate-900 leading-snug">
-                                                        <?= htmlspecialchars($mh['tenMatHang']) ?>
+                                                        <?= htmlspecialchars((string)($mh['tenMatHang'] ?? '')) ?>
                                                     </div>
                                                     <div class="text-xs text-slate-500 mt-1">
-                                                        Cần <?= $formatQty($mh['soLuongYeuCau']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                                        Cần <?= $formatQty($mh['soLuongYeuCau']) ?> <?= htmlspecialchars((string)($mh['donViTinh'] ?? '')) ?>
                                                     </div>
                                                 </td>
                                             <?php endif; ?>
                                             <td class="py-3.5 px-4 align-middle">
                                                 <div class="font-mono font-bold text-slate-900 text-xs sm:text-[13px]">
-                                                    <?= htmlspecialchars($lo['maLo']) ?>
+                                                    <?= htmlspecialchars((string)($lo['maLo'] ?? '')) ?>
                                                 </div>
                                                 <div class="text-xs text-slate-500 mt-0.5 leading-snug">
                                                     <?= htmlspecialchars($khoViTri) ?>
@@ -236,10 +236,10 @@ $formatQty = static function ($value) {
                                                 <?= !empty($lo['hanSuDung']) ? date('d/m/Y', strtotime($lo['hanSuDung'])) : 'N/A' ?>
                                             </td>
                                             <td class="py-3.5 px-4 text-right text-slate-700 font-medium whitespace-nowrap align-middle">
-                                                <?= $formatQty($lo['slKhaDung']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                                <?= $formatQty($lo['slKhaDung']) ?> <?= htmlspecialchars((string)($mh['donViTinh'] ?? '')) ?>
                                             </td>
                                             <td class="py-3.5 px-6 text-right font-bold text-slate-900 whitespace-nowrap align-middle">
-                                                <?= $formatQty($lo['soLuongPhanBo']) ?> <?= htmlspecialchars($mh['donViTinh']) ?>
+                                                <?= $formatQty($lo['soLuongPhanBo']) ?> <?= htmlspecialchars((string)($mh['donViTinh'] ?? '')) ?>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -248,7 +248,7 @@ $formatQty = static function ($value) {
                                 <?php if (!$mh['isDuTon'] && !$isDaDieuPhoi && (float)$mh['soLuongThieu'] > 0): ?>
                                     <tr class="bg-rose-50/50">
                                         <td colspan="5" class="py-2 px-6 text-right text-xs font-semibold text-rose-700">
-                                            Còn thiếu <?= $formatQty($mh['soLuongThieu']) ?> <?= htmlspecialchars($mh['donViTinh']) ?> thành phẩm này.
+                                            Còn thiếu <?= $formatQty($mh['soLuongThieu']) ?> <?= htmlspecialchars((string)($mh['donViTinh'] ?? '')) ?> thành phẩm này.
                                         </td>
                                     </tr>
                                 <?php endif; ?>
@@ -288,7 +288,7 @@ $formatQty = static function ($value) {
                         </button>
                     <?php elseif ($isDuTonToanBo): ?>
                         <button type="button" id="btnConfirmDispatch"
-                            onclick="confirmDispatch('<?= htmlspecialchars($phieu['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>')"
+                            onclick="confirmDispatch('<?= htmlspecialchars((string)($phieu['maPhieuYeuCau'] ?? ''), ENT_QUOTES, 'UTF-8') ?>')"
                             class="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition active:scale-95 cursor-pointer">
                             <i class="fa-solid fa-check"></i>
                             <span>Xác nhận điều phối</span>

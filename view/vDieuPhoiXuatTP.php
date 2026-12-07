@@ -192,16 +192,16 @@ $buildDetailUrl = function ($maPYC) use ($keyword, $trangThaiFilter, $currentPag
                                 <td class="py-3.5 pl-5 pr-3 font-semibold text-slate-900 whitespace-nowrap">
                                     <div class="flex items-center gap-2">
                                         <span class="w-1.5 h-4 rounded-sm bg-transparent transition-colors group-hover:bg-amber-600"></span>
-                                        <span><?= htmlspecialchars($ord['maLenh']) ?></span>
+                                        <span><?= htmlspecialchars((string)($ord['maLenh'] ?? '')) ?></span>
                                     </div>
                                 </td>
-                                <td class="py-3.5 px-3 font-mono text-xs text-slate-700 whitespace-nowrap"><?= htmlspecialchars($ord['maPhieuYeuCau']) ?></td>
+                                <td class="py-3.5 px-3 font-mono text-xs text-slate-700 whitespace-nowrap"><?= htmlspecialchars((string)($ord['maPhieuYeuCau'] ?? '')) ?></td>
                                 <td class="py-3.5 px-3 text-slate-700 max-w-[190px]">
                                     <div class="truncate font-medium text-slate-800" title="<?= htmlspecialchars($ord['danhSachMatHang'] ?? '') ?>"><?= htmlspecialchars($ord['danhSachMatHang'] ?: '—') ?></div>
                                     <div class="text-[11px] text-slate-500"><?= (int)($ord['soDongPhanBo'] ?? 0) ?> dòng lô/kệ</div>
                                 </td>
                                 <td class="py-3.5 px-3 text-slate-700 whitespace-nowrap">
-                                    <div class="font-medium text-slate-800"><?= htmlspecialchars($ord['tenKho']) ?></div>
+                                    <div class="font-medium text-slate-800"><?= htmlspecialchars((string)($ord['tenKho'] ?? '')) ?></div>
                                     <div class="text-[11px] text-slate-500 mt-0.5"><i class="fa-regular fa-user text-slate-400 mr-1"></i><?= htmlspecialchars($ord['nguoiPhuTrachKho'] ?: 'Chưa phân công') ?></div>
                                 </td>
                                 <td class="py-3.5 px-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums"><?= number_format((float)$ord['tongPhanBo'], 0, ',', '.') ?></td>
@@ -310,16 +310,16 @@ $buildDetailUrl = function ($maPYC) use ($keyword, $trangThaiFilter, $currentPag
                                 onclick="window.location.href='<?= htmlspecialchars($detailUrl, ENT_QUOTES, 'UTF-8') ?>'"
                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= htmlspecialchars($detailUrl, ENT_QUOTES, 'UTF-8') ?>';}"
                                 tabindex="0"
-                                data-pyc="<?= htmlspecialchars($p['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>">
+                                data-pyc="<?= htmlspecialchars((string)($p['maPhieuYeuCau'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 <td class="py-3.5 px-5 font-semibold text-slate-900 whitespace-nowrap">
                                     <div class="flex items-center gap-2.5">
                                         <span class="w-1.5 h-4 rounded-sm bg-transparent transition-colors group-hover:bg-amber-600"></span>
-                                        <span><?= htmlspecialchars($p['maPhieuYeuCau']) ?></span>
+                                        <span><?= htmlspecialchars((string)($p['maPhieuYeuCau'] ?? '')) ?></span>
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-800 font-medium max-w-[240px]">
-                                    <div class="truncate" title="<?= htmlspecialchars($p['donViYeuCau']) ?>">
-                                        <?= htmlspecialchars($p['donViYeuCau']) ?>
+                                    <div class="truncate" title="<?= htmlspecialchars((string)($p['donViYeuCau'] ?? '')) ?>">
+                                        <?= htmlspecialchars((string)($p['donViYeuCau'] ?? '')) ?>
                                     </div>
                                 </td>
                                 <?php
@@ -340,7 +340,7 @@ $buildDetailUrl = function ($maPYC) use ($keyword, $trangThaiFilter, $currentPag
                                     <?php else: ?>
                                         <div class="space-y-0.5">
                                             <?php foreach ($parsedItems as $pi): ?>
-                                                <div><?= htmlspecialchars($pi['name'], ENT_QUOTES, 'UTF-8') ?></div>
+                                                <div><?= htmlspecialchars((string)($pi['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php endif; ?>

@@ -1,0 +1,9 @@
+# Chặn toàn bộ truy cập HTTP trực tiếp - thư mục mã nguồn/dữ liệu nội bộ.
+# Chỉ được nạp qua Front Controller index.php.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

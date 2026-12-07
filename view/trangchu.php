@@ -150,27 +150,32 @@ unset($_SESSION['login_error']);
 
     <!-- ==================== HEADER (NÂU BÁNH QUY ĐỒNG BỘ VỚI WMS) ==================== -->
     <header class="sticky top-0 z-40 bg-[#28150c] text-white border-b border-[#422415] shadow-md">
-        <div class="w-full px-6 sm:px-10 lg:px-14 xl:px-16 h-20 flex items-center justify-between">
+        <div class="w-full px-4 sm:px-10 lg:px-14 xl:px-16 h-16 sm:h-20 flex items-center justify-between gap-3">
             
             <!-- Logo & Brand Name (Căn trái thoáng đãng, bấm để về đầu trang mượt mà) -->
-            <a href="#hero" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); return false;" class="flex items-center gap-3.5 cursor-pointer group">
-                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-white shadow-md shadow-amber-600/20 border border-amber-400/40 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-boxes-stacked text-xl text-amber-100"></i>
+            <a href="#hero" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); return false;" class="flex items-center gap-2.5 sm:gap-3.5 cursor-pointer group min-w-0">
+                <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-white shadow-md shadow-amber-600/20 border border-amber-400/40 group-hover:scale-105 transition-transform shrink-0">
+                    <i class="fa-solid fa-boxes-stacked text-base sm:text-xl text-amber-100"></i>
                 </div>
-                <div>
-                    <span class="font-extrabold text-lg sm:text-xl tracking-tight text-white group-hover:text-amber-200 transition-colors">HỆ THỐNG QUẢN LÝ KHO</span>
-                    <div class="text-[10px] text-amber-400 font-medium tracking-wider uppercase -mt-0.5">Nhà Máy Bánh Quy</div>
+                <div class="min-w-0">
+                    <span class="block font-extrabold text-sm sm:text-xl tracking-tight text-white group-hover:text-amber-200 transition-colors truncate">HỆ THỐNG QUẢN LÝ KHO</span>
+                    <div class="hidden sm:block text-[10px] text-amber-400 font-medium tracking-wider uppercase -mt-0.5 truncate">Nhà Máy Bánh Quy</div>
                 </div>
             </a>
 
             <!-- Right Area: Navigation Links -->
-            <div class="flex items-center gap-6 sm:gap-8">
+            <div class="flex items-center gap-3 sm:gap-8 shrink-0">
                 <!-- Navigation Links -->
-                <nav class="flex items-center gap-6 sm:gap-8 text-sm font-semibold text-amber-100/80">
+                <nav class="hidden md:flex items-center gap-6 lg:gap-8 text-sm font-semibold text-amber-100/80">
                     <a href="#hero" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); return false;" class="text-amber-400 hover:text-white transition-colors cursor-pointer">Trang chủ</a>
                     <a href="#quy-trinh" class="hover:text-amber-300 transition-colors">Quy trình kho</a>
                     <a href="#tra-cuu" class="hover:text-amber-300 transition-colors">Tra cứu lô trong kho</a>
                 </nav>
+                <button type="button" onclick="openLoginModal()"
+                    class="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shadow-sm transition cursor-pointer shrink-0">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>Đăng nhập</span>
+                </button>
             </div>
 
         </div>
@@ -504,23 +509,23 @@ unset($_SESSION['login_error']);
     </footer>
 
     <!-- ==================== LOGIN MODAL (CHỈ HIỂN THỊ VAI TRÒ, RỘNG RÃI THOÁNG ĐÃNG) ==================== -->
-    <div id="loginModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-md transition-opacity">
-        <div class="bg-white rounded-[28px] w-full max-w-lg sm:max-w-[540px] shadow-2xl border border-stone-200 overflow-hidden transform transition-all">
+    <div id="loginModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md transition-opacity">
+        <div class="bg-white rounded-[24px] sm:rounded-[28px] w-[calc(100vw-1.5rem)] sm:w-full max-w-lg sm:max-w-[540px] max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden transform transition-all">
             
             <!-- Modal Header (Rộng rãi, sang trọng) -->
-            <div class="bg-gradient-to-r from-[#28150c] via-[#3a2012] to-[#28150c] border-b border-[#4d2a19] p-7 sm:p-8 text-white text-left relative">
-                <button onclick="closeLoginModal()" class="absolute top-6 right-6 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-base transition">
+            <div class="bg-gradient-to-r from-[#28150c] via-[#3a2012] to-[#28150c] border-b border-[#4d2a19] p-5 sm:p-8 text-white text-left relative shrink-0">
+                <button onclick="closeLoginModal()" class="absolute top-4 right-4 sm:top-6 sm:right-6 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-base transition cursor-pointer">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
-                <div class="w-12 h-12 rounded-2xl bg-amber-500/25 text-amber-300 flex items-center justify-center text-xl mb-3.5 border border-amber-500/40 shadow-inner">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/25 text-amber-300 flex items-center justify-center text-lg sm:text-xl mb-3 border border-amber-500/40 shadow-inner">
                     <i class="fa-solid fa-lock"></i>
                 </div>
-                <h3 class="text-2xl font-black text-white tracking-tight">Đăng Nhập Ca Trực WMS</h3>
-                <p class="text-sm text-amber-200/90 mt-1">Xác thực vai trò nhân viên nhà máy để bắt đầu ca làm việc</p>
+                <h3 class="text-xl sm:text-2xl font-black text-white tracking-tight pr-8">Đăng Nhập Ca Trực WMS</h3>
+                <p class="text-xs sm:text-sm text-amber-200/90 mt-1">Xác thực vai trò nhân viên nhà máy để bắt đầu ca làm việc</p>
             </div>
 
             <!-- Modal Body Form (To thoáng, dễ nhìn) -->
-            <div class="p-7 sm:p-8 text-left space-y-5">
+            <div class="p-5 sm:p-8 text-left space-y-4 sm:space-y-5 overflow-y-auto flex-1">
                 
                 <!-- Alert Error Box (Cao cấp, mượt mà, hiệu ứng rung animate-shake, KHÔNG DÙNG ALERT TRÌNH DUYỆT) -->
                 <div id="loginErrorAlert" class="hidden rounded-2xl bg-rose-50 border border-rose-200/90 p-4 text-rose-800 flex items-start gap-3.5 text-sm shadow-sm transition-all duration-200 animate-shake">
@@ -601,7 +606,7 @@ unset($_SESSION['login_error']);
     </div>
 
     <!-- ==================== TOAST NOTIFICATION (NÂNG CẤP GIAO DIỆN CAO CẤP) ==================== -->
-    <div id="toast" class="fixed bottom-6 right-6 z-50 hidden bg-stone-900/95 backdrop-blur-md text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-stone-700 flex items-center gap-3 text-xs sm:text-sm font-semibold transition-all duration-300">
+    <div id="toast" class="fixed bottom-4 right-3 left-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 hidden bg-stone-900/95 backdrop-blur-md text-white px-4 sm:px-5 py-3.5 rounded-2xl shadow-2xl border border-stone-700 flex items-center gap-3 text-xs sm:text-sm font-semibold transition-all duration-300">
         <i class="fa-solid fa-circle-check text-emerald-400 text-base" id="toastIcon"></i>
         <span id="toastMsg">Thông báo</span>
     </div>

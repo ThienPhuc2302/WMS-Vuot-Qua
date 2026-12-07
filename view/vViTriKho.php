@@ -832,6 +832,13 @@ if (formThemViTri) {
 
     formThemViTri.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const okConfirm = await wmsConfirm(
+            'Bạn có chắc chắn muốn thêm vị trí lưu trữ mới này vào kho không?',
+            'Xác nhận thêm vị trí kho',
+            { okText: 'Xác nhận lưu', variant: 'amber' }
+        );
+        if (!okConfirm) return;
+
         const btn = document.getElementById('btnLuuViTri');
         btn.disabled = true;
 
@@ -959,6 +966,13 @@ const formCapNhatViTri = document.getElementById('formCapNhatViTri');
 if (formCapNhatViTri) {
     formCapNhatViTri.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const okConfirm = await wmsConfirm(
+            'Bạn có chắc chắn muốn cập nhật trạng thái sử dụng của vị trí kho này không?',
+            'Xác nhận cập nhật vị trí kho',
+            { okText: 'Xác nhận cập nhật', variant: 'amber' }
+        );
+        if (!okConfirm) return;
+
         const btn = document.getElementById('btnXacNhanCapNhat');
         btn.disabled = true;
 

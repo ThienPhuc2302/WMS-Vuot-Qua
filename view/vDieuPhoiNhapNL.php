@@ -297,13 +297,16 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
     }
 
     function renderStatusDot(statusText) {
-        const text = statusText || '--';
+        const rawText = statusText || '--';
+        const text = (rawText === 'Đã kiểm định - Đạt' || rawText === 'Đã kiểm định - Không đạt')
+            ? 'Đã kiểm định'
+            : rawText;
         let dotClass = 'bg-amber-500';
-        if (text === 'Đã điều phối' || text === 'Đã nhập kho' || text === 'Hoàn tất' || text === 'Đạt' || text === 'Đã kiểm định - Đạt') {
+        if (text === 'Đã điều phối' || text === 'Đã nhập kho' || text === 'Hoàn tất' || text === 'Đạt' || text === 'Đã kiểm định') {
             dotClass = 'bg-emerald-500';
         } else if (text === 'Đang điều phối') {
             dotClass = 'bg-blue-500';
-        } else if (text === 'Không đạt' || text === 'Đã hủy' || text === 'Đã kiểm định - Không đạt') {
+        } else if (text === 'Không đạt' || text === 'Đã hủy') {
             dotClass = 'bg-red-500';
         }
         return `
@@ -1299,7 +1302,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
 
         if (state.viewMode === 'detail' && state.selectedMaPhieu) {
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) detailEl.classList.remove('hidden');
+            if (detailEl) triggerViewTransition(detailEl);
 
             if (bcList) {
                 bcList.className = 'hover:text-amber-600 font-medium cursor-pointer transition';
@@ -1314,7 +1317,7 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             renderSelectedRequestDetails();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
 
             if (bcList) {
                 bcList.className = 'font-semibold text-slate-800';
@@ -1453,6 +1456,13 @@ $maNguoiDieuPhoi  = $currentUser['maNV'] ?? '';
             ghiChuEl.focus();
             return;
         }
+
+        const okConfirm = await wmsConfirm(
+            `Bạn có chắc chắn muốn xác nhận điều phối phiếu ${state.selectedMaPhieu} không? Lệnh nhập kho sẽ được sinh ra và gửi tới thủ kho.`,
+            'Xác nhận điều phối nhập nguyên liệu',
+            { okText: 'Xác nhận điều phối', variant: 'amber' }
+        );
+        if (!okConfirm) return;
 
         state.isSubmitting = true;
         const btnSubmit = document.getElementById('dpBtnSubmit');

@@ -161,24 +161,24 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                             $isSelected = ($row['maBienBan'] === $selectedMaBienBan);
                             $isChoDuyet = $row['isChoPheDuyet'];
                         ?>
-                            <tr onclick="selectYeuCau('<?= htmlspecialchars($row['maBienBan'], ENT_QUOTES, 'UTF-8') ?>')"
+                            <tr onclick="selectYeuCau('<?= htmlspecialchars((string)($row['maBienBan'] ?? ''), ENT_QUOTES, 'UTF-8') ?>')"
                                 class="cursor-pointer transition-colors <?= $isSelected ? 'bg-amber-50/80 font-semibold ring-1 ring-inset ring-amber-300' : 'hover:bg-slate-50' ?>">
                                 <td class="py-3.5 px-6 font-mono font-bold text-slate-900">
                                     <div class="flex items-center gap-2">
                                         <?php if ($isSelected): ?>
                                             <span class="w-1.5 h-4 rounded-sm bg-amber-600 shrink-0"></span>
                                         <?php endif; ?>
-                                        <span><?= htmlspecialchars($row['maBienBan']) ?></span>
+                                        <span><?= htmlspecialchars((string)($row['maBienBan'] ?? '')) ?></span>
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4 font-mono text-slate-800 font-medium">
-                                    <?= htmlspecialchars($row['maPXK']) ?>
+                                    <?= !empty($row['maPXK']) ? htmlspecialchars((string)$row['maPXK']) : '<span class="text-slate-400">—</span>' ?>
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-700">
                                     <?= !empty($row['ngayLap']) ? date('d/m/Y H:i', strtotime($row['ngayLap'])) : 'N/A' ?>
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-800">
-                                    <?= !empty($row['nguoiYeuCauHienThi']) ? htmlspecialchars($row['nguoiYeuCauHienThi']) : '<span class="text-slate-400 italic">Chưa ghi nhận</span>' ?>
+                                    <?= !empty($row['nguoiYeuCauHienThi']) ? htmlspecialchars((string)($row['nguoiYeuCauHienThi'] ?? '')) : '<span class="text-slate-400 italic">Chưa ghi nhận</span>' ?>
                                 </td>
                                 <td class="py-3.5 px-4 text-right font-bold text-slate-900">
                                     <?= number_format((float)$row['soLuongThieu'], 0) ?> <?= htmlspecialchars($row['donViTinh'] ?? '') ?>
@@ -285,7 +285,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                         <div>
                             <span class="text-black font-bold block text-xs">Mã yêu cầu xuất bổ sung</span>
                             <span class="text-black font-mono font-normal mt-1 block">
-                                <?= htmlspecialchars($chiTietYeuCau['maBienBan']) ?>
+                                <?= htmlspecialchars((string)($chiTietYeuCau['maBienBan'] ?? '')) ?>
                             </span>
                         </div>
                         <div>
@@ -295,19 +295,19 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                             <span class="text-black font-mono font-normal mt-1 block">
                                 <?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSung'] ?: $chiTietYeuCau['maPhieuYeuCauBoSungDuKien']) ?>
                                 <?php if ($isDaDuyet && !empty($chiTietYeuCau['trangThaiPhieuBoSung'])): ?>
-                                    <span class="font-sans text-xs font-normal text-black">(<?= htmlspecialchars($chiTietYeuCau['trangThaiPhieuBoSung']) ?>)</span>
+                                    <span class="font-sans text-xs font-normal text-black">(<?= htmlspecialchars((string)($chiTietYeuCau['trangThaiPhieuBoSung'] ?? '')) ?>)</span>
                                 <?php endif; ?>
                             </span>
                         </div>
                         <div>
                             <span class="text-black font-bold block text-xs">Thành phẩm bị thiếu</span>
                             <span class="text-black font-normal mt-1 block">
-                                <?= !empty($chiTietYeuCau['tenTP']) ? htmlspecialchars($chiTietYeuCau['tenTP']) : '<span class="text-slate-400 italic">Không xác định</span>' ?>
+                                <?= !empty($chiTietYeuCau['tenTP']) ? htmlspecialchars((string)($chiTietYeuCau['tenTP'] ?? '')) : '<span class="text-slate-400 italic">Không xác định</span>' ?>
                             </span>
                         </div>
                         <div>
                             <span class="text-black font-bold block text-xs">Mã lô thành phẩm</span>
-                            <span class="text-black font-mono font-normal mt-1 block"><?= htmlspecialchars($chiTietYeuCau['maLo']) ?></span>
+                            <span class="text-black font-mono font-normal mt-1 block"><?= htmlspecialchars((string)($chiTietYeuCau['maLo'] ?? '')) ?></span>
                         </div>
                         <div>
                             <span class="text-black font-bold block text-xs">Số lượng đề nghị xuất bổ sung</span>
@@ -324,7 +324,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                         <div class="sm:col-span-2">
                             <span class="text-black font-bold block text-xs">Lý do yêu cầu / Nội dung thiếu hụt</span>
                             <div class="mt-1 p-3 rounded-lg bg-slate-50 border border-slate-200 text-black font-normal text-sm">
-                                <?= !empty($chiTietYeuCau['lyDo']) ? htmlspecialchars($chiTietYeuCau['lyDo']) : 'Không có ghi chú lý do' ?>
+                                <?= !empty($chiTietYeuCau['lyDo']) ? htmlspecialchars((string)($chiTietYeuCau['lyDo'] ?? '')) : 'Không có ghi chú lý do' ?>
                             </div>
                         </div>
                     </div>
@@ -342,7 +342,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                     <div class="space-y-3 text-sm">
                         <div class="flex items-center justify-between gap-3">
                             <span class="text-black font-bold text-xs">Mã Phiếu xuất kho gốc:</span>
-                            <span class="font-mono font-normal text-black text-right"><?= htmlspecialchars($chiTietYeuCau['maPXK']) ?></span>
+                            <span class="font-mono font-normal text-black text-right"><?= htmlspecialchars((string)($chiTietYeuCau['maPXK'] ?? '')) ?></span>
                         </div>
                         <div class="flex items-center justify-between gap-3">
                             <span class="text-black font-bold text-xs">Mã Lệnh điều phối gốc:</span>
@@ -369,7 +369,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                         <?php if (!empty($chiTietYeuCau['ghiChuPXK'])): ?>
                             <div class="pt-2 border-t border-slate-200">
                                 <span class="text-black font-bold block text-xs">Ghi chú Phiếu xuất kho gốc:</span>
-                                <span class="text-black font-normal text-xs mt-1 block"><?= htmlspecialchars($chiTietYeuCau['ghiChuPXK']) ?></span>
+                                <span class="text-black font-normal text-xs mt-1 block"><?= htmlspecialchars((string)($chiTietYeuCau['ghiChuPXK'] ?? '')) ?></span>
                             </div>
                         <?php endif; ?>
                     </div>
@@ -397,7 +397,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                             class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer">
                             Hủy
                         </button>
-                        <button type="button" id="btnSubmitReject" onclick="submitRejectAction('<?= htmlspecialchars($chiTietYeuCau['maBienBan'], ENT_QUOTES, 'UTF-8') ?>')"
+                        <button type="button" id="btnSubmitReject" onclick="submitRejectAction('<?= htmlspecialchars((string)($chiTietYeuCau['maBienBan'] ?? ''), ENT_QUOTES, 'UTF-8') ?>')"
                             class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
                             <i class="fa-solid fa-paper-plane"></i>
                             <span>Xác nhận từ chối</span>
@@ -416,7 +416,7 @@ $buildListUrl = function ($targetPage, $targetLimit = null) use ($trangThaiFilte
                             <span>Từ chối</span>
                         </button>
 
-                        <button type="button" id="btnOpenApproveModal" onclick="openApproveModal('<?= htmlspecialchars($chiTietYeuCau['maBienBan'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($chiTietYeuCau['maPXK'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($chiTietYeuCau['maPhieuYeuCauBoSungDuKien'], ENT_QUOTES, 'UTF-8') ?>')"
+                        <button type="button" id="btnOpenApproveModal" onclick="openApproveModal('<?= htmlspecialchars((string)($chiTietYeuCau['maBienBan'] ?? ''), ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars((string)($chiTietYeuCau['maPXK'] ?? ''), ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars((string)($chiTietYeuCau['maPhieuYeuCauBoSungDuKien'] ?? ''), ENT_QUOTES, 'UTF-8') ?>')"
                             class="px-5 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition active:scale-95 cursor-pointer">
                             <i class="fa-solid fa-check"></i>
                             <span>Phê duyệt</span>
@@ -491,17 +491,41 @@ function buildYeuCauListUrl(overrides = {}) {
     return 'index.php?' + params.join('&');
 }
 
+async function loadYeuCauPartial(url, animateDetail = false) {
+    try {
+        const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (!res.ok) { window.location.href = url; return; }
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const newContent = doc.getElementById('mainWorkspaceContent');
+        const curContent = document.getElementById('mainWorkspaceContent');
+        if (newContent && curContent) {
+            curContent.innerHTML = newContent.innerHTML;
+            window.history.replaceState(null, '', url);
+            if (animateDetail) {
+                const detailCards = curContent.querySelectorAll(':scope > div > div');
+                const detailBox = detailCards[detailCards.length - 1];
+                if (detailBox && typeof triggerViewTransition === 'function') {
+                    triggerViewTransition(detailBox, false);
+                }
+            }
+            return;
+        }
+    } catch (e) {}
+    window.location.href = url;
+}
+
 function applyFilterYeuCau() {
-    window.location.href = buildYeuCauListUrl({ pg: 1, yc: '' });
+    loadYeuCauPartial(buildYeuCauListUrl({ pg: 1, yc: '' }), false);
 }
 
 function changePageSizeYeuCau(newLimit) {
-    window.location.href = buildYeuCauListUrl({ limit: parseInt(newLimit, 10) || 5, pg: 1, yc: '' });
+    loadYeuCauPartial(buildYeuCauListUrl({ limit: parseInt(newLimit, 10) || 5, pg: 1, yc: '' }), false);
 }
 
 function selectYeuCau(maBienBan) {
     if (!maBienBan) return;
-    window.location.href = buildYeuCauListUrl({ yc: maBienBan });
+    loadYeuCauPartial(buildYeuCauListUrl({ yc: maBienBan }), true);
 }
 
 function showActionError(title, message) {

@@ -375,9 +375,10 @@ const STATUS_DOT_MAP = {
   'Chờ điều phối':            { dot: 'bg-amber-500',   text: 'text-amber-700' },
   'Đang điều phối':           { dot: 'bg-blue-600',    text: 'text-blue-700' },
   'Đã điều phối':             { dot: 'bg-blue-600',    text: 'text-blue-700' },
+  'Đã kiểm định':             { dot: 'bg-emerald-600', text: 'text-emerald-700' },
   'Đã kiểm định - Đạt':       { dot: 'bg-emerald-600', text: 'text-emerald-700' },
   'Hoàn tất':                 { dot: 'bg-emerald-600', text: 'text-emerald-700' },
-  'Đã kiểm định - Không đạt': { dot: 'bg-rose-600',    text: 'text-rose-700' },
+  'Đã kiểm định - Không đạt': { dot: 'bg-emerald-600', text: 'text-emerald-700' },
   'Đã hủy':                   { dot: 'bg-slate-300',   text: 'text-slate-400 line-through' }
 };
 
@@ -385,6 +386,7 @@ const STATUS_PRIORITY_MAP = {
   'Chờ xác nhận':             0,
   'Chờ kiểm định':            1,
   'Chờ điều phối':            1,
+  'Đã kiểm định':             1,
   'Đã kiểm định - Đạt':       1,
   'Đã kiểm định - Không đạt': 1,
   'Đang điều phối':           1,
@@ -394,10 +396,13 @@ const STATUS_PRIORITY_MAP = {
 };
 
 function renderStatusDot(status) {
-  const cfg = STATUS_DOT_MAP[status] || { dot: 'bg-slate-400', text: 'text-slate-600' };
+  const normalized = (status === 'Đã kiểm định - Đạt' || status === 'Đã kiểm định - Không đạt')
+    ? 'Đã kiểm định'
+    : status;
+  const cfg = STATUS_DOT_MAP[normalized] || { dot: 'bg-slate-400', text: 'text-slate-600' };
   return `<span class="inline-flex items-center gap-2 text-xs font-medium ${cfg.text}">
     <span class="w-2 h-2 rounded-full ${cfg.dot} shrink-0"></span>
-    <span>${escapeHtml(status || 'Không xác định')}</span>
+    <span>${escapeHtml(normalized || 'Không xác định')}</span>
   </span>`;
 }
 

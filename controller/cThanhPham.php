@@ -117,9 +117,14 @@ class cThanhPham {
             $maNhom = trim($_POST['maNhom'] ?? '');
             $donViTinh = trim($_POST['donViTinh'] ?? '');
             $quyCachDongGoi = trim($_POST['quyCachDongGoi'] ?? '');
+            $loaiKhoBaoQuan = trim($_POST['loaiKhoBaoQuan'] ?? 'Thường');
             $moTa = trim($_POST['moTa'] ?? '');
             $minVal = isset($_POST['soLuongToiThieu']) ? (int)$_POST['soLuongToiThieu'] : -1;
             $maxVal = isset($_POST['soLuongToiDa']) ? (int)$_POST['soLuongToiDa'] : -1;
+
+            if (!in_array($loaiKhoBaoQuan, ['Thường', 'Kho mát'], true)) {
+                throw new Exception("Điều kiện bảo quản không hợp lệ (chỉ chấp nhận 'Thường' hoặc 'Kho mát')!");
+            }
 
             if (empty($tenTP)) {
                 throw new Exception("Tên thành phẩm không được để trống!");
@@ -151,6 +156,7 @@ class cThanhPham {
                 'maNhom'          => $maNhom,
                 'donViTinh'       => $donViTinh,
                 'quyCachDongGoi'  => $quyCachDongGoi,
+                'loaiKhoBaoQuan'  => $loaiKhoBaoQuan,
                 'moTa'            => $moTa,
                 'soLuongToiThieu' => $minVal,
                 'soLuongToiDa'    => $maxVal
@@ -190,9 +196,14 @@ class cThanhPham {
             $maNhom = trim($_POST['maNhom'] ?? '');
             $donViTinh = trim($_POST['donViTinh'] ?? '');
             $quyCachDongGoi = trim($_POST['quyCachDongGoi'] ?? '');
+            $loaiKhoBaoQuan = trim($_POST['loaiKhoBaoQuan'] ?? 'Thường');
             $moTa = trim($_POST['moTa'] ?? '');
             $minVal = isset($_POST['soLuongToiThieu']) ? (int)$_POST['soLuongToiThieu'] : -1;
             $maxVal = isset($_POST['soLuongToiDa']) ? (int)$_POST['soLuongToiDa'] : -1;
+
+            if (!in_array($loaiKhoBaoQuan, ['Thường', 'Kho mát'], true)) {
+                throw new Exception("Điều kiện bảo quản không hợp lệ (chỉ chấp nhận 'Thường' hoặc 'Kho mát')!");
+            }
 
             if (empty($maTP)) {
                 throw new Exception("Mã thành phẩm không hợp lệ!");
@@ -228,6 +239,7 @@ class cThanhPham {
                 'maNhom'          => $maNhom,
                 'donViTinh'       => $donViTinh,
                 'quyCachDongGoi'  => $quyCachDongGoi,
+                'loaiKhoBaoQuan'  => $loaiKhoBaoQuan,
                 'moTa'            => $moTa,
                 'soLuongToiThieu' => $minVal,
                 'soLuongToiDa'    => $maxVal

@@ -58,7 +58,19 @@ if ($maVaiTro === 'VT03') {
     }
 }
 ?>
-<aside id="leftSidebar" class="w-80 bg-white border-r border-stone-200 shadow-sm shrink-0 transition-all duration-300 ease-in-out overflow-y-auto overflow-x-hidden">
+<aside id="leftSidebar" class="fixed inset-y-0 left-0 z-40 w-[280px] sm:w-80 max-w-[85vw] -translate-x-full lg:translate-x-0 lg:static lg:z-auto bg-white border-r border-stone-200 shadow-xl lg:shadow-sm shrink-0 transition-all duration-300 ease-in-out overflow-y-auto overflow-x-hidden">
+    <div class="flex lg:hidden items-center justify-between px-4 py-3.5 bg-[#28150c] text-white border-b border-[#422415]">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-white shrink-0">
+                <i class="fa-solid fa-boxes-stacked text-xs text-amber-100"></i>
+            </div>
+            <span class="font-bold text-sm tracking-tight truncate">BiscuitWMS Menu</span>
+        </div>
+        <button type="button" onclick="closeMobileSidebar()" aria-label="Đóng menu"
+            class="w-8 h-8 rounded-lg flex items-center justify-center text-amber-200/80 hover:text-white hover:bg-[#3d2113] transition cursor-pointer">
+            <i class="fa-solid fa-xmark text-base"></i>
+        </button>
+    </div>
     <nav id="sidebarMenu" class="py-5 pr-3 pl-2 space-y-1.5">
         <?php foreach ($displayList as $fn): ?>
             <?php if (!empty($fn['isGroup'])): ?>

@@ -38,7 +38,7 @@ if (!function_exists('renderWmsPaginationLinks')) {
             $pagesToShow[] = $totalPages;
         }
         ?>
-        <nav class="flex items-center gap-1.5 text-xs" aria-label="<?= htmlspecialchars($ariaLabel, ENT_QUOTES, 'UTF-8') ?>">
+        <nav class="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 text-xs" aria-label="<?= htmlspecialchars($ariaLabel, ENT_QUOTES, 'UTF-8') ?>">
             <?php if ($currentPage <= 1): ?>
                 <button type="button" disabled
                     class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-300 cursor-not-allowed inline-flex items-center gap-1">

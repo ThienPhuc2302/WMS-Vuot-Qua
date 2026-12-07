@@ -181,6 +181,8 @@ foreach ($deXuatFefo as $d) {
                     class="<?= $initialDispatchTab === 'pending' ? '' : 'hidden ' ?>px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500">
                     <option value="NEED_DISPATCH" selected>Cần điều phối</option>
                     <option value="Đã điều phối">Đã điều phối</option>
+                    <option value="Hoàn tất">Hoàn tất</option>
+                    <option value="Xuất thiếu">Xuất thiếu</option>
                     <option value="ALL">Tất cả trạng thái</option>
                 </select>
                 <select id="dpxNlIssuedStatusFilter" aria-label="Lọc trạng thái lệnh"
@@ -699,7 +701,7 @@ document.querySelectorAll('.dispatch-row').forEach(r => {
             if (r.dataset.tab !== activeTab) return false;
             if (activeTab === 'pending') {
                 if (pVal === 'NEED_DISPATCH' && r.dataset.status !== 'Chờ điều phối') return false;
-                if (pVal === 'Đã điều phối' && r.dataset.status === 'Chờ điều phối') return false;
+                if (pVal !== 'NEED_DISPATCH' && pVal !== 'ALL' && r.dataset.status !== pVal) return false;
             } else {
                 if (iVal !== 'ALL' && r.dataset.status !== iVal) return false;
             }

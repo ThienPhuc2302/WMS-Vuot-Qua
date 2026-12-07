@@ -290,7 +290,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                             $assignedTen = trim((string)($ql['assignedTenKho'] ?? ''));
                             $baseLabel = $ql['hoTen'] . ' (' . $ql['maNV'] . ')';
                         ?>
-                            <option value="<?= htmlspecialchars($ql['maNV'], ENT_QUOTES, 'UTF-8') ?>"
+                            <option value="<?= htmlspecialchars((string)($ql['maNV'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                 data-assigned-kho="<?= htmlspecialchars($assignedMa, ENT_QUOTES, 'UTF-8') ?>"
                                 data-base-label="<?= htmlspecialchars($baseLabel, ENT_QUOTES, 'UTF-8') ?>"
                                 data-assigned-label="<?= htmlspecialchars($assignedTen !== '' ? ($assignedTen . ' - ' . $assignedMa) : $assignedMa, ENT_QUOTES, 'UTF-8') ?>">
@@ -416,7 +416,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         // Khớp 100% ràng buộc CHECK (chk_kho_loai & chk_kho_dk) trong quanlykho.sql
         const storageMap = {
             'Kho NVL': ['Kho khô', 'Kho mát', 'Kho lạnh', 'Thường'],
-            'Kho Thành phẩm': ['Thường', 'Kho khô', 'Kho mát'],
+            'Kho Thành phẩm': ['Thường', 'Kho mát'],
             'Kho Hàng lỗi': ['Thường']
         };
 
@@ -1146,11 +1146,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         if (khoViewMode === 'detail' && selectedMaKho) {
             const k = khoList.find(x => x.maKho === selectedMaKho) || khoList[0];
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) {
-                detailEl.classList.remove('hidden', 'view-transition-in');
-                void detailEl.offsetWidth;
-                detailEl.classList.add('view-transition-in');
-            }
+            if (detailEl) triggerViewTransition(detailEl);
             if (bcList) {
                 bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
                 bcList.onclick = backToKhoList;
@@ -1168,7 +1164,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
             renderKhoDetailCards();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
             if (bcList) {
                 bcList.className = 'font-semibold text-slate-800';
                 bcList.onclick = null;
@@ -1355,6 +1351,16 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                 return;
             }
         }
+
+        const isEditKho = (editingMaKho !== null);
+        const okConfirm = await wmsConfirm(
+            isEditKho
+                ? `Bạn có chắc chắn muốn lưu các thay đổi cho kho ${tenKho} (${maKho}) không?`
+                : `Bạn có chắc chắn muốn thêm kho mới "${tenKho}" vào hệ thống không?`,
+            isEditKho ? 'Xác nhận cập nhật kho' : 'Xác nhận thêm kho mới',
+            { okText: isEditKho ? 'Xác nhận cập nhật' : 'Xác nhận lưu', variant: 'amber' }
+        );
+        if (!okConfirm) return;
 
         const actionName = (editingMaKho !== null) ? 'capNhatKho' : 'themKho';
         const submitBtn = document.getElementById('btnSubmitKhoForm');

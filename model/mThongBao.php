@@ -70,10 +70,11 @@ class mThongBao {
         if ($can('CN017')) {
             $r = $this->row("SELECT COUNT(DISTINCT l.maLoNL) AS c, MAX(l.maLoNL) AS latest, NULL AS d
                              FROM longuyenlieu l
-                             LEFT JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoNL
-                             LEFT JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
+                             INNER JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoNL
+                             INNER JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
                              WHERE l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC')
-                               AND COALESCE(p.trangThai, '') <> 'Đã hủy'", [], 'CN017');
+                               AND l.trangThai <> 'Khóa'
+                               AND p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')", [], 'CN017');
             $this->push($items, 'qc_nl_cho_kiem_dinh', 'task', 'warning', 'fa-solid fa-clipboard-check',
                 'Lô nguyên liệu chờ kiểm định', 'lô nguyên liệu đang chờ QC kiểm định',
                 $r, 'index.php?page=vKiemDinhNL');
@@ -81,10 +82,11 @@ class mThongBao {
         if ($can('CN023')) {
             $r = $this->row("SELECT COUNT(DISTINCT l.maLoTP) AS c, MAX(l.maLoTP) AS latest, NULL AS d
                              FROM lothanhpham l
-                             LEFT JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoTP
-                             LEFT JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
+                             INNER JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoTP
+                             INNER JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
                              WHERE l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC')
-                               AND COALESCE(p.trangThai, '') <> 'Đã hủy'", [], 'CN023');
+                               AND l.trangThai <> 'Khóa'
+                               AND p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')", [], 'CN023');
             $this->push($items, 'qc_tp_cho_kiem_dinh', 'task', 'warning', 'fa-solid fa-vial-circle-check',
                 'Lô thành phẩm chờ kiểm định', 'lô thành phẩm đang chờ QC kiểm định',
                 $r, 'index.php?page=vKiemDinhTP');
@@ -100,7 +102,7 @@ class mThongBao {
                              LEFT JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
                              WHERE l.trangThai = 'Chờ điều phối'
                                AND l.trangThaiKiemDinh IN ('Đạt', 'Không đạt')
-                               AND COALESCE(p.trangThai, '') <> 'Đã hủy'", [], 'CN003');
+                               AND COALESCE(p.trangThai, '') NOT IN ('Chờ xác nhận', 'Đã hủy')", [], 'CN003');
             $this->push($items, 'dpn_nl_cho_dieu_phoi', 'task', 'warning', 'fa-solid fa-diagram-project',
                 'Lô nguyên liệu chờ điều phối nhập', 'lô nguyên liệu đã QC, chờ phân bổ kho tiếp nhận',
                 $r, 'index.php?page=vDieuPhoiNhapNL');
@@ -112,7 +114,7 @@ class mThongBao {
                              LEFT JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
                              WHERE l.trangThai = 'Chờ điều phối'
                                AND l.trangThaiKiemDinh IN ('Đạt', 'Không đạt')
-                               AND COALESCE(p.trangThai, '') <> 'Đã hủy'", [], 'CN010');
+                               AND COALESCE(p.trangThai, '') NOT IN ('Chờ xác nhận', 'Đã hủy')", [], 'CN010');
             $this->push($items, 'dpn_tp_cho_dieu_phoi', 'task', 'warning', 'fa-solid fa-route',
                 'Lô thành phẩm chờ điều phối nhập', 'lô thành phẩm đã QC, chờ phân bổ kho tiếp nhận',
                 $r, 'index.php?page=vDieuPhoiNhapTP');

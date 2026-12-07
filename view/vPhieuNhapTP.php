@@ -1142,6 +1142,13 @@ async function saveFinishedInbound() {
 
     var ghiChu = document.getElementById('inputGhiChu')?.value || tpOrder.ghiChu || '';
     var btn = document.getElementById('btnSaveFinishedInbound');
+    var okConfirm = await wmsConfirm(
+        'Bạn có chắc chắn muốn lưu phiếu nhập kho cho lệnh ' + tpOrder.maLenhDP + ' không? Tồn kho thành phẩm và vị trí kệ sẽ được cập nhật ngay lập tức.',
+        'Xác nhận lưu phiếu nhập thành phẩm',
+        { okText: 'Xác nhận lưu phiếu', variant: 'emerald' }
+    );
+    if (!okConfirm) return;
+
     var originalText = btn ? btn.innerHTML : '';
     if (btn) {
         btn.disabled = true;

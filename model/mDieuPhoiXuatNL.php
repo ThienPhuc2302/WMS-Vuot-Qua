@@ -15,7 +15,10 @@ class mDieuPhoiXuatNL {
     }
 
     public function getDanhSachYeuCau(string $search = '', string $status = 'Tất cả'): array {
-        $where = ['p.loaiYeuCau = :loai'];
+        $where = [
+            'p.loaiYeuCau = :loai',
+            "p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')",
+        ];
         $params = [':loai' => 'Xuất nguyên liệu'];
         $hasShortOrder = "EXISTS (
             SELECT 1 FROM lenhdieuphoixuat l

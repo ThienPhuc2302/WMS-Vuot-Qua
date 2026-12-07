@@ -61,7 +61,18 @@ if (isset($_GET['tab']) && in_array($_GET['tab'], ['pending', 'history'], true))
     $activeQcTab = 'pending';
 }
 
+$trangThaiLoc = isset($_GET['status']) && is_string($_GET['status']) ? trim($_GET['status']) : '';
 $danhSachPhieuTab = ($activeQcTab === 'history') ? $danhSachPhieuLichSu : $danhSachPhieuChoKD;
+
+if ($trangThaiLoc !== '') {
+    $danhSachPhieuTab = array_values(array_filter($danhSachPhieuTab, function ($ph) use ($trangThaiLoc) {
+        $soLoCho = (int)($ph['soLoChoKD'] ?? 0);
+        $isPending = ($soLoCho > 0);
+        if ($trangThaiLoc === 'pending') return $isPending;
+        if ($trangThaiLoc === 'inspected') return !$isPending;
+        return true;
+    }));
+}
 
 // Phân trang danh sách phiếu yêu cầu nhập thành phẩm (10 dòng / trang)
 $pageSizePhieu = 10;
@@ -157,13 +168,13 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
         <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
                 <div class="flex items-center gap-1 -mb-px" role="tablist">
-                    <a href="<?= $e($urlTabPending) ?>" role="tab" aria-selected="<?= $activeQcTab === 'pending' ? 'true' : 'false' ?>"
+                    <a href="<?= $e($urlTabPending) ?>" onclick="event.preventDefault(); wmsSwapMainPartial(this.href);" role="tab" aria-selected="<?= $activeQcTab === 'pending' ? 'true' : 'false' ?>"
                         class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeQcTab === 'pending' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
                         <i class="fa-solid fa-list-check text-sm"></i>
                         <span>Phiếu chờ kiểm định</span>
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $activeQcTab === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countPhieuChoKD ?></span>
                     </a>
-                    <a href="<?= $e($urlTabHistory) ?>" role="tab" aria-selected="<?= $activeQcTab === 'history' ? 'true' : 'false' ?>"
+                    <a href="<?= $e($urlTabHistory) ?>" onclick="event.preventDefault(); wmsSwapMainPartial(this.href);" role="tab" aria-selected="<?= $activeQcTab === 'history' ? 'true' : 'false' ?>"
                         class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $activeQcTab === 'history' ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
                         <i class="fa-solid fa-clock-rotate-left text-sm"></i>
                         <span>Lịch sử đã kiểm định</span>
@@ -171,9 +182,23 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
                     </a>
                 </div>
 
-                <form method="get" action="index.php" class="flex gap-2 pb-2.5 w-full sm:w-auto">
+                <form method="get" action="index.php" class="flex flex-wrap sm:flex-nowrap items-center gap-2 pb-2.5 w-full sm:w-auto">
                     <input type="hidden" name="page" value="vKiemDinhTP">
                     <input type="hidden" name="tab" value="<?= $e($activeQcTab) ?>">
+
+                    <select
+                        name="status"
+                        onchange="this.form.submit()"
+                        class="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-amber-500 cursor-pointer"
+                        title="Lọc theo trạng thái phiếu"
+                    >
+                        <option value="" <?= $trangThaiLoc === '' ? 'selected' : '' ?>>Tất cả trạng thái</option>
+                        <?php if ($activeQcTab === 'pending'): ?>
+                            <option value="pending" <?= $trangThaiLoc === 'pending' ? 'selected' : '' ?>>Chờ kiểm định</option>
+                        <?php else: ?>
+                            <option value="inspected" <?= $trangThaiLoc === 'inspected' ? 'selected' : '' ?>>Đã kiểm định</option>
+                        <?php endif; ?>
+                    </select>
 
                     <input
                         type="text"
@@ -218,21 +243,16 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
                                 'q' => $tuKhoa,
                                 'maPhieu' => $phieu['maPhieuYeuCau'],
                                 'p' => $currentPagePhieu
-                            ]);
+                            ]) . '#qc-lo-section';
 
                             $soLoChoKD = (int)($phieu['soLoChoKD'] ?? 0);
-                            $soLoKhongDat = (int)($phieu['soLoKhongDat'] ?? 0);
 
                             if ($soLoChoKD > 0) {
                                 $nhanTrangThaiPhieu = 'Chờ kiểm định';
                                 $mauTextPhieu = 'text-amber-600';
                                 $mauDotPhieu = 'bg-amber-500';
-                            } elseif ($soLoKhongDat > 0) {
-                                $nhanTrangThaiPhieu = 'Đã kiểm định - Không đạt';
-                                $mauTextPhieu = 'text-rose-600';
-                                $mauDotPhieu = 'bg-rose-500';
                             } else {
-                                $nhanTrangThaiPhieu = 'Đã kiểm định - Đạt';
+                                $nhanTrangThaiPhieu = 'Đã kiểm định';
                                 $mauTextPhieu = 'text-emerald-600';
                                 $mauDotPhieu = 'bg-emerald-500';
                             }
@@ -240,7 +260,7 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
 
                             <tr
                                 id="qc-phieu-row-<?= $e($phieu['maPhieuYeuCau']) ?>"
-                                onclick="location.href='<?= $e($urlChonPhieu) ?>'"
+                                onclick="wmsSwapMainPartial('<?= $e($urlChonPhieu) ?>', '#qc-lo-section')"
                                 class="<?= $dangChon
                                     ? 'bg-amber-100/50 border-l-4 border-amber-500 font-semibold'
                                     : 'hover:bg-slate-50 cursor-pointer' ?> transition-colors"
@@ -358,7 +378,7 @@ $tenNguoiKiemDinh = $daKiemDinhLo && !empty($lichSuBienBan['tenNguoiKiemDinh'])
 
         <?php if ($phieuDangChon): ?>
             <!-- BƯỚC 2: DANH SÁCH LÔ THÀNH PHẨM CỦA PHIẾU (BẤM VÀO ĐỂ MỞ TRANG 2) -->
-            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <section id="qc-lo-section" class="scroll-mt-4 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-bold text-slate-900 flex items-center gap-2">
@@ -1288,6 +1308,13 @@ function showToast(message, type = 'success') {
             'csrf_token',
             window.csrfToken || form.querySelector('input[name="csrf_token"]').value
         );
+
+        const okConfirm = await wmsConfirm(
+            'Bạn có chắc chắn muốn xác nhận và lưu biên bản kiểm định thành phẩm này không?',
+            'Xác nhận lưu biên bản kiểm định',
+            { okText: 'Xác nhận & lưu', variant: 'emerald' }
+        );
+        if (!okConfirm) return;
 
         dangLuu = true;
         btnLuu.disabled = true;

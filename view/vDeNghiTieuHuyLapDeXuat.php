@@ -70,7 +70,7 @@ if ($isEditMode) {
                 <div>
                     <div class="flex flex-wrap items-center gap-2.5">
                         <h2 class="text-base font-bold text-slate-900">
-                            <?= $isEditMode ? 'Chi tiết đề xuất: <span class="font-mono">' . htmlspecialchars($proposalDetail['maDeNghi']) . '</span>' : 'Thông tin đề xuất xử lý hàng hư hỏng' ?>
+                            <?= $isEditMode ? 'Chi tiết đề xuất: <span class="font-mono">' . htmlspecialchars((string)($proposalDetail['maDeNghi'] ?? '')) . '</span>' : 'Thông tin đề xuất xử lý hàng hư hỏng' ?>
                         </h2>
                         <?php if ($isEditMode): ?>
                             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">
@@ -78,7 +78,7 @@ if ($isEditMode) {
                             </span>
                             <?php if (!empty($proposalDetail['maBienBan'])): ?>
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-white border border-slate-200 text-slate-700">
-                                    Biên bản: <?= htmlspecialchars($proposalDetail['maBienBan']) ?>
+                                    Biên bản: <?= htmlspecialchars((string)($proposalDetail['maBienBan'] ?? '')) ?>
                                 </span>
                             <?php endif; ?>
                         <?php endif; ?>
@@ -107,7 +107,7 @@ if ($isEditMode) {
             <?php if ($isReadOnlyEdit): ?>
                 <div class="mx-6 mt-4 p-3.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-900 text-xs flex items-center gap-2">
                     <i class="fa-solid fa-circle-info text-sky-600 shrink-0"></i>
-                    <span>Đề nghị này hiện đang ở trạng thái <strong><?= htmlspecialchars($proposalDetail['trangThai']) ?></strong>, chỉ xem chi tiết và không thể chỉnh sửa gửi lại.</span>
+                    <span>Đề nghị này hiện đang ở trạng thái <strong><?= htmlspecialchars((string)($proposalDetail['trangThai'] ?? '')) ?></strong>, chỉ xem chi tiết và không thể chỉnh sửa gửi lại.</span>
                 </div>
             <?php elseif ($canResubmit && (float)($selectedItem['slKhaDung'] ?? 0) <= 0): ?>
                 <div class="mx-6 mt-4 p-3.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center gap-2">
@@ -129,10 +129,10 @@ if ($isEditMode) {
             </div>
 
             <form id="formDeXuatXuLy" onsubmit="event.preventDefault(); submitProposalForm();" enctype="multipart/form-data" class="p-6 space-y-5">
-                <input type="hidden" id="formMaTonKho" name="maTonKho" value="<?= htmlspecialchars($selectedItem['maTonKho']) ?>">
+                <input type="hidden" id="formMaTonKho" name="maTonKho" value="<?= htmlspecialchars((string)($selectedItem['maTonKho'] ?? '')) ?>">
                 <input type="hidden" id="formSlKhaDungBanDau" name="slKhaDungBanDau" value="<?= htmlspecialchars((string)$selectedItem['slKhaDung']) ?>">
                 <?php if ($isEditMode): ?>
-                    <input type="hidden" id="formMaDeNghi" name="maDeNghi" value="<?= htmlspecialchars($proposalDetail['maDeNghi']) ?>">
+                    <input type="hidden" id="formMaDeNghi" name="maDeNghi" value="<?= htmlspecialchars((string)($proposalDetail['maDeNghi'] ?? '')) ?>">
                 <?php endif; ?>
 
                 <!-- PHẦN A: THÔNG TIN TỰ ĐỘNG ĐIỀN TỪ CSDL -->
@@ -195,7 +195,7 @@ if ($isEditMode) {
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 text-xs">
                     <div class="lg:col-span-4">
                         <label for="inputSoLuongHong" class="block text-slate-700 font-semibold mb-1.5">
-                            Số lượng hàng hỏng cần xử lý <?= !empty($selectedItem['donViTinh']) ? '(' . htmlspecialchars($selectedItem['donViTinh']) . ')' : '' ?> <span class="text-rose-600">*</span>
+                            Số lượng hàng hỏng cần xử lý <?= !empty($selectedItem['donViTinh']) ? '(' . htmlspecialchars((string)($selectedItem['donViTinh'] ?? '')) . ')' : '' ?> <span class="text-rose-600">*</span>
                         </label>
                         <input type="number" step="any" id="inputSoLuongHong" name="soLuongHong" <?= !$isReadOnlyEdit ? 'autofocus' : 'disabled' ?>
                             value="<?= htmlspecialchars($prefillQty, ENT_QUOTES, 'UTF-8') ?>"
@@ -443,7 +443,7 @@ function confirmCancelProposalAction() {
     window.location.href = backToListUrl;
 }
 
-function submitProposalForm() {
+async function submitProposalForm() {
     hideProposalError();
 
     const maTonKho = document.getElementById('formMaTonKho')?.value.trim() || '';
@@ -492,6 +492,15 @@ function submitProposalForm() {
     if (!validateFileClient(fileInput)) {
         return;
     }
+
+    const okConfirm = await wmsConfirm(
+        isEditMode
+            ? 'Bạn có chắc chắn muốn cập nhật, khóa hàng và trình duyệt lại đề xuất tiêu hủy này không?'
+            : 'Bạn có chắc chắn muốn khóa hàng và trình Ban Giám Đốc phê duyệt đề xuất tiêu hủy này không?',
+        isEditMode ? 'Xác nhận cập nhật đề xuất' : 'Xác nhận trình duyệt đề xuất',
+        { okText: isEditMode ? 'Xác nhận cập nhật' : 'Xác nhận trình duyệt', variant: 'amber' }
+    );
+    if (!okConfirm) return;
 
     const btn = document.getElementById('btnSubmitProposal');
     const defaultBtnHtml = isEditMode

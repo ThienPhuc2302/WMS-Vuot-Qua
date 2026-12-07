@@ -47,10 +47,10 @@ class cPhieuXuatNL {
 
         $search = trim((string)($_GET['search'] ?? ''));
         $status = trim((string)($_GET['status'] ?? 'Tất cả'));
-        if (!in_array($status, ['Tất cả', 'Chờ xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'], true)) {
+        if (!in_array($status, ['Tất cả', 'Chờ xuất kho'], true)) {
             $status = 'Tất cả';
         }
-        $dsDieuPhoiXuat = $this->model->selectAllLenhDieuPhoiXuat('', 'Tất cả');
+        $dsDieuPhoiXuat = $this->model->selectAllLenhDieuPhoiXuat('', 'Chờ xuất kho');
 
         $maLenhChon = trim((string)($_GET['maLenh'] ?? ''));
 

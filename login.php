@@ -3,11 +3,8 @@
  * XỬ LÝ ĐĂNG NHẬP HỆ THỐNG WMS
  * Xác thực tài khoản 100% từ CSDL MySQL (Bảng TaiKhoan & NhanVien)
  */
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-require_once __DIR__ . '/config/database.php';
+// Bootstrap: env + múi giờ VN + chế độ log lỗi + Session Cookie an toàn (httponly/samesite/secure)
+require_once __DIR__ . '/config/bootstrap.php';
 require_once __DIR__ . '/model/mTaiKhoan.php';
 require_once __DIR__ . '/helper/PermissionHelper.php';
 
@@ -41,7 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Ghi chi tiết kỹ thuật vào log hệ thống để phục vụ quản trị và bảo trì
         error_log("LOGIN_ERROR: " . $e->getMessage());
         // Hiển thị thông báo an toàn, ngăn lộ lọt thông tin nội bộ (OWASP A05)
-        $msg = 'Hệ thống gặp sự cố kết nối cơ sở dữ liệu! Vui lòng kiểm tra dịch vụ MySQL trong XAMPP hoặc liên hệ Quản trị viên.';
+        $msg = (APP_ENV === 'production')
+            ? 'Hệ thống gặp sự cố kết nối cơ sở dữ liệu! Vui lòng thử lại sau hoặc liên hệ Quản trị viên.'
+            : 'Hệ thống gặp sự cố kết nối cơ sở dữ liệu! Vui lòng kiểm tra dịch vụ MySQL trong XAMPP hoặc liên hệ Quản trị viên.';
         if ($isAjax) {
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['success' => false, 'message' => $msg]);

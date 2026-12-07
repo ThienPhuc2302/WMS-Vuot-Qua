@@ -1,0 +1,36 @@
+# =========================================================================
+#  CHỐNG UPLOAD WEBSHELL - uploads/ (áp dụng cho cả uploads/minhchung/)
+#  Thư mục này chỉ chứa file minh chứng (ảnh/PDF), TUYỆT ĐỐI không thực thi script.
+# =========================================================================
+Options -Indexes -ExecCGI
+
+# 1. Chặn mọi truy cập tới file script (kể cả đuôi kép kiểu shell.php.jpg -> xử lý ở mục 2)
+<FilesMatch "(?i)\.(php\d?|phtml|phar|pht|phps|pl|py|cgi|sh|asp|aspx|jsp|shtml|htaccess|htpasswd|ini)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# 2. Gỡ bộ xử lý PHP/CGI khỏi thư mục này (chống đuôi kép & cấu hình AddHandler lỏng lẻo)
+<IfModule mod_mime.c>
+    RemoveHandler .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .pht .phps .pl .py .cgi .sh
+    RemoveType .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .pht .phps
+</IfModule>
+SetHandler default-handler
+
+# 3. Tắt engine PHP nếu Hosting chạy PHP dạng Apache module
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+
+# 4. Trình duyệt không được đoán kiểu nội dung (chống chạy HTML/JS ngụy trang)
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>

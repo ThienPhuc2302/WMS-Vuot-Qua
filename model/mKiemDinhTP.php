@@ -21,22 +21,23 @@ class mKiemDinhTP {
     {
         $sql = "
             SELECT
-                COALESCE(p.maPhieuYeuCau, 'PX_THANHPHAM') AS maPhieuYeuCau,
-                COALESCE(p.ngayYeuCau, MIN(l.ngaySanXuat)) AS ngayYeuCau,
+                p.maPhieuYeuCau,
+                p.ngayYeuCau,
                 p.ngayGiaoDuKien,
                 COALESCE(nv.hoTen, p.nguoiYeuCau, 'Bộ phận Sản xuất') AS tenNguoiYeuCau,
-                COALESCE(p.maChungTuGoc, 'KHSX-2026-Q4') AS maKeHoachSX,
+                COALESCE(p.maChungTuGoc, p.maKeHoach, 'KHSX-2026-Q4') AS maKeHoachSX,
                 'Phân xưởng sản xuất' AS tenXuong,
-                COALESCE(p.trangThai, 'Chờ kiểm định') AS trangThai,
-                COUNT(DISTINCT l.maLoTP) AS tongSoLo,
-                SUM(CASE WHEN l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 1 ELSE 0 END) AS soLoChoKD,
+                p.trangThai,
+                COUNT(DISTINCT ct.maChiTiet) AS tongSoLo,
+                SUM(CASE WHEN COALESCE(l.trangThaiKiemDinh, 'Chờ kiểm định') IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 1 ELSE 0 END) AS soLoChoKD,
                 SUM(CASE WHEN l.trangThaiKiemDinh = 'Không đạt' THEN 1 ELSE 0 END) AS soLoKhongDat
-            FROM lothanhpham l
-            INNER JOIN thanhpham tp ON tp.maTP = l.maTP
-            LEFT JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoTP
-            LEFT JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
+            FROM phieuyeucaunhap p
+            INNER JOIN chitietyeucaunhap ct ON ct.maPhieuYeuCau = p.maPhieuYeuCau AND ct.maTP IS NOT NULL
+            INNER JOIN thanhpham tp ON tp.maTP = ct.maTP
+            LEFT JOIN lothanhpham l ON l.maLoTP = ct.maLo
             LEFT JOIN nhanvien nv ON nv.maNV = p.nguoiYeuCau
-            WHERE 1=1
+            WHERE p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')
+              AND COALESCE(l.trangThai, '') <> 'Khóa'
         ";
 
         $params = [];
@@ -45,8 +46,8 @@ class mKiemDinhTP {
             $sql .= "
                 AND (
                     p.maPhieuYeuCau LIKE :maPhieu
-                    OR p.maChungTuGoc LIKE :maKH
-                    OR l.maLoTP LIKE :maLo
+                    OR COALESCE(p.maChungTuGoc, '') LIKE :maKH
+                    OR COALESCE(l.maLoTP, '') LIKE :maLo
                     OR tp.tenTP LIKE :tenTP
                 )
             ";
@@ -59,16 +60,16 @@ class mKiemDinhTP {
 
         $sql .= "
             GROUP BY
-                COALESCE(p.maPhieuYeuCau, 'PX_THANHPHAM'),
+                p.maPhieuYeuCau,
                 p.ngayYeuCau,
                 p.ngayGiaoDuKien,
                 COALESCE(nv.hoTen, p.nguoiYeuCau, 'Bộ phận Sản xuất'),
-                COALESCE(p.maChungTuGoc, 'KHSX-2026-Q4'),
-                COALESCE(p.trangThai, 'Chờ kiểm định')
+                COALESCE(p.maChungTuGoc, p.maKeHoach, 'KHSX-2026-Q4'),
+                p.trangThai
             ORDER BY
-                CASE WHEN SUM(CASE WHEN l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 1 ELSE 0 END) > 0 THEN 0 ELSE 1 END ASC,
-                ngayYeuCau DESC,
-                maPhieuYeuCau ASC
+                CASE WHEN SUM(CASE WHEN COALESCE(l.trangThaiKiemDinh, 'Chờ kiểm định') IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 1 ELSE 0 END) > 0 THEN 0 ELSE 1 END ASC,
+                p.ngayYeuCau DESC,
+                p.maPhieuYeuCau DESC
         ";
 
         $stmt = $this->conn->prepare($sql);
@@ -109,8 +110,11 @@ class mKiemDinhTP {
                 l.trangThai AS trangThaiLo
             FROM lothanhpham l
             INNER JOIN thanhpham tp ON tp.maTP = l.maTP
-            LEFT JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoTP
-            WHERE COALESCE(ct.maPhieuYeuCau, 'PX_THANHPHAM') = :maPhieu
+            INNER JOIN chitietyeucaunhap ct ON ct.maLo = l.maLoTP
+            INNER JOIN phieuyeucaunhap p ON p.maPhieuYeuCau = ct.maPhieuYeuCau
+            WHERE ct.maPhieuYeuCau = :maPhieu
+              AND p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')
+              AND l.trangThai <> 'Khóa'
             ORDER BY
                 CASE WHEN l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 0 ELSE 1 END ASC,
                 l.maLoTP ASC
@@ -470,7 +474,7 @@ class mKiemDinhTP {
             return [
                 'maBienBan' => $maBienBan,
                 'ketQuaTongThe' => $ketQuaTongThe,
-                'tienDoPhieu' => $tienDoPhieu,
+                'tienDoPhieu' => ($soLoConLai === 0) ? 'Đã kiểm định' : 'Chờ kiểm định',
                 'soLoConLai' => $soLoConLai
             ];
         } catch (Throwable $e) {
