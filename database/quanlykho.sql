@@ -3043,5 +3043,143 @@ LEFT JOIN (
 ) s ON k.maKho = s.maKho
 SET k.sucChuaHienTai = COALESCE(s.tong, 0);
 
+-- =========================================================================
+-- MIGRATION BẢNG THỨ 43: chitietdieuphoinhap (1 LỆNH ĐIỀU PHỐI NHẬP ĐA LÔ / ĐA KHO)
+-- Đối xứng hoàn toàn với cặp lenhdieuphoixuat + chitietdieuphoixuat
+-- =========================================================================
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. Tạo bảng chi tiết điều phối nhập (1 lệnh cha -> N dòng lô x kho tiếp nhận)
+DROP TABLE IF EXISTS chitietdieuphoinhap;
+CREATE TABLE chitietdieuphoinhap (
+  maChiTiet      VARCHAR(30)   NOT NULL COMMENT 'PK: CTDPN_xxxxx',
+  maLenhDieuPhoi VARCHAR(30)   NOT NULL COMMENT 'FK -> lenhdieuphoinhap(maLenhDieuPhoi)',
+  maLoNL         VARCHAR(30)   DEFAULT NULL,
+  maLoTP         VARCHAR(30)   DEFAULT NULL,
+  maKhoTiepNhan  VARCHAR(20)   NOT NULL,
+  soLuongPhanBo  DECIMAL(12,2) NOT NULL,
+  trangThai      VARCHAR(50)   NOT NULL DEFAULT 'Chờ nhập kho',
+  PRIMARY KEY (maChiTiet),
+  KEY fk_ctdpn_ldpn (maLenhDieuPhoi),
+  KEY fk_ctdpn_lonl (maLoNL),
+  KEY fk_ctdpn_lotp (maLoTP),
+  KEY fk_ctdpn_kho  (maKhoTiepNhan),
+  CONSTRAINT fk_ctdpn_ldpn FOREIGN KEY (maLenhDieuPhoi) REFERENCES lenhdieuphoinhap (maLenhDieuPhoi) ON DELETE CASCADE,
+  CONSTRAINT fk_ctdpn_lonl FOREIGN KEY (maLoNL) REFERENCES longuyenlieu (maLoNL),
+  CONSTRAINT fk_ctdpn_lotp FOREIGN KEY (maLoTP) REFERENCES lothanhpham (maLoTP),
+  CONSTRAINT fk_ctdpn_kho  FOREIGN KEY (maKhoTiepNhan) REFERENCES kho (maKho),
+  CONSTRAINT chk_ctdpn_xor CHECK ((maLoNL IS NOT NULL AND maLoTP IS NULL) OR (maLoNL IS NULL AND maLoTP IS NOT NULL)),
+  CONSTRAINT chk_ctdpn_sl  CHECK (soLuongPhanBo > 0),
+  CONSTRAINT chk_ctdpn_tt  CHECK (trangThai IN ('Chờ nhập kho', 'Đã nhập kho', 'Đã hủy'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Chi tiết phân bổ từng lô hàng vào kho tiếp nhận (1 lệnh điều phối nhiều lô/nhiều kho)';
+
+-- 2. Chuyển toàn bộ dữ liệu cũ từ lenhdieuphoinhap sang chitietdieuphoinhap
+INSERT INTO chitietdieuphoinhap (maChiTiet, maLenhDieuPhoi, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, trangThai)
+SELECT
+  CONCAT('CTDPN_', LPAD(ROW_NUMBER() OVER (ORDER BY maLenhDieuPhoi), 5, '0')),
+  maLenhDieuPhoi,
+  maLoNL,
+  maLoTP,
+  maKhoTiepNhan,
+  soLuongPhanBo,
+  trangThai
+FROM lenhdieuphoinhap;
+
+-- 3. Chuẩn hóa 1 Phiếu Nhập Kho chứa nhiều lô (Master-Detail: phieunhapkho 1-N chitietdieuphoinhap, chitietphieunhap gắn maChiTietLenh)
+ALTER TABLE phieunhapkho
+  ADD COLUMN maKho VARCHAR(20) DEFAULT NULL COMMENT 'FK -> kho(maKho) Kho tiếp nhận của phiếu nhập' AFTER maLenhDieuPhoi,
+  ADD KEY fk_pnk_kho (maKho),
+  ADD CONSTRAINT fk_pnk_kho FOREIGN KEY (maKho) REFERENCES kho (maKho);
+
+ALTER TABLE chitietdieuphoinhap
+  ADD COLUMN maPNK VARCHAR(30) DEFAULT NULL COMMENT 'FK -> phieunhapkho(maPNK) Phiếu nhập kho thực hiện lô này' AFTER trangThai,
+  ADD COLUMN slThucNhap DECIMAL(12,2) DEFAULT NULL COMMENT 'Số lượng thực nhập của riêng lô này' AFTER maPNK,
+  ADD COLUMN soLuongChenhLech DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT 'Số lượng chênh lệch của riêng lô này' AFTER slThucNhap,
+  ADD COLUMN lyDoChenhLech VARCHAR(255) DEFAULT NULL COMMENT 'Lý do chênh lệch của riêng lô này' AFTER soLuongChenhLech,
+  ADD COLUMN ghiChuNhap VARCHAR(500) DEFAULT NULL COMMENT 'Ghi chú nhập kho của riêng lô này' AFTER lyDoChenhLech,
+  ADD KEY fk_ctdpn_pnk (maPNK),
+  ADD CONSTRAINT fk_ctdpn_pnk FOREIGN KEY (maPNK) REFERENCES phieunhapkho (maPNK);
+
+ALTER TABLE chitietphieunhap
+  ADD COLUMN maChiTietLenh VARCHAR(30) DEFAULT NULL COMMENT 'FK -> chitietdieuphoinhap(maChiTiet) Lô hàng xếp vào ô kệ này' AFTER maPNK,
+  DROP INDEX uq_ctpn_pnk_vitri,
+  ADD UNIQUE KEY uq_ctpn_pnk_ctl_vitri (maPNK, maChiTietLenh, maViTri),
+  ADD KEY fk_ctpn_ctdpn (maChiTietLenh),
+  ADD CONSTRAINT fk_ctpn_ctdpn FOREIGN KEY (maChiTietLenh) REFERENCES chitietdieuphoinhap (maChiTiet);
+
+UPDATE phieunhapkho pnk
+JOIN chitietdieuphoinhap ct ON ct.maLenhDieuPhoi = pnk.maLenhDieuPhoi
+SET pnk.maKho = ct.maKhoTiepNhan,
+    ct.maPNK = pnk.maPNK,
+    ct.slThucNhap = pnk.slThucNhap,
+    ct.soLuongChenhLech = pnk.soLuongChenhLech,
+    ct.lyDoChenhLech = pnk.lyDoChenhLech,
+    ct.ghiChuNhap = pnk.ghiChu;
+
+UPDATE chitietphieunhap ctpn
+JOIN chitietdieuphoinhap ct ON ct.maPNK = ctpn.maPNK
+SET ctpn.maChiTietLenh = ct.maChiTiet;
+
+-- 4. Gỡ các cột đơn lô/đơn kho khỏi bảng cha lenhdieuphoinhap & mở rộng trạng thái 'Đang nhập kho'
+ALTER TABLE lenhdieuphoinhap
+  DROP FOREIGN KEY fk_ldpn_lonl,
+  DROP FOREIGN KEY fk_ldpn_lotp,
+  DROP FOREIGN KEY fk_ldpn_kho,
+  DROP INDEX fk_ldpn_lonl,
+  DROP INDEX fk_ldpn_lotp,
+  DROP INDEX fk_ldpn_kho,
+  DROP CONSTRAINT chk_ldpn_xor,
+  DROP CONSTRAINT chk_ldpn_sl,
+  DROP CONSTRAINT chk_ldpn_tt,
+  DROP COLUMN maLoNL,
+  DROP COLUMN maLoTP,
+  DROP COLUMN maKhoTiepNhan,
+  DROP COLUMN soLuongPhanBo,
+  ADD CONSTRAINT chk_ldpn_tt CHECK (trangThai IN ('Chờ nhập kho', 'Đang nhập kho', 'Đã nhập kho', 'Đã hủy'));
+
+-- 5. Gộp thử 1 lệnh mẫu đa lô (cùng phiếu PYCN_20261026_001 -> gom LDPN_20261026_001/002/003 về chung LDPN_20261026_001
+--    và gom LDPN_20261022_001/002 cùng kho KHO_NVL_01 về chung LDPN_20261022_001) để demo đa lô & đa kho ngay
+UPDATE chitietdieuphoinhap
+SET maLenhDieuPhoi = 'LDPN_20261026_001'
+WHERE maLenhDieuPhoi IN ('LDPN_20261026_002', 'LDPN_20261026_003');
+DELETE FROM lenhdieuphoinhap
+WHERE maLenhDieuPhoi IN ('LDPN_20261026_002', 'LDPN_20261026_003');
+
+UPDATE chitietdieuphoinhap
+SET maLenhDieuPhoi = 'LDPN_20261022_001'
+WHERE maLenhDieuPhoi = 'LDPN_20261022_002';
+DELETE FROM lenhdieuphoinhap
+WHERE maLenhDieuPhoi = 'LDPN_20261022_002';
+
+-- 6. Cập nhật lại 2 VIEW báo cáo chênh lệch nhập kho theo cấu trúc 1 phiếu nhập nhiều lô
+CREATE OR REPLACE VIEW v_BaoCaoChenhLechNhapKhoNguyenLieu AS
+SELECT
+  pnk.maPNK, pnk.ngayNhapThucTe, pnk.maLenhDieuPhoi, k.tenKho,
+  ct.maLoNL AS maLo, nl.tenNL, ct.soLuongPhanBo,
+  COALESCE(ct.slThucNhap, pnk.slThucNhap) AS slThucNhap,
+  ct.soLuongChenhLech, ct.lyDoChenhLech, nv.hoTen AS nguoiLap
+FROM phieunhapkho pnk
+JOIN chitietdieuphoinhap ct ON ct.maPNK = pnk.maPNK
+JOIN kho k ON ct.maKhoTiepNhan = k.maKho
+JOIN longuyenlieu lo ON ct.maLoNL = lo.maLoNL
+JOIN nguyenlieu nl ON lo.maNL = nl.maNL
+JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
+WHERE ct.maLoNL IS NOT NULL AND pnk.trangThai = 'Hoàn tất';
+
+CREATE OR REPLACE VIEW v_BaoCaoChenhLechNhapKho AS
+SELECT
+  pnk.maPNK, pnk.ngayNhapThucTe, pnk.maLenhDieuPhoi, k.tenKho,
+  ct.maLoTP AS maLo, tp.tenTP, ct.soLuongPhanBo,
+  COALESCE(ct.slThucNhap, pnk.slThucNhap) AS slThucNhap,
+  ct.soLuongChenhLech, ct.lyDoChenhLech, nv.hoTen AS nguoiLap
+FROM phieunhapkho pnk
+JOIN chitietdieuphoinhap ct ON ct.maPNK = pnk.maPNK
+JOIN kho k ON ct.maKhoTiepNhan = k.maKho
+JOIN lothanhpham lo ON ct.maLoTP = lo.maLoTP
+JOIN thanhpham tp ON lo.maTP = tp.maTP
+JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
+WHERE ct.maLoTP IS NOT NULL AND pnk.trangThai = 'Hoàn tất';
+
 -- Bật lại kiểm tra khóa ngoại sau khi đã nạp đủ dữ liệu
 SET FOREIGN_KEY_CHECKS = 1;

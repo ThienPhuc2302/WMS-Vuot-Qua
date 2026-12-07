@@ -93,6 +93,29 @@ class cPhieuNhapNL {
         $maNV = $user['maNV'];
 
         $maLenh        = trim($_POST['maLenhDieuPhoi'] ?? '');
+        $maChiTietLenh = trim($_POST['maChiTietLenh'] ?? '');
+
+        // Hỗ trợ lưu đồng loạt nhiều lô (Batch 1 nút xác nhận)
+        $rawBatch = $_POST['batchItems'] ?? '';
+        if (!empty($rawBatch)) {
+            $batchItems = is_string($rawBatch) ? json_decode($rawBatch, true) : $rawBatch;
+            if (!is_array($batchItems) || empty($batchItems)) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Danh sách lô nhập nguyên liệu không hợp lệ!'
+                ], 400);
+            }
+            try {
+                $result = $this->model->luuPhieuNhapKhoBatch($maLenh, $batchItems, $maNV);
+                $this->jsonResponse($result);
+            } catch (Throwable $e) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => $e->getMessage()
+                ], 400);
+            }
+        }
+
         $rawSlThucNhap = $_POST['slThucNhap'] ?? null;
         $rawSlHong     = $_POST['slHongCachLy'] ?? '';
         $lyDoChenhLech = trim($_POST['lyDoChenhLech'] ?? '');
@@ -140,7 +163,7 @@ class cPhieuNhapNL {
             ], 400);
         }
 
-        if ($maLenh === '') {
+        if ($maLenh === '' && $maChiTietLenh === '') {
             $this->jsonResponse([
                 'success' => false,
                 'message' => 'Vui lòng chọn lệnh điều phối cần nhập kho!'
@@ -155,7 +178,8 @@ class cPhieuNhapNL {
                 $slHongCachLy,
                 $lyDoChenhLech,
                 $ghiChu,
-                $maNV
+                $maNV,
+                $maChiTietLenh
             );
             $this->jsonResponse($result);
         } catch (Exception $e) {

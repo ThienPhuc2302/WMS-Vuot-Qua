@@ -4,12 +4,14 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 $loginErrorMsg = $_SESSION['login_error'] ?? null;
 unset($_SESSION['login_error']);
+$loginCsrfToken = class_exists('CsrfHelper') ? CsrfHelper::getToken() : ($_SESSION['csrf_token'] ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($loginCsrfToken, ENT_QUOTES, 'UTF-8') ?>">
     <title>Trang Chủ - Hệ Thống Điều Hành Kho Bánh Quy</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -727,17 +729,20 @@ unset($_SESSION['login_error']);
             submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-base"></i><span>Đang xác thực thông tin...</span>';
 
             try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 const formData = new FormData();
                 formData.append('username', u);
                 formData.append('password', p);
                 formData.append('is_ajax', '1');
+                formData.append('csrf_token', csrfToken);
 
                 const res = await fetch('login.php', {
                     method: 'POST',
                     body: formData,
                     headers: {
                         'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken
                     }
                 });
 

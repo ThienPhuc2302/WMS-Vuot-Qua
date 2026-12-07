@@ -577,10 +577,10 @@ class mBaoCaoNhapXuat
                 ld.maKhoTiepNhan AS maKho,
                 CASE WHEN ld.maLoNL IS NOT NULL THEN CONCAT('NL:', lnl.maNL) ELSE CONCAT('TP:', ltp.maTP) END AS itemKey,
                 ld.soLuongPhanBo,
-                pnk.slThucNhap,
-                pnk.soLuongChenhLech
+                COALESCE(ld.slThucNhap, pnk.slThucNhap) AS slThucNhap,
+                ld.soLuongChenhLech
             FROM phieunhapkho pnk
-            JOIN lenhdieuphoinhap ld ON pnk.maLenhDieuPhoi = ld.maLenhDieuPhoi
+            JOIN chitietdieuphoinhap ld ON ld.maPNK = pnk.maPNK
             LEFT JOIN longuyenlieu lnl ON ld.maLoNL = lnl.maLoNL
             LEFT JOIN lothanhpham ltp ON ld.maLoTP = ltp.maLoTP
             WHERE " . implode(' AND ', $where) . "
@@ -884,14 +884,15 @@ class mBaoCaoNhapXuat
                     COALESCE(ld.maLoNL, ld.maLoTP) AS maLo,
                     COALESCE(ct.viTriSummary, 'Chưa ghi nhận kệ') AS viTriKe,
                     ld.soLuongPhanBo AS soLuongKeHoach,
-                    pnk.slThucNhap AS soLuongThucTe,
-                    pnk.soLuongChenhLech AS chenhLech,
-                    pnk.lyDoChenhLech,
-                    pnk.ghiChu,
+                    COALESCE(ld.slThucNhap, pnk.slThucNhap) AS soLuongThucTe,
+                    ld.soLuongChenhLech AS chenhLech,
+                    COALESCE(ld.lyDoChenhLech, pnk.lyDoChenhLech) AS lyDoChenhLech,
+                    COALESCE(ld.ghiChuNhap, pnk.ghiChu) AS ghiChu,
                     nv.hoTen AS nguoiLap
                 FROM phieunhapkho pnk
-                JOIN lenhdieuphoinhap ld ON pnk.maLenhDieuPhoi = ld.maLenhDieuPhoi
-                JOIN phieuyeucaunhap pyc ON ld.maPhieuYeuCau = pyc.maPhieuYeuCau
+                JOIN chitietdieuphoinhap ld ON ld.maPNK = pnk.maPNK
+                JOIN lenhdieuphoinhap ldh ON ld.maLenhDieuPhoi = ldh.maLenhDieuPhoi
+                JOIN phieuyeucaunhap pyc ON ldh.maPhieuYeuCau = pyc.maPhieuYeuCau
                 JOIN kho k ON ld.maKhoTiepNhan = k.maKho
                 JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
                 LEFT JOIN nhacungcap ncc ON pyc.maNCC = ncc.maNCC
@@ -902,14 +903,14 @@ class mBaoCaoNhapXuat
                 LEFT JOIN thanhpham tp ON ltp.maTP = tp.maTP
                 LEFT JOIN (
                     SELECT
-                        maPNK,
+                        maChiTietLenh,
                         GROUP_CONCAT(
                             CONCAT(maViTri, ' (', REPLACE(FORMAT(soLuongNhap, 2), '.00', ''), ')')
                             ORDER BY maViTri SEPARATOR ', '
                         ) AS viTriSummary
                     FROM chitietphieunhap
-                    GROUP BY maPNK
-                ) ct ON pnk.maPNK = ct.maPNK
+                    GROUP BY maChiTietLenh
+                ) ct ON ld.maChiTiet = ct.maChiTietLenh
                 WHERE " . implode(' AND ', $wImp) . "
             ";
 
@@ -1040,13 +1041,13 @@ class mBaoCaoNhapXuat
                     COALESCE(nl.donViTinh, tp.donViTinh) AS donViTinh,
                     COALESCE(ld.maLoNL, ld.maLoTP) AS maLo,
                     ld.soLuongPhanBo AS soLuongKeHoach,
-                    pnk.slThucNhap AS soLuongThucTe,
-                    pnk.soLuongChenhLech AS soLuongChenhLech,
-                    COALESCE(pnk.lyDoChenhLech, pnk.ghiChu, 'Không rõ lý do') AS lyDo,
+                    COALESCE(ld.slThucNhap, pnk.slThucNhap) AS soLuongThucTe,
+                    ld.soLuongChenhLech AS soLuongChenhLech,
+                    COALESCE(ld.lyDoChenhLech, ld.ghiChuNhap, pnk.lyDoChenhLech, pnk.ghiChu, 'Không rõ lý do') AS lyDo,
                     NULL AS maBienBanLienQuan,
                     nv.hoTen AS nguoiLap
                 FROM phieunhapkho pnk
-                JOIN lenhdieuphoinhap ld ON pnk.maLenhDieuPhoi = ld.maLenhDieuPhoi
+                JOIN chitietdieuphoinhap ld ON ld.maPNK = pnk.maPNK
                 JOIN kho k ON ld.maKhoTiepNhan = k.maKho
                 JOIN nhanvien nv ON pnk.nguoiLap = nv.maNV
                 LEFT JOIN longuyenlieu lnl ON ld.maLoNL = lnl.maLoNL

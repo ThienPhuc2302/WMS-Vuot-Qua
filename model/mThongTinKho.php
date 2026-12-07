@@ -62,8 +62,8 @@ class mThongTinKho {
 
     public function getViecCanLam(string $maKho): array {
         $stmtNhap = $this->conn->prepare("
-            SELECT COUNT(*)
-            FROM lenhdieuphoinhap
+            SELECT COUNT(DISTINCT maLenhDieuPhoi)
+            FROM chitietdieuphoinhap
             WHERE maKhoTiepNhan = :maKho
               AND trangThai IN ('Chờ nhập kho', 'Chờ nhập')
         ");

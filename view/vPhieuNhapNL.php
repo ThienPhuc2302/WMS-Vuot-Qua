@@ -126,6 +126,7 @@ var defaultShelves = sortShelvesByAvailability(
 
 wmsData.materialInboundOrders = (Array.isArray(initialDBOrders) ? initialDBOrders : []).map(function(item) {
     var done = isOrderCompleted(item);
+    var slPhanBoNum = (item.soLuongPhanBo !== null && item.soLuongPhanBo !== undefined && item.soLuongPhanBo !== '') ? Number(item.soLuongPhanBo) : null;
     var slThuc = done
         ? ((item.slThucNhap !== null && item.slThucNhap !== undefined && item.slThucNhap !== '') ? Number(item.slThucNhap) : null)
         : '';
@@ -139,7 +140,10 @@ wmsData.materialInboundOrders = (Array.isArray(initialDBOrders) ? initialDBOrder
         : [];
 
     return {
+        maChiTietLenh: item.maChiTietLenh || '',
         maLenhDP: item.maLenhDieuPhoi,
+        maPhieuYeuCau: item.maPhieuYeuCau || '',
+        ngayDieuPhoi: item.ngayDieuPhoi || '',
         maPhieuNhap: item.maPNK || '',
         maLo: item.maLoNL,
         maNL: item.maNL,
@@ -194,6 +198,76 @@ function getTargetShelvesForOrder(nlOrder) {
     return sorted;
 }
 
+function getSiblingLotsInBatch(nlOrder) {
+    if (!nlOrder) return [];
+    var targetDone = isOrderCompleted(nlOrder);
+    return (wmsData.materialInboundOrders || []).filter(function(o) {
+        return o.maLenhDP === nlOrder.maLenhDP
+            && (o.maKhoTiepNhan || '') === (nlOrder.maKhoTiepNhan || '')
+            && isOrderCompleted(o) === targetDone;
+    });
+}
+
+function getEffectiveShelfFree(shelf, currentOrder) {
+    if (!shelf) return 0;
+    var baseFree = Number(shelf.sucChuaConTrong || 0);
+    if (!currentOrder || isOrderCompleted(currentOrder)) return baseFree;
+    var siblings = getSiblingLotsInBatch(currentOrder);
+    var usedByOthers = 0;
+    siblings.forEach(function(sib) {
+        if (sib === currentOrder) return;
+        (sib.phanBoKe || []).forEach(function(a) {
+            if (a.maViTri === shelf.maViTri) {
+                var q = Number(a.soLuongNhap || 0);
+                if (!isNaN(q) && q > 0) usedByOthers += q;
+            }
+        });
+    });
+    return Math.max(0, Math.round((baseFree - usedByOthers) * 100) / 100);
+}
+
+function isLotReadyForBatchSave(lot) {
+    if (!lot || isOrderCompleted(lot)) return false;
+    var slVal = lot.soLuongThucNhan;
+    if (slVal === '' || slVal === null || slVal === undefined || isNaN(Number(slVal))) return false;
+    var slThuc = Number(slVal);
+    var slHong = Number(lot.slHongCachLy || 0);
+    if (slThuc < 0 || slHong < 0 || (slThuc === 0 && slHong === 0)) return false;
+    if (lot.soLuongPhanBo !== null && (slThuc + slHong) > lot.soLuongPhanBo + 0.001) return false;
+    if (lot.soLuongPhanBo !== null && slThuc < lot.soLuongPhanBo && !String(lot.lyDoChenhLech || '').trim()) return false;
+    if (slThuc > 0) {
+        var daPhanBo = getAllocatedTotal(lot);
+        return Math.abs(daPhanBo - slThuc) < 0.001 && (lot.phanBoKe || []).length > 0;
+    }
+    return true;
+}
+
+function getGroupedOrderList(orders) {
+    var groups = [];
+    var map = {};
+    (orders || []).forEach(function(o) {
+        var key = String(o.maLenhDP || '') + '||' + String(o.maKhoTiepNhan || '') + '||' + (isOrderCompleted(o) ? 'DONE' : 'PENDING');
+        if (!map[key]) {
+            map[key] = {
+                key: key,
+                maLenhDP: o.maLenhDP,
+                maPhieuYeuCau: o.maPhieuYeuCau || '',
+                maKhoTiepNhan: o.maKhoTiepNhan || '',
+                khoTiepNhan: o.khoTiepNhan || '',
+                trangThai: o.trangThai,
+                isDone: isOrderCompleted(o),
+                firstOrder: o,
+                lots: [],
+                tongPhanBo: 0
+            };
+            groups.push(map[key]);
+        }
+        map[key].lots.push(o);
+        map[key].tongPhanBo += Number(o.soLuongPhanBo || 0);
+    });
+    return groups;
+}
+
 function getAllocatedTotal(nlOrder) {
     if (!nlOrder || !Array.isArray(nlOrder.phanBoKe)) return 0;
     return nlOrder.phanBoKe.reduce(function(sum, a) {
@@ -230,7 +304,7 @@ function renderAllocationSummaryHtml(nlOrder) {
     if (slThuc <= 0) {
         return '<div class="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 flex items-center gap-2.5 text-xs text-amber-800">'
             + '<i class="fa-solid fa-circle-info text-amber-600 text-sm shrink-0"></i>'
-            + '<span>Vui lòng nhập <strong>SL thực nhập đạt chuẩn</strong> ở cột bên trái để bắt đầu chọn &amp; chia lên các ô kệ.</span>'
+            + '<span>Vui lòng nhập <strong>SL thực nhập đạt chuẩn</strong> (&gt; 0) ở cột bên trái để bắt đầu chọn &amp; chia lên các ô kệ.</span>'
             + '</div>';
     }
 
@@ -246,35 +320,35 @@ function renderAllocationSummaryHtml(nlOrder) {
     var tongTrongKho = getWarehouseTotalFreeCapacity(nlOrder);
     var isWarehouseShort = slThuc > tongTrongKho;
 
-    var boxClass = 'bg-slate-50 border-slate-200';
-    var badgeHtml = '';
-
-    if (Math.abs(conLai) < 0.001) {
-        boxClass = 'bg-emerald-50/70 border-emerald-200';
-        badgeHtml = '<span class="text-xs font-bold text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Đã chia đủ 100%</span>';
-    } else if (conLai > 0) {
-        boxClass = 'bg-amber-50/70 border-amber-200';
-        badgeHtml = '<span class="text-xs font-bold text-amber-700">Còn lại: ' + conLai.toLocaleString('vi-VN') + ' ' + dvt + '</span>';
-    } else {
-        boxClass = 'bg-rose-50/70 border-rose-200';
-        badgeHtml = '<span class="text-xs font-bold text-rose-700">Vượt quá: ' + Math.abs(conLai).toLocaleString('vi-VN') + ' ' + dvt + '</span>';
-    }
+    var conLaiClass = Math.abs(conLai) < 0.001
+        ? 'text-emerald-700'
+        : (conLai > 0 ? 'text-amber-700' : 'text-rose-700');
+    var conLaiLabel = Math.abs(conLai) < 0.001
+        ? '0 ' + dvt
+        : (conLai > 0 ? conLai.toLocaleString('vi-VN') + ' ' + dvt : '-' + Math.abs(conLai).toLocaleString('vi-VN') + ' ' + dvt);
 
     var warnHtml = isWarehouseShort
-        ? '<div class="mt-2 pt-2 border-t border-rose-200 text-xs text-rose-700 flex items-start gap-1.5">'
+        ? '<div class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-1.5">'
             + '<i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0"></i>'
-            + '<span>Tổng sức chứa còn trống của <strong>' + escapeHtml(nlOrder.khoTiepNhan || nlOrder.maKhoTiepNhan) + '</strong> chỉ còn <strong>' + tongTrongKho.toLocaleString('vi-VN') + ' ' + dvt + '</strong> (thiếu ' + (slThuc - tongTrongKho).toLocaleString('vi-VN') + '). Cần Quản lý kho tách lệnh sang kho khác!</span>'
+            + '<span>Tổng sức chứa còn trống của <strong>' + escapeHtml(nlOrder.khoTiepNhan || nlOrder.maKhoTiepNhan) + '</strong> chỉ còn <strong>' + tongTrongKho.toLocaleString('vi-VN') + ' ' + dvt + '</strong> (thiếu ' + (slThuc - tongTrongKho).toLocaleString('vi-VN') + ').</span>'
           + '</div>'
         : '';
 
-    return '<div class="rounded-lg border px-3 py-2.5 ' + boxClass + '">'
-        + '<div class="flex items-center justify-between gap-2 flex-wrap">'
-        + '<div class="text-xs text-slate-700">Đã xếp: <strong class="text-slate-900">' + daPhanBo.toLocaleString('vi-VN') + '</strong> / <strong>' + slThuc.toLocaleString('vi-VN') + ' ' + dvt + '</strong>'
-        + ' <span class="text-slate-400">(' + nlOrder.phanBoKe.length + ' kệ)</span></div>'
-        + badgeHtml
+    return '<div class="grid grid-cols-3 gap-2">'
+        + '<div class="rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-center">'
+            + '<div class="text-[11px] text-slate-500 font-medium">Cần xếp</div>'
+            + '<div class="text-sm font-bold text-slate-900 tabular-nums mt-0.5">' + slThuc.toLocaleString('vi-VN') + ' <span class="text-[11px] font-normal text-slate-500">' + dvt + '</span></div>'
         + '</div>'
-        + warnHtml
-        + '</div>';
+        + '<div class="rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-center">'
+            + '<div class="text-[11px] text-slate-500 font-medium">Đã xếp</div>'
+            + '<div class="text-sm font-bold text-slate-900 tabular-nums mt-0.5">' + daPhanBo.toLocaleString('vi-VN') + ' <span class="text-[11px] font-normal text-slate-500">' + dvt + '</span></div>'
+        + '</div>'
+        + '<div class="rounded-lg border ' + (Math.abs(conLai) < 0.001 ? 'border-emerald-200 bg-emerald-50/70' : (conLai > 0 ? 'border-amber-200 bg-amber-50/70' : 'border-rose-200 bg-rose-50/70')) + ' px-2.5 py-2 text-center">'
+            + '<div class="text-[11px] text-slate-500 font-medium">' + (Math.abs(conLai) < 0.001 ? 'Hoàn tất' : (conLai > 0 ? 'Còn lại' : 'Vượt quá')) + '</div>'
+            + '<div class="text-sm font-bold tabular-nums mt-0.5 ' + conLaiClass + '">' + conLaiLabel + '</div>'
+        + '</div>'
+        + '</div>'
+        + warnHtml;
 }
 
 function renderSelectedChipsHtml(nlOrder, isDone) {
@@ -288,6 +362,53 @@ function renderSelectedChipsHtml(nlOrder, isDone) {
     }).join('') + '</div>';
 }
 
+function renderLotCardProgressHtml(lot) {
+    var dvt = escapeHtml(lot.donViTinh || 'ĐV');
+    var slThuc = (lot.soLuongThucNhan !== '' && lot.soLuongThucNhan !== null && !isNaN(Number(lot.soLuongThucNhan))) ? Number(lot.soLuongThucNhan) : 0;
+    var daXep = Math.round(getAllocatedTotal(lot) * 100) / 100;
+    var conLai = Math.round((slThuc - daXep) * 100) / 100;
+    var lotDone = isOrderCompleted(lot);
+
+    if (lotDone && lot.maPhieuNhap) {
+        return '';
+    }
+    if (slThuc > 0 && Math.abs(conLai) < 0.001 && (lot.phanBoKe || []).length > 0) {
+        return '<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Đã xếp đủ (' + (lot.phanBoKe || []).length + ' kệ)</span>';
+    }
+    if (daXep > 0 && conLai > 0) {
+        return '<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Còn thiếu ' + conLai.toLocaleString('vi-VN') + ' ' + dvt + '</span>';
+    }
+    if (conLai < 0) {
+        return '<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Vượt ' + Math.abs(conLai).toLocaleString('vi-VN') + ' ' + dvt + '</span>';
+    }
+    return '<span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>Chưa xếp kệ</span>';
+}
+
+function updateGlobalFooterDOM() {
+    var nlOrder = wmsData.materialInboundOrders[selectedIndex];
+    if (!nlOrder) return;
+    var siblings = getSiblingLotsInBatch(nlOrder);
+    if (siblings.length === 0) siblings = [nlOrder];
+    var isDone = isOrderCompleted(nlOrder);
+    var readyCount = siblings.filter(function(l) { return isOrderCompleted(l) || isLotReadyForBatchSave(l); }).length;
+    var notReadyLots = siblings.filter(function(l) { return !isOrderCompleted(l) && !isLotReadyForBatchSave(l); });
+    var allReady = !isDone && notReadyLots.length === 0;
+
+    var progEl = document.getElementById('globalBatchProgressText');
+    if (progEl) {
+        progEl.innerHTML = 'Tiến độ: <strong class="' + (readyCount === siblings.length ? 'text-emerald-700' : 'text-amber-700') + '">' + readyCount + ' / ' + siblings.length + '</strong> lô đã chia đủ';
+    }
+    var btnSave = document.getElementById('btnSaveMaterialInbound');
+    if (btnSave && !isDone) {
+        btnSave.disabled = !allReady;
+        btnSave.title = allReady
+            ? 'Lưu đồng loạt toàn bộ phiếu nhập kho'
+            : ('Chưa chia đủ kệ cho: ' + notReadyLots.map(function(l) { return l.maLo; }).join(', '));
+        btnSave.className = 'px-5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap transition '
+            + (allReady ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer' : 'bg-slate-200 text-slate-500 cursor-not-allowed');
+    }
+}
+
 function updateAllocationSummaryDOM() {
     var nlOrder = wmsData.materialInboundOrders[selectedIndex];
     if (!nlOrder) return;
@@ -295,6 +416,9 @@ function updateAllocationSummaryDOM() {
     if (sumBox) sumBox.innerHTML = renderAllocationSummaryHtml(nlOrder);
     var chipsBox = document.getElementById('selectedShelvesChips');
     if (chipsBox) chipsBox.innerHTML = renderSelectedChipsHtml(nlOrder, isOrderCompleted(nlOrder));
+    var lotProgBox = document.getElementById('lotProgressBox_' + selectedIndex);
+    if (lotProgBox) lotProgBox.innerHTML = renderLotCardProgressHtml(nlOrder);
+    updateGlobalFooterDOM();
 
     var unlocked = isOrderCompleted(nlOrder) || hasValidActualQty(nlOrder);
     var btnAuto = document.getElementById('btnAutoAllocateShelves');
@@ -332,28 +456,36 @@ function renderCurrentView() {
     var isLech = (!isDone && slThucNum !== null && slThucNum >= 0 && nlOrder.soLuongPhanBo !== null && slThucNum < Number(nlOrder.soLuongPhanBo))
         || (isDone && !!nlOrder.lyDoChenhLech);
 
-    // Lọc & phân trang bảng lệnh điều phối
-    var pendingOrderCount = wmsData.materialInboundOrders.filter(function(o) { return !isOrderCompleted(o); }).length;
-    var doneOrderCount = wmsData.materialInboundOrders.length - pendingOrderCount;
+    // Lọc & phân trang bảng lệnh điều phối (gom 1 dòng / 1 Lệnh ĐP × 1 Kho)
+    var allGroups = getGroupedOrderList(wmsData.materialInboundOrders);
+    var pendingOrderCount = allGroups.filter(function(g) { return !g.isDone; }).length;
+    var doneOrderCount = allGroups.length - pendingOrderCount;
     var kw = orderSearchKeyword.toLowerCase().trim();
-    var filteredOrders = wmsData.materialInboundOrders.filter(function(o) {
-        if (orderStatusFilter === 'PENDING' && isOrderCompleted(o)) return false;
-        if (orderStatusFilter === 'DONE' && !isOrderCompleted(o)) return false;
+    var filteredGroups = allGroups.filter(function(g) {
+        if (orderStatusFilter === 'PENDING' && g.isDone) return false;
+        if (orderStatusFilter === 'DONE' && !g.isDone) return false;
         if (!kw) return true;
-        return String(o.maLenhDP || '').toLowerCase().includes(kw)
-            || String(o.maLo || '').toLowerCase().includes(kw)
-            || String(o.maNL || '').toLowerCase().includes(kw)
-            || String(o.tenNL || '').toLowerCase().includes(kw)
-            || String(o.khoTiepNhan || '').toLowerCase().includes(kw)
-            || String(o.trangThai || '').toLowerCase().includes(kw);
+        if (String(g.maLenhDP || '').toLowerCase().includes(kw)
+            || String(g.maPhieuYeuCau || '').toLowerCase().includes(kw)
+            || String(g.khoTiepNhan || '').toLowerCase().includes(kw)
+            || String(g.trangThai || '').toLowerCase().includes(kw)) return true;
+        return g.lots.some(function(o) {
+            return String(o.maLo || '').toLowerCase().includes(kw)
+                || String(o.maNL || '').toLowerCase().includes(kw)
+                || String(o.tenNL || '').toLowerCase().includes(kw)
+                || String(o.maPhieuNhap || '').toLowerCase().includes(kw);
+        });
     });
 
-    var totalOrders = filteredOrders.length;
+    var totalOrders = filteredGroups.length;
     var totalOrderPages = Math.max(1, Math.ceil(totalOrders / orderPageSize));
     if (orderCurrentPage > totalOrderPages) orderCurrentPage = totalOrderPages;
     if (orderCurrentPage < 1) orderCurrentPage = 1;
     var startOrderIdx = (orderCurrentPage - 1) * orderPageSize;
-    var displayedOrders = filteredOrders.slice(startOrderIdx, startOrderIdx + orderPageSize);
+    var displayedGroups = filteredGroups.slice(startOrderIdx, startOrderIdx + orderPageSize);
+
+    var siblingLots = getSiblingLotsInBatch(nlOrder);
+    var readyLotsCount = siblingLots.filter(isLotReadyForBatchSave).length;
 
     // Kệ thuộc kho tiếp nhận của lệnh
     var targetShelves = getTargetShelvesForOrder(nlOrder);
@@ -376,17 +508,29 @@ function renderCurrentView() {
         return true;
     });
 
-    var totalShelves = allShelves.length;
-    var totalShelfPages = Math.max(1, Math.ceil(totalShelves / shelfPageSize));
-    if (shelfCurrentPage > totalShelfPages) shelfCurrentPage = totalShelfPages;
-    if (shelfCurrentPage < 1) shelfCurrentPage = 1;
-    var startShelfIdx = (shelfCurrentPage - 1) * shelfPageSize;
-    var displayedShelves = allShelves.slice(startShelfIdx, startShelfIdx + shelfPageSize);
     var hasShelfFilter = !!(selectedShelfDay || selectedShelfKe || selectedShelfTang);
-
     var allocMap = {};
     (nlOrder.phanBoKe || []).forEach(function(a) { allocMap[a.maViTri] = a.soLuongNhap; });
     var allocationUnlocked = isDone || hasValidActualQty(nlOrder);
+
+    var displayedShelves = allShelves.slice().sort(function(a, b) {
+        var selA = Object.prototype.hasOwnProperty.call(allocMap, a.maViTri) ? 0 : 1;
+        var selB = Object.prototype.hasOwnProperty.call(allocMap, b.maViTri) ? 0 : 1;
+        if (selA !== selB) return selA - selB;
+        var freeA = getEffectiveShelfFree(a, nlOrder);
+        var freeB = getEffectiveShelfFree(b, nlOrder);
+        var usA = ((!a.trangThaiChuaHang || a.trangThaiChuaHang === 'Khả dụng') && a.trangThai !== 'Đầy' && (freeA > 0 || a.sucChuaToiDa === 0)) ? 0 : 1;
+        var usB = ((!b.trangThaiChuaHang || b.trangThaiChuaHang === 'Khả dụng') && b.trangThai !== 'Đầy' && (freeB > 0 || b.sucChuaToiDa === 0)) ? 0 : 1;
+        if (usA !== usB) return usA - usB;
+        return String(a.maViTri).localeCompare(String(b.maViTri));
+    });
+
+    var batchLotsForFooter = siblingLots.length > 0 ? siblingLots : [nlOrder];
+    var notReadyLots = batchLotsForFooter.filter(function(l) { return !isOrderCompleted(l) && !isLotReadyForBatchSave(l); });
+    var allBatchReady = !isDone && notReadyLots.length === 0;
+    var saveDisabledTooltip = allBatchReady
+        ? 'Lưu đồng loạt toàn bộ phiếu nhập kho'
+        : ('Chưa chia đủ kệ cho: ' + notReadyLots.map(function(l) { return l.maLo; }).join(', '));
 
     container.innerHTML = `
 <div class="max-w-7xl mx-auto space-y-5 pb-0">
@@ -453,7 +597,7 @@ function renderCurrentView() {
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    ${displayedOrders.length === 0 ? `
+                    ${displayedGroups.length === 0 ? `
                         <tr>
                             <td colspan="6" class="py-12 text-center text-slate-500 text-sm">
                                 <div class="flex flex-col items-center gap-2">
@@ -467,24 +611,32 @@ function renderCurrentView() {
                                 </div>
                             </td>
                         </tr>
-                    ` : displayedOrders.map(function(orderItem) {
+                    ` : displayedGroups.map(function(grp) {
+                        var orderItem = grp.firstOrder;
                         var globalIdx = wmsData.materialInboundOrders.indexOf(orderItem);
+                        var isMulti = grp.lots.length > 1;
+                        var loSummary = grp.lots.map(function(l) {
+                            return '<div class="leading-snug">' + escapeHtml(l.maLo) + '</div>';
+                        }).join('');
+                        var nlSummary = grp.lots.map(function(l) {
+                            return '<div class="leading-snug">' + escapeHtml(l.maNL) + ' - ' + escapeHtml(l.tenNL) + '</div>';
+                        }).join('');
                         return `
                         <tr onclick="selectListItem(${globalIdx})" class="group cursor-pointer transition ${globalIdx === selectedIndex ? 'border-l-4 border-l-amber-500 bg-amber-50/40 font-medium' : 'hover:bg-slate-50'}">
-                            <td class="py-3.5 px-6">
+                            <td class="py-3.5 px-6 align-top">
                                 ${orderStatusFilter === 'DONE' && orderItem.maPhieuNhap
                                     ? `<div class="font-semibold text-slate-900">${escapeHtml(orderItem.maPhieuNhap)}</div>
-                                       <div class="text-[11px] font-mono text-slate-400 mt-0.5">${escapeHtml(orderItem.maLenhDP)}</div>`
-                                    : `<span class="font-semibold text-slate-900">${escapeHtml(orderItem.maLenhDP)}</span>`}
+                                       <div class="text-[11px] font-mono text-slate-400 mt-0.5">${escapeHtml(grp.maLenhDP)}</div>`
+                                    : `<span class="font-semibold text-slate-900">${escapeHtml(grp.maLenhDP)}</span>`}
                             </td>
-                            <td class="py-3.5 px-4 font-mono text-xs text-slate-700">${escapeHtml(orderItem.maLo)}</td>
-                            <td class="py-3.5 px-4">${escapeHtml(orderItem.maNL)} - ${escapeHtml(orderItem.tenNL)}</td>
-                            <td class="py-3.5 px-4 text-slate-600">${orderItem.khoTiepNhan ? escapeHtml(orderItem.khoTiepNhan) : '<span class="text-slate-400 italic">Chưa xác định</span>'}</td>
-                            <td class="py-3.5 px-4 text-right font-semibold">${orderItem.soLuongPhanBo !== null ? Number(orderItem.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + escapeHtml(orderItem.donViTinh) : '<span class="text-rose-600 italic">Thiếu CSDL</span>'}</td>
-                            <td class="py-3.5 px-6">
+                            <td class="py-3.5 px-4 align-top font-mono text-xs text-slate-700 space-y-1">${loSummary}</td>
+                            <td class="py-3.5 px-4 align-top space-y-1">${nlSummary}</td>
+                            <td class="py-3.5 px-4 align-top text-slate-600">${grp.khoTiepNhan ? escapeHtml(grp.khoTiepNhan) : '<span class="text-slate-400 italic">Chưa xác định</span>'}</td>
+                            <td class="py-3.5 px-4 align-top text-right font-semibold">${Number(grp.tongPhanBo).toLocaleString('vi-VN')} ${escapeHtml(orderItem.donViTinh)}</td>
+                            <td class="py-3.5 px-6 align-top">
                                 <div class="flex items-center justify-between gap-2">
-                                    ${renderStatusDot(orderItem.trangThai)}
-                                    <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amber-600 transition" title="${isOrderCompleted(orderItem) ? 'Xem phiếu' : 'Lập phiếu'}"></i>
+                                    ${renderStatusDot(grp.trangThai)}
+                                    <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amber-600 transition" title="${grp.isDone ? 'Xem phiếu' : 'Lập phiếu'}"></i>
                                 </div>
                             </td>
                         </tr>`;
@@ -510,97 +662,130 @@ function renderCurrentView() {
         </div>
     </div>
     ` : `
-    <!-- 2 Cột: Chi tiết phiếu nhập nguyên liệu (7 cột) & Phân bổ vị trí lưu trữ (5 cột) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch view-transition-in">
-        <!-- Cột Trái -->
-        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+    <!-- Khối thông tin chung của Lệnh điều phối (Full-width Header) -->
+    <div class="bg-white rounded-xl border border-slate-200 px-6 py-4 shadow-sm view-transition-in">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-clipboard-list text-amber-600 text-lg"></i>
+                <h3 class="text-base font-bold text-slate-900">Thông Tin Chung Lệnh Điều Phối</h3>
+                <span class="text-slate-300 select-none">|</span>
+                <span class="text-sm font-semibold font-mono text-slate-600">${escapeHtml(nlOrder.maLenhDP)}</span>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 pt-3 text-xs">
             <div>
-                <div class="flex items-center justify-between border-b border-slate-100 pb-3.5 gap-2">
-                    <div class="flex items-center gap-2.5">
-                        <i class="fa-solid fa-file-invoice text-amber-600 text-lg"></i>
-                        <h3 class="text-base font-bold text-slate-900 whitespace-nowrap">Chi Tiết Phiếu Nhập Nguyên Liệu</h3>
-                    </div>
-                    ${isDone && nlOrder.maPhieuNhap ? '<span class="px-2.5 py-1 rounded-md bg-slate-100 text-xs font-semibold text-slate-700 tracking-wider">' + escapeHtml(nlOrder.maPhieuNhap) + '</span>' : ''}
+                <span class="text-slate-500 block">Mã phiếu yêu cầu</span>
+                <span class="text-sm font-bold text-slate-900 mt-0.5 block">${nlOrder.maPhieuYeuCau ? escapeHtml(nlOrder.maPhieuYeuCau) : '—'}</span>
+            </div>
+            <div>
+                <span class="text-slate-500 block">Kho tiếp nhận</span>
+                <span class="text-sm font-bold text-slate-900 mt-0.5 block">${nlOrder.khoTiepNhan ? escapeHtml(nlOrder.khoTiepNhan) : 'Chưa xác định'}</span>
+            </div>
+            <div>
+                <span class="text-slate-500 block">Người điều phối</span>
+                <span class="text-sm font-semibold text-slate-800 mt-0.5 block">${nlOrder.nguoiDieuPhoi ? escapeHtml(nlOrder.nguoiDieuPhoi) : 'Chưa xác định'}</span>
+            </div>
+            <div>
+                <span class="text-slate-500 block">Ngày điều phối</span>
+                <span class="text-sm font-semibold text-slate-800 mt-0.5 block tabular-nums">${nlOrder.ngayDieuPhoi ? escapeHtml(String(nlOrder.ngayDieuPhoi).slice(0, 16)) : '—'}</span>
+            </div>
+            <div>
+                <span class="text-slate-500 block">Kiểm định chất lượng</span>
+                <div class="mt-1 flex items-center gap-2">${nlOrder.trangThaiQC ? renderStatusDot(nlOrder.trangThaiQC) : '<span class="text-slate-400 italic text-sm">Chưa kiểm định</span>'}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2 Cột: Danh sách chi tiết các lô NL (7 cột) & Phân bổ vị trí lưu trữ cho lô đang chọn (5 cột) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch view-transition-in">
+        <!-- Cột Trái: Khung trắng cân bằng chiều cao cột phải (vừa đẹp 3 lô, >3 lô tự cuộn) -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col min-h-[540px]">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4 gap-2 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-file-invoice text-amber-600 text-lg"></i>
+                    <h3 class="text-base font-bold text-slate-900 whitespace-nowrap">Chi Tiết Phiếu Nhập Nguyên Liệu</h3>
                 </div>
+                ${isDone && nlOrder.maPhieuNhap
+                    ? '<span class="text-xs text-slate-500 whitespace-nowrap">Phiếu nhập: <strong class="font-mono font-semibold text-slate-800">' + escapeHtml(nlOrder.maPhieuNhap) + '</strong></span>'
+                    : (siblingLots.length > 1 ? '<span class="text-xs text-slate-500">Chọn từng lô để phân bổ vị trí kệ ở cột phải</span>' : '')}
+            </div>
 
-                <div class="grid grid-cols-2 gap-x-5 gap-y-3 text-sm pt-3.5">
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Mã lệnh điều phối</span>
-                        <span class="text-sm font-bold text-slate-900 mt-1 block">${escapeHtml(nlOrder.maLenhDP)}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Mã lô nguyên liệu</span>
-                        <span class="text-sm font-bold text-slate-900 mt-1 block font-mono">${escapeHtml(nlOrder.maLo)}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Nguyên liệu tiếp nhận</span>
-                        <span class="text-sm font-bold text-slate-900 mt-1 block truncate" title="${escapeHtml(nlOrder.maNL + ' - ' + nlOrder.tenNL)}">${escapeHtml(nlOrder.maNL)} - ${escapeHtml(nlOrder.tenNL)}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Nhà cung cấp</span>
-                        <span class="text-sm font-medium text-slate-800 mt-1 block truncate" title="${escapeHtml(nlOrder.tenNCC || '')}">${nlOrder.tenNCC ? escapeHtml(nlOrder.tenNCC) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Kho tiếp nhận</span>
-                        <span class="text-sm font-medium text-slate-800 mt-1 block">${nlOrder.khoTiepNhan ? escapeHtml(nlOrder.khoTiepNhan + (nlOrder.dieuKienBaoQuan ? ' (' + nlOrder.dieuKienBaoQuan + ')' : '')) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Hạn sử dụng</span>
-                        <span class="text-sm font-medium text-slate-800 mt-1 block tabular-nums">${(nlOrder.nsx && nlOrder.hsd) ? escapeHtml(nlOrder.nsx + ' – ' + nlOrder.hsd) : (nlOrder.hsd ? escapeHtml(nlOrder.hsd) : '<span class="text-slate-400 italic font-normal">Chưa có HSD</span>')}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Người điều phối</span>
-                        <span class="text-sm font-medium text-slate-800 mt-1 block">${nlOrder.nguoiDieuPhoi ? escapeHtml(nlOrder.nguoiDieuPhoi) : '<span class="text-slate-400 italic font-normal">Chưa xác định</span>'}</span>
-                    </div>
-                    <div class="border-b border-slate-100 pb-2.5">
-                        <span class="text-xs font-medium text-slate-600 block">Kiểm định chất lượng</span>
-                        <div class="mt-1 flex items-center gap-2">${nlOrder.trangThaiQC ? renderStatusDot(nlOrder.trangThaiQC) : '<span class="text-slate-400 italic text-sm">Chưa kiểm định</span>'}</div>
-                    </div>
-                    <div>
-                        <label class="block text-slate-600 mb-1.5 text-xs">Số lượng phân bổ</label>
-                        <input type="text" disabled value="${nlOrder.soLuongPhanBo !== null ? Number(nlOrder.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + dvt : 'Chưa có dữ liệu'}"
-                            class="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-700 font-semibold text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-slate-700 font-medium mb-1.5 text-xs">SL thực nhập đạt chuẩn (${dvt}) (*)</label>
-                        <input type="number" min="0" step="any" id="inputSoLuongThucNhan" oninput="handleQuantityChange(this.value)" ${isDone ? 'disabled' : ''}
-                            value="${nlOrder.soLuongThucNhan !== '' && nlOrder.soLuongThucNhan !== null ? nlOrder.soLuongThucNhan : ''}"
-                            placeholder="Nhập số lượng thực nhận..."
-                            class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 font-bold text-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500">
-                    </div>
+            <div class="space-y-3 max-h-[480px] overflow-y-auto pr-1">
+                ${(siblingLots.length > 0 ? siblingLots : [nlOrder]).map(function(lot) {
+                    var lotIdx = wmsData.materialInboundOrders.indexOf(lot);
+                    var isActive = (lotIdx === selectedIndex);
+                    var lotDone = isOrderCompleted(lot);
+                    var lotDvt = escapeHtml(lot.donViTinh || 'ĐV');
+                    var lotSlNum = (lot.soLuongThucNhan !== '' && lot.soLuongThucNhan !== null) ? Number(lot.soLuongThucNhan) : null;
+                    var lotLech = (!lotDone && lotSlNum !== null && lotSlNum >= 0 && lot.soLuongPhanBo !== null && lotSlNum < Number(lot.soLuongPhanBo))
+                        || (lotDone && !!lot.lyDoChenhLech);
+                    var hsdText = (lot.nsx && lot.hsd) ? (lot.nsx + ' – ' + lot.hsd) : (lot.hsd || 'Chưa có HSD');
 
-                    ${!isDone && nlOrder.maKhoTiepNhan !== 'KHO_LOI_01' ? `
-                    <div class="col-span-2">
-                        <label class="block text-slate-700 font-medium mb-1.5 text-xs">SL hỏng/rách bao cần tách cách ly sang Kho Hàng Lỗi (${dvt})</label>
-                        <input type="number" min="0" step="any" id="inputSlHongCachLy" oninput="handleDamagedQuantityChange(this.value)"
-                            value="${nlOrder.slHongCachLy || 0}"
-                            class="w-full px-3.5 py-2 border border-slate-300 rounded-lg bg-white text-rose-700 font-semibold text-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500">
-                    </div>
-                    ` : ''}
+                    return `
+                    <div onclick="if(${lotIdx} !== selectedIndex){ switchBatchLot(${lotIdx}); }"
+                        class="rounded-xl border p-3.5 transition cursor-pointer ${isActive ? 'border-amber-500 bg-amber-50/20 ring-1 ring-amber-400 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/40'}">
+                        <div class="flex items-start justify-between gap-2 mb-2.5">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-slate-900 truncate" title="${escapeHtml(lot.maNL + ' - ' + lot.tenNL)}">${escapeHtml(lot.maNL)} - ${escapeHtml(lot.tenNL)}</div>
+                                <div class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span>Lô: <strong class="text-slate-800 font-semibold font-mono">${escapeHtml(lot.maLo)}</strong></span>
+                                    <span class="text-slate-300">•</span>
+                                    <span>NCC: <strong class="text-slate-700 font-medium">${lot.tenNCC ? escapeHtml(lot.tenNCC) : 'Chưa xác định'}</strong></span>
+                                    <span class="text-slate-300">•</span>
+                                    <span class="tabular-nums">HSD: <strong class="text-slate-700 font-medium">${escapeHtml(hsdText)}</strong></span>
+                                </div>
+                            </div>
+                            <div id="lotProgressBox_${lotIdx}" class="shrink-0">${renderLotCardProgressHtml(lot)}</div>
+                        </div>
 
-                    <div id="rowLyDoChenhLech" class="${isLech ? '' : 'hidden'} col-span-2">
-                        <label class="block text-rose-700 font-semibold mb-1.5 text-xs">Lý do chênh lệch hao hụt / hàng hỏng (*)</label>
-                        <input type="text" id="inputLyDoChenhLech" oninput="handleDiscrepancyReasonChange(this.value)" ${isDone ? 'disabled' : ''} value="${escapeHtml(nlOrder.lyDoChenhLech)}"
-                            placeholder="Nhập lý do hàng thiếu hoặc bao bì rách hỏng cần cách ly..."
-                            class="w-full px-3.5 py-2.5 border border-rose-300 rounded-lg bg-white text-slate-800 text-sm">
-                    </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-sm">
+                            <div class="sm:col-span-3">
+                                <label class="block text-slate-500 mb-1 text-[11px]">SL phân bổ</label>
+                                <input type="text" disabled value="${lot.soLuongPhanBo !== null ? Number(lot.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + lotDvt : '—'}"
+                                    class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-700 font-semibold text-xs">
+                            </div>
+                            <div class="sm:col-span-4">
+                                <label class="block text-slate-700 font-medium mb-1 text-[11px]">SL đạt chuẩn (${lotDvt}) (*)</label>
+                                <input type="number" min="0" step="any" ${isActive ? 'id="inputSoLuongThucNhan"' : ''}
+                                    onclick="event.stopPropagation(); if(${lotIdx} !== selectedIndex){ switchBatchLot(${lotIdx}); }"
+                                    oninput="handleLotQuantityChange(${lotIdx}, this.value, this)" ${lotDone ? 'disabled' : ''}
+                                    value="${lot.soLuongThucNhan !== '' && lot.soLuongThucNhan !== null ? lot.soLuongThucNhan : ''}"
+                                    placeholder="Nhập SL..."
+                                    class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-900 font-bold text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500">
+                            </div>
+                            <div class="sm:col-span-5">
+                                <label class="block text-slate-700 font-medium mb-1 text-[11px]">Ghi chú nhập kho</label>
+                                <input type="text" ${isActive ? 'id="inputGhiChu"' : ''}
+                                    onclick="event.stopPropagation()"
+                                    oninput="handleLotNoteChange(${lotIdx}, this.value)" ${lotDone ? 'disabled' : ''} value="${escapeHtml(lot.ghiChu)}"
+                                    placeholder="Ghi chú (tùy chọn)..."
+                                    class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-xs">
+                            </div>
 
-                    <div class="col-span-2">
-                        <label class="block text-slate-700 font-medium mb-1.5 text-xs">Ghi chú nhập kho</label>
-                        <input type="text" id="inputGhiChu" oninput="handleNoteChange(this.value)" ${isDone ? 'disabled' : ''} value="${escapeHtml(nlOrder.ghiChu)}"
-                            class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm">
-                    </div>
-                </div>
+                            <div id="rowLyDoChenhLech_${lotIdx}" class="${lotLech ? '' : 'hidden'} sm:col-span-12">
+                                <label class="block text-rose-700 font-semibold mb-1 text-[11px]">Lý do chênh lệch hao hụt / hàng hỏng (*)</label>
+                                <input type="text" ${isActive ? 'id="inputLyDoChenhLech"' : ''}
+                                    onclick="event.stopPropagation()"
+                                    oninput="handleLotDiscrepancyChange(${lotIdx}, this.value)" ${lotDone ? 'disabled' : ''} value="${escapeHtml(lot.lyDoChenhLech)}"
+                                    placeholder="Nhập lý do hàng thiếu hoặc bao bì rách hỏng cần cách ly..."
+                                    class="w-full px-2.5 py-1.5 border border-rose-300 rounded-lg bg-white text-slate-800 text-xs">
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('')}
             </div>
         </div>
 
-        <!-- Cột Phải: Phân bổ vị trí lưu trữ đa kệ -->
-        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+        <!-- Cột Phải: Phân bổ vị trí lưu trữ đa kệ cho lô đang chọn -->
+        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between lg:sticky lg:top-4">
             <div class="flex-1 flex flex-col">
                 <div class="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <i class="fa-solid fa-table-cells text-amber-600 text-base"></i>
-                        <h3 class="text-base font-bold text-slate-900">${isDone ? 'Vị trí lưu trữ đã phân bổ' : 'Phân bổ vị trí lưu trữ'}</h3>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-table-cells text-amber-600 text-base shrink-0"></i>
+                            <h3 class="text-base font-bold text-slate-900 truncate">${isDone ? 'Vị trí lưu trữ đã phân bổ' : 'Phân bổ vị trí lưu trữ'}</h3>
+                        </div>
+                        ${siblingLots.length > 1 ? '<div class="text-xs text-slate-500 mt-0.5 pl-6 truncate">Đang chọn: <strong class="font-mono font-semibold text-slate-800">' + escapeHtml(nlOrder.maLo) + '</strong></div>' : ''}
                     </div>
                     ${!isDone ? `
                         <button type="button" id="btnAutoAllocateShelves" onclick="autoAllocateShelves()" ${allocationUnlocked ? '' : 'disabled'}
@@ -646,37 +831,35 @@ function renderCurrentView() {
                     </div>
 
                     <div id="shelfAllocationPanel" class="flex-1 flex flex-col transition-opacity ${allocationUnlocked ? '' : 'opacity-50 pointer-events-none select-none'}">
-                    <!-- Bộ lọc Dãy / Kệ / Tầng -->
+                    <!-- Bộ lọc Dãy / Kệ / Tầng tức thì (onchange) -->
                     <div class="py-2.5 border-b border-slate-100 flex items-center gap-1.5">
                         <div class="grid grid-cols-3 gap-1.5 flex-1">
-                            <select id="shelfFilterDay" class="py-1 px-1.5 bg-slate-50 border border-slate-300 rounded text-slate-700 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none">
+                            <select id="shelfFilterDay" onchange="applyShelfFilter()" class="py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-slate-700 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none">
                                 <option value="">Tất cả dãy</option>
                                 ${uniqueDays.map(function(d) { return '<option value="' + escapeHtml(d) + '" ' + (selectedShelfDay === d ? 'selected' : '') + '>Dãy ' + escapeHtml(d) + '</option>'; }).join('')}
                             </select>
-                            <select id="shelfFilterKe" class="py-1 px-1.5 bg-slate-50 border border-slate-300 rounded text-slate-700 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none">
+                            <select id="shelfFilterKe" onchange="applyShelfFilter()" class="py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-slate-700 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none">
                                 <option value="">Tất cả kệ</option>
                                 ${uniqueKes.map(function(k) { return '<option value="' + k + '" ' + (selectedShelfKe === String(k) ? 'selected' : '') + '>Kệ ' + (k < 10 ? '0' + k : k) + '</option>'; }).join('')}
                             </select>
-                            <select id="shelfFilterTang" class="py-1 px-1.5 bg-slate-50 border border-slate-300 rounded text-slate-700 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none">
+                            <select id="shelfFilterTang" onchange="applyShelfFilter()" class="py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-slate-700 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none">
                                 <option value="">Tất cả tầng</option>
                                 ${uniqueTangs.map(function(t) { return '<option value="' + t + '" ' + (selectedShelfTang === String(t) ? 'selected' : '') + '>Tầng ' + t + '</option>'; }).join('')}
                             </select>
                         </div>
-                        <button type="button" onclick="applyShelfFilter()" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold flex items-center gap-1 transition shadow-sm cursor-pointer whitespace-nowrap">
-                            <i class="fa-solid fa-magnifying-glass text-[10px]"></i><span>Tìm</span>
-                        </button>
-                        ${hasShelfFilter ? '<button type="button" onclick="clearShelfFilter()" title="Xóa bộ lọc" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"><i class="fa-solid fa-rotate-left text-xs"></i></button>' : ''}
+                        ${hasShelfFilter ? '<button type="button" onclick="clearShelfFilter()" title="Xóa bộ lọc" class="p-1.5 text-slate-400 hover:text-rose-600 rounded cursor-pointer"><i class="fa-solid fa-rotate-left text-xs"></i></button>' : ''}
                     </div>
 
-                    <!-- Danh sách kệ có thể tích chọn nhiều kệ & nhập SL từng kệ -->
-                    <div class="space-y-2 py-2 flex-1">
+                    <!-- Danh sách kệ cuộn mượt (ưu tiên kệ đã chọn & kệ trống lên đầu) -->
+                    <div class="space-y-2 py-2 max-h-[380px] overflow-y-auto pr-1">
                         ${displayedShelves.length === 0 ? `
                             <div class="p-5 text-center text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-300 my-2">
                                 <span class="text-xs font-medium">Không tìm thấy vị trí kệ phù hợp trong kho này.</span>
                                 ${hasShelfFilter ? '<div class="mt-1.5"><button type="button" onclick="clearShelfFilter()" class="text-xs text-amber-600 underline font-semibold cursor-pointer">Xem tất cả vị trí</button></div>' : ''}
                             </div>
                         ` : displayedShelves.map(function(vt) {
-                            var usable = isShelfUsable(vt);
+                            var effFree = getEffectiveShelfFree(vt, nlOrder);
+                            var usable = (!vt.trangThaiChuaHang || vt.trangThaiChuaHang === 'Khả dụng') && (vt.trangThai !== 'Đầy') && (effFree > 0 || vt.sucChuaToiDa === 0);
                             var isSelected = Object.prototype.hasOwnProperty.call(allocMap, vt.maViTri);
                             var allocVal = isSelected ? allocMap[vt.maViTri] : '';
 
@@ -695,21 +878,21 @@ function renderCurrentView() {
                             }
 
                             return `
-                            <div onclick="${usable ? "toggleShelfAllocation('" + escapeHtml(vt.maViTri) + "')" : ''}" class="${itemClass}">
+                            <div onclick="${usable || isSelected ? "toggleShelfAllocation('" + escapeHtml(vt.maViTri) + "')" : ''}" class="${itemClass}">
                                 <div class="min-w-0 flex-1">
                                     <div class="text-sm">${formatShelfLocation(vt.maViTri)}</div>
                                     <div class="text-xs text-slate-500 mt-0.5">
-                                        Còn trống: <strong class="${vt.sucChuaConTrong > 0 ? 'text-slate-700' : 'text-rose-600'}">${Number(vt.sucChuaConTrong).toLocaleString('vi-VN')}</strong> / ${Number(vt.sucChuaToiDa).toLocaleString('vi-VN')} ${dvt}
+                                        Còn trống: <strong class="${effFree > 0 ? 'text-slate-700' : 'text-rose-600'}">${Number(effFree).toLocaleString('vi-VN')}</strong> / ${Number(vt.sucChuaToiDa).toLocaleString('vi-VN')} ${dvt}
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
                                     ${isSelected ? `
-                                        <input type="number" min="0.01" max="${vt.sucChuaConTrong}" step="any"
+                                        <input type="number" min="0.01" max="${effFree}" step="any"
                                             value="${allocVal}"
                                             onclick="event.stopPropagation()"
                                             oninput="updateShelfAllocationQty('${escapeHtml(vt.maViTri)}', this.value, this)"
                                             class="w-20 px-2 py-1 text-right text-xs font-bold border border-amber-400 rounded bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                                            title="Số lượng xếp lên kệ ${escapeHtml(vt.maViTri)} (tối đa ${vt.sucChuaConTrong})">
+                                            title="Số lượng xếp lên kệ ${escapeHtml(vt.maViTri)} (tối đa ${effFree})">
                                     ` : statusBadge}
                                     <i class="fa-solid ${isSelected ? 'fa-square-check text-amber-600 text-lg' : 'fa-regular fa-square text-slate-300 text-lg'}"></i>
                                 </div>
@@ -717,49 +900,50 @@ function renderCurrentView() {
                         }).join('')}
                     </div>
 
-                    <!-- Phân trang vị trí kệ -->
-                    <div class="pt-2 pb-1 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                        <div>
-                            ${nlOrder.phanBoKe.length > 0 ? '<button type="button" onclick="clearShelfAllocations()" class="text-xs text-slate-500 hover:text-rose-600 underline cursor-pointer">Bỏ chọn tất cả</button>' : ''}
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="changeShelfPage(${shelfCurrentPage - 1})" ${shelfCurrentPage === 1 ? 'disabled class="px-2.5 py-1 rounded border border-slate-200 text-slate-300 bg-white cursor-not-allowed text-xs"' : 'class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 bg-white hover:bg-slate-100 text-xs font-medium cursor-pointer transition"'}>
-                                <i class="fa-solid fa-chevron-left mr-1 text-[10px]"></i>Trước
-                            </button>
-                            <span class="px-2 py-1 font-semibold text-slate-700 bg-slate-100 rounded text-xs">${shelfCurrentPage} / ${totalShelfPages}</span>
-                            <button type="button" onclick="changeShelfPage(${shelfCurrentPage + 1})" ${shelfCurrentPage === totalShelfPages ? 'disabled class="px-2.5 py-1 rounded border border-slate-200 text-slate-300 bg-white cursor-not-allowed text-xs"' : 'class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 bg-white hover:bg-slate-100 text-xs font-medium cursor-pointer transition"'}>
-                                Sau<i class="fa-solid fa-chevron-right ml-1 text-[10px]"></i>
-                            </button>
-                        </div>
+                    <!-- Thanh trạng thái danh sách kệ -->
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span>Hiển thị <strong>${displayedShelves.length}</strong> vị trí kệ</span>
+                        ${nlOrder.phanBoKe.length > 0 ? '<button type="button" onclick="clearShelfAllocations()" class="text-xs text-slate-500 hover:text-rose-600 underline cursor-pointer">Bỏ chọn tất cả</button>' : ''}
                     </div>
                     </div>
                 `}
             </div>
+        </div>
+    </div>
 
-            <!-- Nút thao tác -->
-            <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 mt-auto">
-                <button type="button" onclick="backToOrderList()"
-                    class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition shrink-0">
-                    <i class="fa-solid fa-arrow-left"></i><span>Quay lại danh sách</span>
-                </button>
-
-                <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" onclick="printMaterialInboundReceipt()" ${isDone ? '' : 'disabled'}
-                        title="${isDone ? 'In phiếu nhập kho' : 'Lưu phiếu nhập kho xong mới có thể in phiếu'}"
-                        class="px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition ${isDone ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer' : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70'}">
-                        <i class="fa-solid fa-print"></i><span>In phiếu</span>
-                    </button>
-                    <button type="button" id="btnSaveMaterialInbound" onclick="saveMaterialInbound()" ${isDone ? 'disabled' : ''}
-                        class="px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition ${isDone ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer'}">
-                        <i class="fa-solid fa-check"></i>
-                        <span>${isDone ? 'Đã lưu phiếu nhập' : 'Xác nhận lưu phiếu nhập kho'}</span>
-                    </button>
-                </div>
+    <!-- Thanh chốt phiếu toàn cục cố định ở cuối trang (không nổi theo cuộn) -->
+    <div class="bg-white rounded-xl border border-slate-200 px-5 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 flex-wrap">
+            <button type="button" onclick="backToOrderList()"
+                class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition">
+                <i class="fa-solid fa-arrow-left"></i><span>Quay lại</span>
+            </button>
+            <div id="globalBatchProgressText" class="text-xs text-slate-600">
+                Tiến độ: <strong class="${readyLotsCount === batchLotsForFooter.length ? 'text-emerald-700' : 'text-amber-700'}">${isDone ? batchLotsForFooter.length : readyLotsCount} / ${batchLotsForFooter.length}</strong> lô đã chia đủ
             </div>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+            <button type="button" onclick="printMaterialInboundReceipt()" ${isDone ? '' : 'disabled'}
+                title="${isDone ? 'In phiếu nhập kho' : 'Lưu phiếu nhập kho xong mới có thể in phiếu'}"
+                class="px-4 py-2 rounded-lg border text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap transition ${isDone ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer' : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70'}">
+                <i class="fa-solid fa-print"></i><span>In phiếu</span>
+            </button>
+            <button type="button" id="btnSaveMaterialInbound" onclick="saveMaterialInbound()" ${allBatchReady ? '' : 'disabled'}
+                title="${escapeHtml(saveDisabledTooltip)}"
+                class="px-5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap transition ${allBatchReady ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}">
+                <i class="fa-solid fa-check"></i>
+                <span>${isDone ? 'Đã lưu phiếu nhập' : (batchLotsForFooter.length > 1 ? 'Xác nhận lưu tất cả (' + batchLotsForFooter.length + ' lô)' : 'Xác nhận lưu phiếu nhập kho')}</span>
+            </button>
         </div>
     </div>
     `}
 </div>`;
+}
+
+function switchBatchLot(idx) {
+    selectedIndex = idx;
+    shelfCurrentPage = 1;
+    renderCurrentView();
 }
 
 function selectListItem(idx) {
@@ -836,6 +1020,75 @@ function clearShelfFilter() {
 function changeShelfPage(p) {
     shelfCurrentPage = p;
     renderCurrentView();
+}
+
+function handleLotNoteChange(idx, val) {
+    var lot = wmsData.materialInboundOrders[idx];
+    if (lot) lot.ghiChu = val;
+}
+
+function handleLotDiscrepancyChange(idx, val) {
+    var lot = wmsData.materialInboundOrders[idx];
+    if (lot) lot.lyDoChenhLech = val;
+}
+
+function handleLotDamagedChange(idx, val, inputEl) {
+    if (idx !== selectedIndex) selectedIndex = idx;
+    var nlOrder = wmsData.materialInboundOrders[idx];
+    if (!nlOrder) return;
+    if (nlOrder.maKhoTiepNhan === 'KHO_LOI_01') {
+        nlOrder.slHongCachLy = 0;
+        return;
+    }
+    var num = Number(val);
+    nlOrder.slHongCachLy = Math.max(0, isNaN(num) ? 0 : num);
+    var slThuc = Number(nlOrder.soLuongThucNhan || 0);
+    if (nlOrder.soLuongPhanBo !== null && (slThuc + nlOrder.slHongCachLy) > nlOrder.soLuongPhanBo + 0.001) {
+        if (inputEl) inputEl.classList.add('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+        showToast('Tổng thực nhập + hàng hỏng vượt quá số lượng phân bổ (' + Number(nlOrder.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + nlOrder.donViTinh + ')!', 'error');
+    } else if (inputEl) {
+        inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+    }
+    updateAllocationSummaryDOM();
+}
+
+function handleLotQuantityChange(idx, val, inputEl) {
+    if (idx !== selectedIndex) selectedIndex = idx;
+    var nlOrder = wmsData.materialInboundOrders[idx];
+    if (!nlOrder) return;
+    var str = String(val).trim();
+    var rowChenhLech = document.getElementById('rowLyDoChenhLech_' + idx);
+
+    if (str === '') {
+        nlOrder.soLuongThucNhan = '';
+        if (rowChenhLech) rowChenhLech.classList.add('hidden');
+        if (inputEl) inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+        updateAllocationSummaryDOM();
+        return;
+    }
+
+    var num = Number(val);
+    nlOrder.soLuongThucNhan = isNaN(num) ? '' : num;
+    var slHong = Number(nlOrder.slHongCachLy || 0);
+
+    if (!isNaN(num) && nlOrder.soLuongPhanBo !== null && (num + slHong) > nlOrder.soLuongPhanBo + 0.001) {
+        if (inputEl) inputEl.classList.add('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+        if (rowChenhLech) rowChenhLech.classList.add('hidden');
+        nlOrder.phanBoKe = [];
+        showToast('Tổng thực nhập + hàng hỏng vượt quá số lượng phân bổ (' + Number(nlOrder.soLuongPhanBo).toLocaleString('vi-VN') + ' ' + nlOrder.donViTinh + ')!', 'error');
+        updateAllocationSummaryDOM();
+        return;
+    }
+
+    if (inputEl) inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
+    if (rowChenhLech) {
+        if (!isNaN(num) && num >= 0 && nlOrder.soLuongPhanBo !== null && num < nlOrder.soLuongPhanBo) {
+            rowChenhLech.classList.remove('hidden');
+        } else {
+            rowChenhLech.classList.add('hidden');
+        }
+    }
+    updateAllocationSummaryDOM();
 }
 
 function handleNoteChange(val) {
@@ -967,9 +1220,36 @@ async function printMaterialInboundReceipt() {
             return str;
         };
 
-        var slPhanBo = Number(d.soLuongPhanBo || 0);
-        var slThucNhap = Number(d.slThucNhap || 0);
-        var slChenhLech = Number(d.soLuongChenhLech || 0);
+        var lots = (Array.isArray(d.danhSachLo) && d.danhSachLo.length > 0) ? d.danhSachLo : [d];
+        var tongPhanBo = 0;
+        var tongThucNhap = 0;
+        var tongChenhLech = 0;
+        var rowsHtml = lots.map(function(lotItem, idx) {
+            var lotShelves = Array.isArray(lotItem.chiTietKe) ? lotItem.chiTietKe : [];
+            var lotViTriHtml = lotShelves.length > 0
+                ? lotShelves.map(function(s) {
+                    return escapeHtml(s.maViTri || '') + ': <strong>' + Number(s.soLuongNhap || 0).toLocaleString('vi-VN') + '</strong>';
+                }).join('<br>')
+                : '--';
+            var lPhanBo = Number(lotItem.soLuongPhanBo || 0);
+            var lThucNhap = Number(lotItem.slThucNhap || 0);
+            var lChenhLech = Number(lotItem.soLuongChenhLech || 0);
+            tongPhanBo += lPhanBo;
+            tongThucNhap += lThucNhap;
+            tongChenhLech += lChenhLech;
+            return '<tr>'
+                + '<td style="text-align:center;">' + (idx + 1) + '</td>'
+                + '<td style="text-align:center;">' + escapeHtml(lotItem.maLoNL || '-') + '</td>'
+                + '<td style="font-weight:bold;">' + escapeHtml(lotItem.tenNL || '-') + '</td>'
+                + '<td style="text-align:center;">' + escapeHtml(lotItem.donViTinh || '') + '</td>'
+                + '<td style="text-align:center;">' + escapeHtml(fmtDateVN(lotItem.ngaySanXuat)) + ' /<br>' + escapeHtml(fmtDateVN(lotItem.hanSuDung)) + '</td>'
+                + '<td>' + lotViTriHtml + '</td>'
+                + '<td style="text-align:right;">' + lPhanBo.toLocaleString('vi-VN') + '</td>'
+                + '<td style="text-align:right;font-weight:bold;">' + lThucNhap.toLocaleString('vi-VN') + '</td>'
+                + '<td style="text-align:right;">' + lChenhLech.toLocaleString('vi-VN') + '</td>'
+                + '<td>' + escapeHtml(lotItem.lyDoChenhLech || '--') + '</td>'
+                + '</tr>';
+        }).join('');
 
         var printWin = window.open('', '_blank', 'width=960,height=740');
         if (!printWin) {
@@ -1033,23 +1313,12 @@ async function printMaterialInboundReceipt() {
             + '<th style="width:95px;">Lý do chênh lệch</th>'
             + '</tr></thead>'
             + '<tbody>'
-            + '<tr>'
-            + '<td style="text-align:center;">1</td>'
-            + '<td style="text-align:center;">' + escapeHtml(d.maLoNL || '-') + '</td>'
-            + '<td style="font-weight:bold;">' + escapeHtml(d.tenNL || '-') + '</td>'
-            + '<td style="text-align:center;">' + escapeHtml(d.donViTinh || '') + '</td>'
-            + '<td style="text-align:center;">' + escapeHtml(fmtDateVN(d.ngaySanXuat)) + ' /<br>' + escapeHtml(fmtDateVN(d.hanSuDung)) + '</td>'
-            + '<td>' + viTriHtml + '</td>'
-            + '<td style="text-align:right;">' + slPhanBo.toLocaleString('vi-VN') + '</td>'
-            + '<td style="text-align:right;font-weight:bold;">' + slThucNhap.toLocaleString('vi-VN') + '</td>'
-            + '<td style="text-align:right;">' + slChenhLech.toLocaleString('vi-VN') + '</td>'
-            + '<td>' + escapeHtml(d.lyDoChenhLech || '--') + '</td>'
-            + '</tr>'
+            + rowsHtml
             + '<tr>'
             + '<td colspan="6" style="text-align:center;font-weight:bold;">TỔNG CỘNG</td>'
-            + '<td style="text-align:right;font-weight:bold;">' + slPhanBo.toLocaleString('vi-VN') + '</td>'
-            + '<td style="text-align:right;font-weight:bold;">' + slThucNhap.toLocaleString('vi-VN') + '</td>'
-            + '<td style="text-align:right;font-weight:bold;">' + slChenhLech.toLocaleString('vi-VN') + '</td>'
+            + '<td style="text-align:right;font-weight:bold;">' + tongPhanBo.toLocaleString('vi-VN') + '</td>'
+            + '<td style="text-align:right;font-weight:bold;">' + tongThucNhap.toLocaleString('vi-VN') + '</td>'
+            + '<td style="text-align:right;font-weight:bold;">' + tongChenhLech.toLocaleString('vi-VN') + '</td>'
             + '<td></td>'
             + '</tr>'
             + '</tbody>'
@@ -1093,14 +1362,15 @@ function toggleShelfAllocation(maViTri) {
     }
 
     var shelf = defaultShelves.find(function(s) { return s.maViTri === maViTri; });
-    if (!shelf || !isShelfUsable(shelf)) {
-        showToast('Vị trí ' + maViTri + ' không khả dụng hoặc đã đầy sức chứa!', 'error');
+    var effFree = getEffectiveShelfFree(shelf, nlOrder);
+    if (!shelf || !isShelfUsable(shelf) || (shelf.sucChuaToiDa > 0 && effFree <= 0)) {
+        showToast('Vị trí ' + maViTri + ' không khả dụng hoặc đã hết sức chứa trống!', 'error');
         return;
     }
 
     var targetTotal = Number(nlOrder.soLuongThucNhan || 0);
     var conLai = Math.max(0, targetTotal - getAllocatedTotal(nlOrder));
-    var defaultQty = conLai > 0 ? Math.min(conLai, shelf.sucChuaConTrong) : shelf.sucChuaConTrong;
+    var defaultQty = conLai > 0 ? Math.min(conLai, effFree) : effFree;
 
     nlOrder.phanBoKe.push({
         maViTri: maViTri,
@@ -1132,14 +1402,54 @@ function updateShelfAllocationQty(maViTri, val, inputEl) {
     if (isNaN(num) || num < 0) num = 0;
 
     var shelf = defaultShelves.find(function(s) { return s.maViTri === maViTri; });
-    if (shelf && shelf.sucChuaToiDa > 0 && num > shelf.sucChuaConTrong) {
-        num = shelf.sucChuaConTrong;
+    var effFree = getEffectiveShelfFree(shelf, nlOrder);
+    if (shelf && shelf.sucChuaToiDa > 0 && num > effFree) {
+        num = effFree;
         if (inputEl) inputEl.value = num;
-        showToast('Kệ ' + maViTri + ' chỉ còn trống tối đa ' + Number(shelf.sucChuaConTrong).toLocaleString('vi-VN') + ' ' + (nlOrder.donViTinh || '') + '!', 'error');
+        showToast('Kệ ' + maViTri + ' chỉ còn trống tối đa ' + Number(effFree).toLocaleString('vi-VN') + ' ' + (nlOrder.donViTinh || '') + '!', 'error');
     }
 
     item.soLuongNhap = num;
     updateAllocationSummaryDOM();
+}
+
+function autoAllocateAllLots() {
+    var nlOrder = wmsData.materialInboundOrders[selectedIndex];
+    if (!nlOrder || isOrderCompleted(nlOrder)) return;
+    var lots = getSiblingLotsInBatch(nlOrder);
+    if (lots.length === 0) lots = [nlOrder];
+
+    lots.forEach(function(l) { if (!isOrderCompleted(l)) l.phanBoKe = []; });
+
+    var failedLots = [];
+    lots.forEach(function(lot) {
+        if (isOrderCompleted(lot) || !hasValidActualQty(lot)) {
+            if (!isOrderCompleted(lot)) failedLots.push(lot.maLo);
+            return;
+        }
+        var remaining = Number(lot.soLuongThucNhan);
+        var usable = getTargetShelvesForOrder(lot).filter(function(s) {
+            return isShelfUsable(s) && getEffectiveShelfFree(s, lot) > 0;
+        });
+        var result = [];
+        for (var i = 0; i < usable.length && remaining > 0.001; i++) {
+            var s = usable[i];
+            var take = Math.min(remaining, getEffectiveShelfFree(s, lot));
+            if (take > 0) {
+                result.push({ maViTri: s.maViTri, soLuongNhap: Math.round(take * 100) / 100 });
+                remaining = Math.round((remaining - take) * 100) / 100;
+            }
+        }
+        lot.phanBoKe = result;
+        if (remaining > 0.001) failedLots.push(lot.maLo);
+    });
+
+    renderCurrentView();
+    if (failedLots.length > 0) {
+        showToast('Một số lô chưa đủ sức chứa kệ hoặc thiếu SL thực nhận: ' + failedLots.join(', '), 'error');
+    } else {
+        showToast('Đã tự động phân bổ kệ cho toàn bộ ' + lots.length + ' lô thành công!', 'success');
+    }
 }
 
 function autoAllocateShelves() {
@@ -1153,7 +1463,9 @@ function autoAllocateShelves() {
     }
 
     var slThuc = Number(nlOrder.soLuongThucNhan);
-    var usableShelves = getTargetShelvesForOrder(nlOrder).filter(isShelfUsable);
+    var usableShelves = getTargetShelvesForOrder(nlOrder).filter(function(s) {
+        return isShelfUsable(s) && getEffectiveShelfFree(s, nlOrder) > 0;
+    });
     if (usableShelves.length === 0) {
         showToast('Kho tiếp nhận hiện không còn vị trí kệ nào khả dụng!', 'error');
         return;
@@ -1163,7 +1475,7 @@ function autoAllocateShelves() {
     var result = [];
     for (var i = 0; i < usableShelves.length && remaining > 0.001; i++) {
         var s = usableShelves[i];
-        var take = Math.min(remaining, Number(s.sucChuaConTrong));
+        var take = Math.min(remaining, getEffectiveShelfFree(s, nlOrder));
         if (take > 0) {
             result.push({ maViTri: s.maViTri, soLuongNhap: Math.round(take * 100) / 100 });
             remaining = Math.round((remaining - take) * 100) / 100;
@@ -1184,72 +1496,102 @@ async function saveMaterialInbound() {
     var nlOrder = wmsData.materialInboundOrders[selectedIndex];
     if (!nlOrder || isOrderCompleted(nlOrder)) return;
 
-    var rawSlInput = document.getElementById('inputSoLuongThucNhan')?.value;
-    if (rawSlInput === undefined || rawSlInput === null || String(rawSlInput).trim() === '') {
-        showToast('Vui lòng nhập số lượng thực nhận đạt chuẩn!', 'error');
-        document.getElementById('inputSoLuongThucNhan')?.focus();
-        return;
+    var rawSlCurrent = document.getElementById('inputSoLuongThucNhan')?.value;
+    if (rawSlCurrent !== undefined) {
+        nlOrder.soLuongThucNhan = String(rawSlCurrent).trim() === '' ? '' : Math.round(Number(rawSlCurrent) * 100) / 100;
     }
+    var slHongEl = document.getElementById('inputSlHongCachLy');
+    if (slHongEl) nlOrder.slHongCachLy = Math.round((Number(slHongEl.value) || 0) * 100) / 100;
+    var lyDoEl = document.getElementById('inputLyDoChenhLech');
+    if (lyDoEl) nlOrder.lyDoChenhLech = lyDoEl.value || '';
+    var ghiChuEl = document.getElementById('inputGhiChu');
+    if (ghiChuEl) nlOrder.ghiChu = ghiChuEl.value || '';
 
-    var slThuc = Math.round(Number(rawSlInput) * 100) / 100;
-    var slHong = Math.round((Number(document.getElementById('inputSlHongCachLy')?.value) || 0) * 100) / 100;
+    var lotsToSave = getSiblingLotsInBatch(nlOrder);
+    if (lotsToSave.length === 0) lotsToSave = [nlOrder];
 
-    if (isNaN(slThuc) || slThuc < 0 || slHong < 0 || (slThuc === 0 && slHong === 0)) {
-        showToast('Tổng số lượng tiếp nhận thực tế phải lớn hơn 0!', 'error');
-        return;
-    }
-
-    if (nlOrder.soLuongPhanBo !== null && (slThuc + slHong) > nlOrder.soLuongPhanBo + 0.001) {
-        showToast('Tổng thực nhập đạt + hàng hỏng vượt quá số lượng điều phối (' + nlOrder.soLuongPhanBo.toLocaleString('vi-VN') + ')!', 'error');
-        document.getElementById('inputSoLuongThucNhan')?.focus();
-        return;
-    }
-
-    var lyDoChenhLech = document.getElementById('inputLyDoChenhLech')?.value || nlOrder.lyDoChenhLech || '';
-    if (nlOrder.soLuongPhanBo !== null && slThuc < nlOrder.soLuongPhanBo && !lyDoChenhLech.trim()) {
-        showToast('Vui lòng nhập lý do chênh lệch hao hụt / hàng hỏng!', 'error');
-        document.getElementById('inputLyDoChenhLech')?.focus();
-        return;
-    }
-
-    if (slThuc > 0 && (!nlOrder.phanBoKe || nlOrder.phanBoKe.length === 0)) {
-        showToast('Vui lòng chọn ít nhất 1 vị trí kệ (hoặc bấm "Tự động chia kệ")!', 'error');
-        return;
-    }
-
-    var tongKe = 0;
-    for (var i = 0; i < nlOrder.phanBoKe.length; i++) {
-        var alloc = nlOrder.phanBoKe[i];
-        var shelf = defaultShelves.find(function(s) { return s.maViTri === alloc.maViTri; });
-        var qty = Number(alloc.soLuongNhap || 0);
-        if (qty <= 0) {
-            showToast('Số lượng xếp lên kệ ' + alloc.maViTri + ' phải lớn hơn 0!', 'error');
+    var shelfRunningUse = {};
+    var batchPayload = [];
+    for (var li = 0; li < lotsToSave.length; li++) {
+        var lot = lotsToSave[li];
+        var lotGlobalIdx = wmsData.materialInboundOrders.indexOf(lot);
+        var slVal = lot.soLuongThucNhan;
+        if (slVal === '' || slVal === null || slVal === undefined || isNaN(Number(slVal))) {
+            if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+            showToast('Lô ' + lot.maLo + ': Vui lòng nhập số lượng thực nhận đạt chuẩn!', 'error');
+            setTimeout(function() { document.getElementById('inputSoLuongThucNhan')?.focus(); }, 20);
             return;
         }
-        if (!shelf || !isShelfUsable(shelf)) {
-            showToast('Vị trí kệ ' + alloc.maViTri + ' không còn khả dụng!', 'error');
+        var slThuc = Math.round(Number(slVal) * 100) / 100;
+        var slHong = Math.round((Number(lot.slHongCachLy) || 0) * 100) / 100;
+        if (slThuc < 0 || slHong < 0 || (slThuc === 0 && slHong === 0)) {
+            if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+            showToast('Lô ' + lot.maLo + ': Tổng số lượng tiếp nhận thực tế phải lớn hơn 0!', 'error');
             return;
         }
-        if (shelf.sucChuaToiDa > 0 && qty > shelf.sucChuaConTrong + 0.001) {
-            showToast('Kệ ' + alloc.maViTri + ' chỉ còn trống ' + shelf.sucChuaConTrong.toLocaleString('vi-VN') + ' ' + nlOrder.donViTinh + '!', 'error');
+        if (lot.soLuongPhanBo !== null && (slThuc + slHong) > lot.soLuongPhanBo + 0.001) {
+            if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+            showToast('Lô ' + lot.maLo + ': Tổng thực nhập đạt + hàng hỏng vượt quá số lượng điều phối (' + lot.soLuongPhanBo.toLocaleString('vi-VN') + ')!', 'error');
             return;
         }
-        tongKe = Math.round((tongKe + qty) * 100) / 100;
+        var lyDoCL = String(lot.lyDoChenhLech || '').trim();
+        if (lot.soLuongPhanBo !== null && slThuc < lot.soLuongPhanBo && !lyDoCL) {
+            if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+            showToast('Lô ' + lot.maLo + ': Vui lòng nhập lý do chênh lệch hao hụt / hàng hỏng!', 'error');
+            setTimeout(function() { document.getElementById('inputLyDoChenhLech')?.focus(); }, 20);
+            return;
+        }
+        if (slThuc > 0 && (!lot.phanBoKe || lot.phanBoKe.length === 0)) {
+            if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+            showToast('Lô ' + lot.maLo + ': Vui lòng chọn vị trí kệ (hoặc bấm "Tự động chia kệ")!', 'error');
+            return;
+        }
+
+        var tongKe = 0;
+        for (var i = 0; i < (lot.phanBoKe || []).length; i++) {
+            var alloc = lot.phanBoKe[i];
+            var shelf = defaultShelves.find(function(s) { return s.maViTri === alloc.maViTri; });
+            var qty = Number(alloc.soLuongNhap || 0);
+            if (qty <= 0) {
+                if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+                showToast('Lô ' + lot.maLo + ': Số lượng xếp lên kệ ' + alloc.maViTri + ' phải lớn hơn 0!', 'error');
+                return;
+            }
+            if (!shelf || !isShelfUsable(shelf)) {
+                if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+                showToast('Vị trí kệ ' + alloc.maViTri + ' không còn khả dụng!', 'error');
+                return;
+            }
+            shelfRunningUse[alloc.maViTri] = Math.round(((shelfRunningUse[alloc.maViTri] || 0) + qty) * 100) / 100;
+            if (shelf.sucChuaToiDa > 0 && shelfRunningUse[alloc.maViTri] > shelf.sucChuaConTrong + 0.001) {
+                if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+                showToast('Tổng lượng xếp lên kệ ' + alloc.maViTri + ' vượt quá sức chứa còn trống (' + shelf.sucChuaConTrong.toLocaleString('vi-VN') + ')!', 'error');
+                return;
+            }
+            tongKe = Math.round((tongKe + qty) * 100) / 100;
+        }
+        if (Math.abs(tongKe - slThuc) > 0.001) {
+            if (lotGlobalIdx !== selectedIndex) { selectedIndex = lotGlobalIdx; renderCurrentView(); }
+            showToast('Lô ' + lot.maLo + ': Tổng phân bổ kệ (' + tongKe.toLocaleString('vi-VN') + ') phải khớp SL thực nhập đạt chuẩn (' + slThuc.toLocaleString('vi-VN') + ')!', 'error');
+            return;
+        }
+
+        batchPayload.push({
+            maChiTietLenh: lot.maChiTietLenh || '',
+            slThucNhap: slThuc,
+            slHongCachLy: slHong,
+            lyDoChenhLech: lyDoCL,
+            ghiChu: String(lot.ghiChu || '').trim(),
+            phanBoKe: lot.phanBoKe || []
+        });
     }
 
-    if (Math.abs(tongKe - slThuc) > 0.001) {
-        showToast('Tổng số lượng phân bổ lên các kệ (' + tongKe.toLocaleString('vi-VN') + ') phải khớp đúng SL thực nhập đạt chuẩn (' + slThuc.toLocaleString('vi-VN') + ')!', 'error');
-        return;
-    }
-
-    var ghiChu = document.getElementById('inputGhiChu')?.value || nlOrder.ghiChu || '';
     var btn = document.getElementById('btnSaveMaterialInbound');
     var originalText = btn ? btn.innerHTML : '';
-    var okConfirm = await wmsConfirm(
-        'Bạn có chắc chắn muốn lưu phiếu nhập kho cho lệnh ' + nlOrder.maLenhDP + ' không? Tồn kho và vị trí lưu trữ sẽ được cập nhật ngay lập tức.',
-        'Xác nhận lưu phiếu nhập nguyên liệu',
-        { okText: 'Xác nhận lưu phiếu', variant: 'emerald' }
-    );
+    var confirmMsg = lotsToSave.length > 1
+        ? 'Bạn có chắc chắn muốn lưu đồng loạt ' + lotsToSave.length + ' phiếu nhập kho cho lệnh ' + nlOrder.maLenhDP + ' không? Tồn kho và vị trí lưu trữ sẽ được cập nhật ngay lập tức.'
+        : 'Bạn có chắc chắn muốn lưu phiếu nhập kho cho lệnh ' + nlOrder.maLenhDP + ' không? Tồn kho và vị trí lưu trữ sẽ được cập nhật ngay lập tức.';
+    var okConfirm = await wmsConfirm(confirmMsg, 'Xác nhận lưu phiếu nhập nguyên liệu', { okText: 'Xác nhận lưu phiếu', variant: 'emerald' });
     if (!okConfirm) return;
 
     if (btn) {
@@ -1262,11 +1604,7 @@ async function saveMaterialInbound() {
         formData.append('action', 'save');
         formData.append('csrf_token', window.csrfToken || '');
         formData.append('maLenhDieuPhoi', nlOrder.maLenhDP);
-        formData.append('slThucNhap', slThuc);
-        formData.append('slHongCachLy', slHong);
-        formData.append('ghiChu', ghiChu);
-        formData.append('lyDoChenhLech', lyDoChenhLech);
-        formData.append('phanBoKe', JSON.stringify(nlOrder.phanBoKe));
+        formData.append('batchItems', JSON.stringify(batchPayload));
 
         var response = await fetch('index.php?page=vPhieuNhapNL&action=save', {
             method: 'POST',
@@ -1284,12 +1622,19 @@ async function saveMaterialInbound() {
 
         var res = await response.json();
         if (res.success) {
-            nlOrder.trangThai = 'Đã nhập kho';
-            if (res.maPNK) nlOrder.maPhieuNhap = res.maPNK;
-            nlOrder.soLuongThucNhan = slThuc;
-            nlOrder.ghiChu = ghiChu;
-            nlOrder.lyDoChenhLech = lyDoChenhLech;
-            if (Array.isArray(res.chiTietKe)) nlOrder.phanBoKe = res.chiTietKe;
+            if (Array.isArray(res.results)) {
+                res.results.forEach(function(rItem) {
+                    var matched = lotsToSave.find(function(l) { return (l.maChiTietLenh && l.maChiTietLenh === rItem.maChiTietLenh) || l.maLo === rItem.maLoNL; });
+                    if (matched) {
+                        matched.trangThai = 'Đã nhập kho';
+                        if (rItem.maPNK) matched.maPhieuNhap = rItem.maPNK;
+                        if (Array.isArray(rItem.chiTietKe)) matched.phanBoKe = rItem.chiTietKe;
+                    }
+                });
+            } else {
+                nlOrder.trangThai = 'Đã nhập kho';
+                if (res.maPNK) nlOrder.maPhieuNhap = res.maPNK;
+            }
 
             if (Array.isArray(res.updatedShelves)) {
                 res.updatedShelves.forEach(function(us) {
@@ -1302,11 +1647,7 @@ async function saveMaterialInbound() {
                 });
             }
 
-            var msg = res.message || ('Lập phiếu nhập kho nguyên liệu ' + res.maPNK + ' thành công!');
-            if (res.viTriCachLy) {
-                msg += ' Đã tách cách ly hàng hỏng vào ' + res.viTriCachLy + '.';
-            }
-            showToast(msg, 'success');
+            showToast(res.message || 'Lập phiếu nhập kho nguyên liệu thành công!', 'success');
             renderCurrentView();
         } else {
             if (btn) { btn.disabled = false; btn.innerHTML = originalText; }

@@ -4,7 +4,7 @@
             <!-- ==================== FOOTER ==================== -->
             <footer class="min-h-12 py-2.5 sm:py-0 sm:h-12 bg-white border-t border-stone-200 px-4 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-1 text-center sm:text-left text-[11px] sm:text-xs text-stone-500 shrink-0">
                 <span>© 2026 BiscuitWMS - Hệ thống Quản lý Kho Nhà máy Bánh Quy</span>
-                <span>Phiên bản v1.0.4 • Môi trường Phát triển ứng dụng</span>
+                <span>Phiên bản v2.0.0 • <?= (defined('APP_ENV') && APP_ENV === 'production') ? 'Bản phát hành chính thức' : 'Môi trường Phát triển ứng dụng' ?></span>
             </footer>
         </div>
     </div>

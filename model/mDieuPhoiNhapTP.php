@@ -90,15 +90,19 @@ class mDieuPhoiNhapTP {
                 ltp.soLuongLo,
                 COALESCE(ltp.trangThaiKiemDinh, 'Chờ kiểm định') AS trangThaiKiemDinh,
                 ldp.maLenhDieuPhoi,
-                ldp.maKhoTiepNhan,
-                ldp.trangThai AS trangThaiLenh,
+                ctdp.maChiTiet AS maChiTietLenh,
+                ctdp.maKhoTiepNhan,
+                ctdp.trangThai AS trangThaiLenh,
                 ldp.lyDoGiaiTrinh AS lenhGhiChu
             FROM chitietyeucaunhap ct
             INNER JOIN thanhpham tp ON ct.maTP = tp.maTP
             LEFT JOIN lothanhpham ltp ON ct.maLo = ltp.maLoTP
+            LEFT JOIN chitietdieuphoinhap ctdp
+                ON ctdp.maLoTP = ct.maLo
+                AND ctdp.trangThai <> 'Đã hủy'
             LEFT JOIN lenhdieuphoinhap ldp
-                ON ldp.maPhieuYeuCau = ct.maPhieuYeuCau
-                AND ldp.maLoTP = ct.maLo
+                ON ldp.maLenhDieuPhoi = ctdp.maLenhDieuPhoi
+                AND ldp.maPhieuYeuCau = ct.maPhieuYeuCau
                 AND ldp.trangThai <> 'Đã hủy'
             WHERE ct.maPhieuYeuCau = :maPhieu
               AND ct.maTP IS NOT NULL
@@ -157,7 +161,7 @@ class mDieuPhoiNhapTP {
             FROM kho k
             LEFT JOIN (
                 SELECT maKhoTiepNhan, COALESCE(SUM(soLuongPhanBo), 0) AS slChoNhap
-                FROM lenhdieuphoinhap
+                FROM chitietdieuphoinhap
                 WHERE trangThai = 'Chờ nhập kho'
                 GROUP BY maKhoTiepNhan
             ) pending ON pending.maKhoTiepNhan = k.maKho
@@ -188,28 +192,31 @@ class mDieuPhoiNhapTP {
         $sql = "
             SELECT
                 ldp.maLenhDieuPhoi,
+                ctdp.maChiTiet AS maChiTietLenh,
                 ldp.maPhieuYeuCau,
-                ldp.maLoTP,
+                ctdp.maLoTP,
                 tp.maTP,
                 tp.tenTP,
                 tp.donViTinh,
-                ldp.maKhoTiepNhan,
+                ctdp.maKhoTiepNhan,
                 k.tenKho,
                 (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
-                ldp.soLuongPhanBo,
+                ctdp.soLuongPhanBo,
                 ldp.ngayDieuPhoi,
                 ldp.nguoiDieuPhoi,
                 COALESCE(nv.hoTen, tk.tenDangNhap, ldp.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
                 ldp.lyDoGiaiTrinh,
-                ldp.trangThai
-            FROM lenhdieuphoinhap ldp
-            INNER JOIN lothanhpham ltp ON ldp.maLoTP = ltp.maLoTP
+                ctdp.trangThai,
+                ldp.trangThai AS trangThaiLenh
+            FROM chitietdieuphoinhap ctdp
+            INNER JOIN lenhdieuphoinhap ldp ON ctdp.maLenhDieuPhoi = ldp.maLenhDieuPhoi
+            INNER JOIN lothanhpham ltp ON ctdp.maLoTP = ltp.maLoTP
             INNER JOIN thanhpham tp ON ltp.maTP = tp.maTP
-            LEFT JOIN kho k ON ldp.maKhoTiepNhan = k.maKho
+            LEFT JOIN kho k ON ctdp.maKhoTiepNhan = k.maKho
             LEFT JOIN nhanvien nv ON ldp.nguoiDieuPhoi = nv.maNV
             LEFT JOIN taikhoan tk ON ldp.nguoiDieuPhoi = tk.maNV
-            WHERE ldp.maLoTP IS NOT NULL
-            ORDER BY ldp.ngayDieuPhoi DESC, ldp.maLenhDieuPhoi DESC
+            WHERE ctdp.maLoTP IS NOT NULL
+            ORDER BY ldp.ngayDieuPhoi DESC, ldp.maLenhDieuPhoi DESC, ctdp.maChiTiet ASC
         ";
         $stmt = $this->conn->query($sql);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -266,7 +273,7 @@ class mDieuPhoiNhapTP {
             ");
             $stmtPendingKho = $this->conn->prepare("
                 SELECT COALESCE(SUM(soLuongPhanBo), 0)
-                FROM lenhdieuphoinhap
+                FROM chitietdieuphoinhap
                 WHERE maKhoTiepNhan = :maKho
                   AND trangThai = 'Chờ nhập kho'
                 FOR UPDATE
@@ -296,10 +303,6 @@ class mDieuPhoiNhapTP {
                 INSERT INTO lenhdieuphoinhap (
                     maLenhDieuPhoi,
                     maPhieuYeuCau,
-                    maLoNL,
-                    maLoTP,
-                    maKhoTiepNhan,
-                    soLuongPhanBo,
                     ngayDieuPhoi,
                     nguoiDieuPhoi,
                     lyDoGiaiTrinh,
@@ -307,13 +310,29 @@ class mDieuPhoiNhapTP {
                 ) VALUES (
                     :maLenhDieuPhoi,
                     :maPhieuYeuCau,
+                    NOW(),
+                    :nguoiDieuPhoi,
+                    :lyDoGiaiTrinh,
+                    'Chờ nhập kho'
+                )
+            ");
+
+            $stmtInsertCT = $this->conn->prepare("
+                INSERT INTO chitietdieuphoinhap (
+                    maChiTiet,
+                    maLenhDieuPhoi,
+                    maLoNL,
+                    maLoTP,
+                    maKhoTiepNhan,
+                    soLuongPhanBo,
+                    trangThai
+                ) VALUES (
+                    :maChiTiet,
+                    :maLenhDieuPhoi,
                     NULL,
                     :maLoTP,
                     :maKhoTiepNhan,
                     :soLuongPhanBo,
-                    NOW(),
-                    :nguoiDieuPhoi,
-                    :lyDoGiaiTrinh,
                     'Chờ nhập kho'
                 )
             ");
@@ -330,7 +349,7 @@ class mDieuPhoiNhapTP {
                 WHERE maLoTP = :maLoTP
             ");
 
-            // Tính số thứ tự mã lệnh LDPN_YYYYMMDD_NNN trong ngày
+            // Tính số thứ tự mã lệnh LDPN_YYYYMMDD_NNN trong ngày -> tạo ĐÚNG 1 LỆNH DUY NHẤT cho cả phiếu
             $todayPrefix = 'LDPN_' . date('Ymd') . '_';
             $stmtMaxSeq = $this->conn->prepare("
                 SELECT MAX(CAST(SUBSTRING_INDEX(maLenhDieuPhoi, '_', -1) AS UNSIGNED)) AS maxSeq
@@ -339,11 +358,22 @@ class mDieuPhoiNhapTP {
                 FOR UPDATE
             ");
             $stmtMaxSeq->execute([':prefix' => $todayPrefix . '%']);
-            $seq = (int)($stmtMaxSeq->fetchColumn() ?: 0);
+            $seq = (int)($stmtMaxSeq->fetchColumn() ?: 0) + 1;
+            $maLenhMoi = $todayPrefix . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
+
+            $stmtMaxCTSeq = $this->conn->prepare("
+                SELECT COALESCE(MAX(CAST(SUBSTRING(maChiTiet, 7) AS UNSIGNED)), 0)
+                FROM chitietdieuphoinhap
+                WHERE maChiTiet REGEXP '^CTDPN_[0-9]+$'
+                FOR UPDATE
+            ");
+            $stmtMaxCTSeq->execute();
+            $ctSeq = (int)$stmtMaxCTSeq->fetchColumn();
 
             $dsMaLenhMoi = [];
             $ghiChuClean = trim((string)$lyDoGiaiTrinh);
             $ghiChuValue = ($ghiChuClean === '') ? null : $ghiChuClean;
+            $headerInserted = false;
 
             foreach ($dsPhanBo as $item) {
                 $maLoTP = trim((string)($item['maLoTP'] ?? ''));
@@ -413,23 +443,29 @@ class mDieuPhoiNhapTP {
                 }
                 $tongCongDonKho[$maKhoTiepNhan] = round($daCapTrongPhien + $soLuongPhanBo, 2);
 
-                $seq++;
-                $maLenhMoi = $todayPrefix . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
+                if (!$headerInserted) {
+                    $stmtInsertLenh->execute([
+                        ':maLenhDieuPhoi' => $maLenhMoi,
+                        ':maPhieuYeuCau'  => $maPhieuYeuCau,
+                        ':nguoiDieuPhoi'  => $nguoiDieuPhoi,
+                        ':lyDoGiaiTrinh'  => $ghiChuValue
+                    ]);
+                    $headerInserted = true;
+                    $dsMaLenhMoi[] = $maLenhMoi;
+                }
 
-                $stmtInsertLenh->execute([
+                $ctSeq++;
+                $maChiTietLenh = 'CTDPN_' . str_pad((string)$ctSeq, 5, '0', STR_PAD_LEFT);
+                $stmtInsertCT->execute([
+                    ':maChiTiet'      => $maChiTietLenh,
                     ':maLenhDieuPhoi' => $maLenhMoi,
-                    ':maPhieuYeuCau'  => $maPhieuYeuCau,
                     ':maLoTP'         => $maLoTP,
                     ':maKhoTiepNhan'  => $maKhoTiepNhan,
-                    ':soLuongPhanBo'  => $soLuongPhanBo,
-                    ':nguoiDieuPhoi'  => $nguoiDieuPhoi,
-                    ':lyDoGiaiTrinh'  => $ghiChuValue
+                    ':soLuongPhanBo'  => $soLuongPhanBo
                 ]);
 
                 $stmtUpdateCT->execute([':maChiTiet' => $loRow['maChiTiet']]);
                 $stmtUpdateLoTP->execute([':maLoTP' => $maLoTP]);
-
-                $dsMaLenhMoi[] = $maLenhMoi;
             }
 
             // 4. Kiểm tra còn dòng nào chưa điều phối trong phiếu không (vd lô đang chờ kiểm định)

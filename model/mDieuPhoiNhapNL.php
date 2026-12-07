@@ -102,19 +102,22 @@ class mDieuPhoiNhapNL {
         $sqlLdp = "
             SELECT 
                 ldp.maLenhDieuPhoi,
+                ctdp.maChiTiet AS maChiTietLenh,
                 ldp.maPhieuYeuCau,
-                ldp.{$colLdpLo} AS maLoNL,
-                ldp.maKhoTiepNhan,
+                ctdp.maLoNL,
+                ctdp.maKhoTiepNhan,
                 k.tenKho,
                 (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
-                ldp.soLuongPhanBo,
+                ctdp.soLuongPhanBo,
                 ldp.lyDoGiaiTrinh,
-                ldp.trangThai
-            FROM lenhdieuphoinhap ldp
-            LEFT JOIN kho k ON ldp.maKhoTiepNhan = k.maKho
-            WHERE ldp.{$colLdpLo} IS NOT NULL
+                ctdp.trangThai
+            FROM chitietdieuphoinhap ctdp
+            INNER JOIN lenhdieuphoinhap ldp ON ctdp.maLenhDieuPhoi = ldp.maLenhDieuPhoi
+            LEFT JOIN kho k ON ctdp.maKhoTiepNhan = k.maKho
+            WHERE ctdp.maLoNL IS NOT NULL
+              AND ctdp.trangThai <> 'Đã hủy'
               AND ldp.trangThai <> 'Đã hủy'
-            ORDER BY ldp.maLenhDieuPhoi ASC
+            ORDER BY ldp.maLenhDieuPhoi ASC, ctdp.maChiTiet ASC
         ";
         $ldpByPhieuLo = [];
         $ldpByLo = [];
@@ -281,7 +284,7 @@ class mDieuPhoiNhapNL {
             FROM kho k
             LEFT JOIN (
                 SELECT maKhoTiepNhan, COALESCE(SUM(soLuongPhanBo), 0) AS slChoNhap
-                FROM lenhdieuphoinhap
+                FROM chitietdieuphoinhap
                 WHERE trangThai = 'Chờ nhập kho'
                 GROUP BY maKhoTiepNhan
             ) pending ON pending.maKhoTiepNhan = k.maKho
@@ -304,32 +307,32 @@ class mDieuPhoiNhapNL {
      * Lấy toàn bộ danh sách Lệnh điều phối nhập nguyên liệu để phục vụ Tab 2 + Phân trang
      */
     public function getDanhSachLenhDieuPhoiNL() {
-        $ldpCols  = $this->getTableColumns('lenhdieuphoinhap');
-        $colLdpLo = in_array('maLoNL', $ldpCols, true) ? 'maLoNL' : 'maLo';
-
         $sql = "
             SELECT 
                 ldp.maLenhDieuPhoi,
+                ctdp.maChiTiet AS maChiTietLenh,
                 ldp.maPhieuYeuCau,
-                ldp.{$colLdpLo} AS maLoNL,
+                ctdp.maLoNL,
                 nl.maNL,
                 nl.tenNL,
                 nl.donViTinh,
-                ldp.maKhoTiepNhan,
+                ctdp.maKhoTiepNhan,
                 k.tenKho,
                 (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = k.maKho) AS nguoiPhuTrachKho,
-                ldp.soLuongPhanBo,
+                ctdp.soLuongPhanBo,
                 ldp.ngayDieuPhoi,
                 nv.hoTen AS tenNguoiDieuPhoi,
                 ldp.lyDoGiaiTrinh,
-                ldp.trangThai
-            FROM lenhdieuphoinhap ldp
-            INNER JOIN longuyenlieu lnl ON ldp.{$colLdpLo} = lnl.maLoNL
+                ctdp.trangThai,
+                ldp.trangThai AS trangThaiLenh
+            FROM chitietdieuphoinhap ctdp
+            INNER JOIN lenhdieuphoinhap ldp ON ctdp.maLenhDieuPhoi = ldp.maLenhDieuPhoi
+            INNER JOIN longuyenlieu lnl ON ctdp.maLoNL = lnl.maLoNL
             INNER JOIN nguyenlieu nl ON lnl.maNL = nl.maNL
-            LEFT JOIN kho k ON ldp.maKhoTiepNhan = k.maKho
+            LEFT JOIN kho k ON ctdp.maKhoTiepNhan = k.maKho
             LEFT JOIN nhanvien nv ON ldp.nguoiDieuPhoi = nv.maNV
-            WHERE ldp.{$colLdpLo} IS NOT NULL
-            ORDER BY ldp.ngayDieuPhoi DESC, ldp.maLenhDieuPhoi DESC
+            WHERE ctdp.maLoNL IS NOT NULL
+            ORDER BY ldp.ngayDieuPhoi DESC, ldp.maLenhDieuPhoi DESC, ctdp.maChiTiet ASC
         ";
         return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -468,10 +471,7 @@ class mDieuPhoiNhapNL {
             throw new Exception("Không có lô nguyên liệu nào được chọn để điều phối.");
         }
 
-        $colCtLo   = $this->resolveColumn('chitietyeucaunhap', ['maLo', 'maLoNL'], 'maLo');
-        $ldpCols   = $this->getTableColumns('lenhdieuphoinhap');
-        $hasMaLoNL = in_array('maLoNL', $ldpCols, true);
-        $hasMaLo   = in_array('maLo', $ldpCols, true);
+        $colCtLo = $this->resolveColumn('chitietyeucaunhap', ['maLo', 'maLoNL'], 'maLo');
 
         try {
             $this->conn->beginTransaction();
@@ -479,22 +479,20 @@ class mDieuPhoiNhapNL {
             $today = date('Ymd');
             $prefix = "LDPN_NL_{$today}_";
 
-            $insertCols = ['maLenhDieuPhoi', 'maPhieuYeuCau'];
-            $insertVals = [':maLenh', ':maPYC'];
-            if ($hasMaLo) {
-                $insertCols[] = 'maLo';
-                $insertVals[] = ':maLo';
-            }
-            if ($hasMaLoNL) {
-                $insertCols[] = 'maLoNL';
-                $insertVals[] = ':maLoNL';
-            }
-            $insertCols = array_merge($insertCols, ['maKhoTiepNhan', 'soLuongPhanBo', 'ngayDieuPhoi', 'nguoiDieuPhoi', 'lyDoGiaiTrinh', 'trangThai']);
-            $insertVals = array_merge($insertVals, [':maKho', ':soLuong', 'NOW()', ':nguoiDP', ':giaiTrinh', "'Chờ nhập kho'"]);
-
-            $stmtInsert = $this->conn->prepare(
-                "INSERT INTO lenhdieuphoinhap (" . implode(', ', $insertCols) . ") VALUES (" . implode(', ', $insertVals) . ")"
-            );
+            $stmtInsertHeader = $this->conn->prepare("
+                INSERT INTO lenhdieuphoinhap (
+                    maLenhDieuPhoi, maPhieuYeuCau, ngayDieuPhoi, nguoiDieuPhoi, lyDoGiaiTrinh, trangThai
+                ) VALUES (
+                    :maLenh, :maPYC, NOW(), :nguoiDP, :giaiTrinh, 'Chờ nhập kho'
+                )
+            ");
+            $stmtInsertDetail = $this->conn->prepare("
+                INSERT INTO chitietdieuphoinhap (
+                    maChiTiet, maLenhDieuPhoi, maLoNL, maLoTP, maKhoTiepNhan, soLuongPhanBo, trangThai
+                ) VALUES (
+                    :maChiTiet, :maLenh, :maLoNL, NULL, :maKho, :soLuong, 'Chờ nhập kho'
+                )
+            ");
 
             $stmtLo = $this->conn->prepare("
                 SELECT lnl.*, nl.tenNL, nl.donViTinh, nl.loaiKhoBaoQuan
@@ -506,13 +504,15 @@ class mDieuPhoiNhapNL {
             $stmtKho = $this->conn->prepare("SELECT * FROM kho WHERE maKho = :maKho FOR UPDATE");
             $stmtPendingKho = $this->conn->prepare("
                 SELECT COALESCE(SUM(soLuongPhanBo), 0)
-                FROM lenhdieuphoinhap
+                FROM chitietdieuphoinhap
                 WHERE maKhoTiepNhan = :maKho
                   AND trangThai = 'Chờ nhập kho'
                 FOR UPDATE
             ");
             $stmtUpdLo  = $this->conn->prepare("UPDATE longuyenlieu SET trangThai = 'Chờ nhập kho' WHERE maLoNL = :maLoNL");
             $stmtUpdCT  = $this->conn->prepare("UPDATE chitietyeucaunhap SET trangThai = 'Đã điều phối' WHERE {$colCtLo} = :maLoNL");
+
+            $headerByPYC = [];
 
             $tongCongDonKho = [];
             $khoCache = [];
@@ -657,7 +657,8 @@ class mDieuPhoiNhapNL {
                 $maPYC = $this->resolveOrCreatePhieuYeuCauNhap($lo, $nguoiDieuPhoi);
                 $touchedPYC[$maPYC] = true;
 
-                foreach ($gomTheoKho as $maKho => $sl) {
+                // 1 Phiếu yêu cầu nhập (đa lô / đa kho) dùng chung 1 Mã Lệnh Điều Phối duy nhất
+                if (!isset($headerByPYC[$maPYC])) {
                     $maLenh = $this->generateUniqueSequentialCode('lenhdieuphoinhap', 'maLenhDieuPhoi', $prefix, 3);
                     $noteParts = [];
                     if ($isTachKho) {
@@ -670,23 +671,26 @@ class mDieuPhoiNhapNL {
                         ? mb_substr(implode(' | ', $noteParts), 0, 255, 'UTF-8')
                         : null;
 
-                    $execParams = [
+                    $stmtInsertHeader->execute([
                         ':maLenh'    => $maLenh,
                         ':maPYC'     => $maPYC,
-                        ':maKho'     => $maKho,
-                        ':soLuong'   => $sl,
                         ':nguoiDP'   => $nguoiDieuPhoi,
                         ':giaiTrinh' => $noiDungGiaiTrinh
-                    ];
-                    if ($hasMaLo) {
-                        $execParams[':maLo'] = $maLoNL;
-                    }
-                    if ($hasMaLoNL) {
-                        $execParams[':maLoNL'] = $maLoNL;
-                    }
-
-                    $stmtInsert->execute($execParams);
+                    ]);
+                    $headerByPYC[$maPYC] = $maLenh;
                     $createdCodes[] = $maLenh;
+                }
+                $maLenh = $headerByPYC[$maPYC];
+
+                foreach ($gomTheoKho as $maKho => $sl) {
+                    $maChiTietLenh = $this->generateUniqueSequentialCode('chitietdieuphoinhap', 'maChiTiet', 'CTDPN_', 5);
+                    $stmtInsertDetail->execute([
+                        ':maChiTiet' => $maChiTietLenh,
+                        ':maLenh'    => $maLenh,
+                        ':maLoNL'    => $maLoNL,
+                        ':maKho'     => $maKho,
+                        ':soLuong'   => $sl
+                    ]);
                 }
 
                 $stmtUpdLo->execute([':maLoNL' => $maLoNL]);

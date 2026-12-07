@@ -76,6 +76,25 @@ class cPhieuNhapTP {
 
         $maNV = $user['maNV'];
         $maLenh = trim($_POST['maLenhDieuPhoi'] ?? '');
+        $maChiTietLenh = trim($_POST['maChiTietLenh'] ?? '');
+
+        // Hỗ trợ lưu đồng loạt nhiều lô (Batch 1 nút xác nhận)
+        $rawBatch = $_POST['batchItems'] ?? '';
+        if (!empty($rawBatch)) {
+            $batchItems = is_string($rawBatch) ? json_decode($rawBatch, true) : $rawBatch;
+            if (!is_array($batchItems) || empty($batchItems)) {
+                echo json_encode(['success' => false, 'message' => 'Danh sách lô nhập kho không hợp lệ!'], JSON_UNESCAPED_UNICODE);
+                exit();
+            }
+            try {
+                $result = $this->model->luuPhieuNhapKhoBatch($maLenh, $batchItems, $maNV);
+                echo json_encode($result, JSON_UNESCAPED_UNICODE);
+            } catch (Throwable $e) {
+                echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+            }
+            exit();
+        }
+
         $ghiChu = trim($_POST['ghiChu'] ?? '');
         $slThucNhap = (isset($_POST['slThucNhap']) && $_POST['slThucNhap'] !== '') ? (float)$_POST['slThucNhap'] : null;
         $lyDoChenhLech = trim($_POST['lyDoChenhLech'] ?? '');
@@ -96,7 +115,7 @@ class cPhieuNhapTP {
             ]];
         }
 
-        if (empty($maLenh)) {
+        if (empty($maLenh) && empty($maChiTietLenh)) {
             echo json_encode(['success' => false, 'message' => 'Vui lòng chọn lệnh điều phối cần nhập kho!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -112,7 +131,7 @@ class cPhieuNhapTP {
         }
 
         try {
-            $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech);
+            $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech, $maChiTietLenh);
             echo json_encode($result, JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);

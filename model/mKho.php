@@ -532,7 +532,7 @@ class mKho {
         // Kiểm tra lệnh điều phối nhập đang chờ nhập kho
         $stmtLdpn = $this->conn->prepare("
             SELECT COUNT(*)
-            FROM lenhdieuphoinhap
+            FROM chitietdieuphoinhap
             WHERE maKhoTiepNhan = :maKho AND trangThai = 'Chờ nhập kho'
         ");
         $stmtLdpn->execute([':maKho' => $maKho]);

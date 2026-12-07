@@ -6,6 +6,7 @@
 // Bootstrap: env + múi giờ VN + chế độ log lỗi + Session Cookie an toàn (httponly/samesite/secure)
 require_once __DIR__ . '/config/bootstrap.php';
 require_once __DIR__ . '/model/mTaiKhoan.php';
+require_once __DIR__ . '/helper/CsrfHelper.php';
 require_once __DIR__ . '/helper/PermissionHelper.php';
 
 
@@ -16,6 +17,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') 
         || (isset($_POST['is_ajax']) && $_POST['is_ajax'] === '1')
         || (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false);
+
+    // Xác thực CSRF Token chống giả mạo request đăng nhập (Login CSRF)
+    $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (!CsrfHelper::verify($csrfToken)) {
+        $msg = 'Phiên làm việc đã hết hạn hoặc mã bảo mật không hợp lệ! Vui lòng tải lại trang và thử lại.';
+        if ($isAjax) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $_SESSION['login_error'] = $msg;
+        header("Location: index.php?login_error=1");
+        exit();
+    }
 
     // Kiểm tra không để trống
     if (empty($rawInput) || empty($password)) {
@@ -52,8 +68,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($user) {
-        // Đổi mới session ID sau khi xác thực thành công để chống tấn công cố định phiên (Session Fixation - OWASP)
+        // Đổi mới session ID & CSRF token sau khi xác thực thành công (chống Session Fixation)
         session_regenerate_id(true);
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
         // Đăng nhập thành công -> Lưu session thực tế từ CSDL
         $_SESSION['user'] = [

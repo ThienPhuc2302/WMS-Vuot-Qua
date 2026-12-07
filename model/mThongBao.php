@@ -176,10 +176,11 @@ class mThongBao {
             if (!$can($cn) || !$allow) {
                 continue;
             }
-            $sql = "SELECT COUNT(*) AS c, MAX(ldp.maLenhDieuPhoi) AS latest, MAX(ldp.ngayDieuPhoi) AS d
-                    FROM lenhdieuphoinhap ldp
-                    WHERE ldp.trangThai = 'Chờ nhập kho' AND ldp.{$colLo} IS NOT NULL"
-                 . ($khoScoped ? " AND ldp.maKhoTiepNhan = :maKho" : "");
+            $sql = "SELECT COUNT(DISTINCT ctdp.maLenhDieuPhoi) AS c, MAX(ldp.maLenhDieuPhoi) AS latest, MAX(ldp.ngayDieuPhoi) AS d
+                    FROM chitietdieuphoinhap ctdp
+                    INNER JOIN lenhdieuphoinhap ldp ON ctdp.maLenhDieuPhoi = ldp.maLenhDieuPhoi
+                    WHERE ctdp.trangThai = 'Chờ nhập kho' AND ctdp.{$colLo} IS NOT NULL"
+                 . ($khoScoped ? " AND ctdp.maKhoTiepNhan = :maKho" : "");
             $r = $this->row($sql, $scopeParams, $cn);
             $this->push($items, $key, 'task', 'warning', $icon, $title,
                 'lệnh điều phối đang chờ lập phiếu nhập kho' . ($khoScoped ? ' tại kho ' . $maKho : ''),
