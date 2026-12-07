@@ -41,7 +41,6 @@ class mKiemDinhNL
             LEFT JOIN nhacungcap ncc ON ncc.maNCC = COALESCE(p.maNCC, l.maNCC)
             LEFT JOIN nhanvien nv ON nv.maNV = p.nguoiYeuCau
             WHERE p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')
-              AND COALESCE(l.trangThai, '') <> 'Khóa'
         ";
 
         $params = [];
@@ -137,7 +136,6 @@ class mKiemDinhNL
                AND bb.trangThaiBienBan = 'Đã xác nhận'
             WHERE ct.maPhieuYeuCau = :maPhieu
               AND p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')
-              AND l.trangThai <> 'Khóa'
             ORDER BY
                 CASE WHEN l.trangThaiKiemDinh IN ('Chờ kiểm định', 'Chờ kiểm định QC') THEN 0 ELSE 1 END ASC,
                 l.maLoNL ASC
@@ -448,9 +446,7 @@ class mKiemDinhNL
                 ]);
             }
 
-            $trangThaiLo = $ketQuaTongThe === 'Đạt'
-                ? 'Chờ điều phối'
-                : 'Khóa';
+            $trangThaiLo = 'Chờ điều phối';
 
             $stmtCapNhatLo = $this->conn->prepare("
                 UPDATE longuyenlieu
