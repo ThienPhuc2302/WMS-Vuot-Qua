@@ -4,102 +4,59 @@ if (!$user) {
     return;
 }
 
-$rawRole = $user['maVaiTro'] ?? ($user['vaiTro'] ?? '');
-$roleMap = [
-    'VT01'         => 'Admin',        'Admin'         => 'Admin',        'Quản trị viên' => 'Admin',
-    'VT02'         => 'QuanLyKho',    'QuanLyKho'     => 'QuanLyKho',    'Quản lý kho'   => 'QuanLyKho',
-    'VT03'         => 'NhanVienKho',  'NhanVienKho'   => 'NhanVienKho',  'Thủ kho'       => 'NhanVienKho', 'Nhân viên kho' => 'NhanVienKho',
-    'VT04'         => 'KiemKe',       'KiemKe'        => 'KiemKe',       'Nhóm kiểm kê'  => 'KiemKe',      'Nhân viên kiểm kê' => 'KiemKe',
-    'VT05'         => 'QC',           'QC'            => 'QC',           'Bộ phận QC'    => 'QC',          'KCS/QC' => 'QC', 'KCS' => 'QC',
-    'VT06'         => 'BanGiamDoc',   'BanGiamDoc'    => 'BanGiamDoc',   'Ban giám đốc'  => 'BanGiamDoc'
-];
-$role = $roleMap[$rawRole] ?? '';
-$currentPage = $page ?? ($_GET['page'] ?? 'vPhieuNhapTP');
+$maVaiTro    = $user['maVaiTro'] ?? '';
+$currentPage = $page ?? ($_GET['page'] ?? '');
+$perms       = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($maVaiTro);
+$displayList = PermissionHelper::getSidebarMenu($maVaiTro, $perms);
 
-// Danh sách chức năng chuẩn theo đặc tả 6 vai trò dự án (Gom nhóm nghiệp vụ cho QLK & BGĐ)
-$roleMenus = [
-    // 1. Quản trị viên (2 chức năng - giữ phẳng)
-    'Admin' => [
-        ['id' => 'vTaiKhoan',            'title' => 'Quản lý tài khoản',               'icon' => 'fa-solid fa-user-gear'],
-        ['id' => 'vVaiTro',              'title' => 'Quản lý vai trò & quyền',        'icon' => 'fa-solid fa-shield-halved']
-    ],
-    // 2. Quản lý kho (13 chức năng - gom nhóm nghiệp vụ)
-    'QuanLyKho' => [
-        ['id' => 'vPhieuYeuCauNhapXuat', 'title' => 'Tiếp nhận & QL phiếu yêu cầu',  'icon' => 'fa-solid fa-file-lines'],
-        [
-            'isGroup' => true,
-            'groupId' => 'grp_qlk_nl',
-            'title'   => 'Quản lý Nguyên liệu',
-            'icon'    => 'fa-solid fa-wheat-awn',
-            'items'   => [
-                ['id' => 'vNguyenLieu',     'title' => 'Danh mục nguyên liệu',       'icon' => 'fa-solid fa-list-ul'],
-                ['id' => 'vDieuPhoiNhapNL', 'title' => 'Điều phối nhập nguyên liệu', 'icon' => 'fa-solid fa-diagram-project'],
-                ['id' => 'vDieuPhoiXuatNL', 'title' => 'Điều phối xuất NVL FEFO',    'icon' => 'fa-solid fa-box-open']
-            ]
-        ],
-        [
-            'isGroup' => true,
-            'groupId' => 'grp_qlk_tp',
-            'title'   => 'Quản lý Thành phẩm',
-            'icon'    => 'fa-solid fa-cookie-bite',
-            'items'   => [
-                ['id' => 'vThanhPham',      'title' => 'Danh mục thành phẩm',        'icon' => 'fa-solid fa-tags'],
-                ['id' => 'vDieuPhoiNhapTP', 'title' => 'Điều phối nhập thành phẩm',  'icon' => 'fa-solid fa-route'],
-                ['id' => 'vDieuPhoiXuatTP', 'title' => 'Điều phối xuất thành phẩm',  'icon' => 'fa-solid fa-truck-fast']
-            ]
-        ],
-        [
-            'isGroup' => true,
-            'groupId' => 'grp_qlk_khobai',
-            'title'   => 'Kho bãi & Xử lý sự cố',
-            'icon'    => 'fa-solid fa-warehouse',
-            'items'   => [
-                ['id' => 'vKho',            'title' => 'Quản lý danh sách kho',      'icon' => 'fa-solid fa-building'],
-                ['id' => 'vViTriKho',       'title' => 'Quản lý vị trí hàng hóa',    'icon' => 'fa-solid fa-table-cells'],
-                ['id' => 'vXuLyChenhLech',  'title' => 'Xử lý chênh lệch kiểm kê',   'icon' => 'fa-solid fa-scale-unbalanced'],
-                ['id' => 'vDeNghiTieuHuy',  'title' => 'Xử lý hàng hư hỏng/tiêu hủy','icon' => 'fa-solid fa-trash-can']
-            ]
-        ],
-        [
-            'isGroup' => true,
-            'groupId' => 'grp_qlk_baocao',
-            'title'   => 'Báo cáo & Thống kê',
-            'icon'    => 'fa-solid fa-chart-line',
-            'items'   => [
-                ['id' => 'vBaoCaoNhapXuat', 'title' => 'Báo cáo thống kê nhập/xuất', 'icon' => 'fa-solid fa-chart-column'],
-                ['id' => 'vTonKho',         'title' => 'Xem báo cáo tồn kho',        'icon' => 'fa-solid fa-boxes-stacked']
-            ]
-        ]
-    ],
-    // 3. Nhân viên kho (Thủ kho) (5 chức năng - giữ phẳng)
-    'NhanVienKho' => [
-        ['id' => 'vPhieuNhapNL',         'title' => 'Lập phiếu nhập nguyên liệu',      'icon' => 'fa-solid fa-dolly'],
-        ['id' => 'vPhieuXuatNL',         'title' => 'Lập phiếu xuất nguyên liệu',      'icon' => 'fa-solid fa-truck-ramp-box'],
-        ['id' => 'vPhieuNhapTP',         'title' => 'Lập phiếu nhập thành phẩm',       'icon' => 'fa-solid fa-box-archive'],
-        ['id' => 'vPhieuXuatTP',         'title' => 'Lập phiếu xuất thành phẩm',       'icon' => 'fa-solid fa-truck-moving'],
-        ['id' => 'vPhieuXuatTieuHuy',    'title' => 'Lập phiếu xuất kho tiêu hủy',     'icon' => 'fa-solid fa-file-circle-xmark']
-    ],
-    // 4. Bộ phận QC (2 chức năng - giữ phẳng)
-    'QC' => [
-        ['id' => 'vKiemDinhNL',          'title' => 'Kiểm định nguyên liệu',           'icon' => 'fa-solid fa-clipboard-check'],
-        ['id' => 'vKiemDinhTP',          'title' => 'Kiểm định thành phẩm',            'icon' => 'fa-solid fa-vial-circle-check']
-    ],
-    // 5. Nhóm kiểm kê (1 chức năng - giữ phẳng)
-    'KiemKe' => [
-        ['id' => 'vBienBanKiemKe',       'title' => 'Lập biên bản kiểm kê',            'icon' => 'fa-solid fa-list-check']
-    ],
-    // 6. Ban giám đốc (6 chức năng)
-    'BanGiamDoc' => [
-        ['id' => 'vBaoCaoNhapXuat',      'title' => 'Báo cáo thống kê nhập/xuất',      'icon' => 'fa-solid fa-chart-line'],
-        ['id' => 'vTonKho',              'title' => 'Xem báo cáo tồn kho',             'icon' => 'fa-solid fa-boxes-stacked'],
-        ['id' => 'vPheDuyetXuatBoSung',  'title' => 'Phê duyệt xuất bổ sung',          'icon' => 'fa-solid fa-file-circle-check'],
-        ['id' => 'vPhieuPheDuyet',       'title' => 'Phê duyệt kiểm kê & tiêu hủy',    'icon' => 'fa-solid fa-stamp'],
-        ['id' => 'vDotKiemKe',           'title' => 'Ban hành kế hoạch kiểm kê',       'icon' => 'fa-solid fa-calendar-check'],
-        ['id' => 'vBaoCaoThongKeTP',     'title' => 'Báo cáo thống kê thành phẩm',     'icon' => 'fa-solid fa-chart-pie']
-    ]
-];
+// Lọc menu Sidebar cho VT03 theo loaiKho phụ trách
+if ($maVaiTro === 'VT03' && !empty($user['loaiKho'])) {
+    $loaiKho = trim((string)$user['loaiKho']);
+    $hiddenIds = [];
+    if ($loaiKho === 'Kho NVL') {
+        $hiddenIds = ['vPhieuNhapTP', 'vPhieuXuatTP'];
+    } elseif ($loaiKho === 'Kho Thành phẩm') {
+        $hiddenIds = ['vPhieuNhapNL', 'vPhieuXuatNL'];
+    } elseif ($loaiKho === 'Kho Hàng lỗi') {
+        $hiddenIds = ['vPhieuXuatNL', 'vPhieuXuatTP'];
+    }
+    if (!empty($hiddenIds)) {
+        $filteredList = [];
+        foreach ($displayList as $fn) {
+            if (!empty($fn['isGroup'])) {
+                $fn['items'] = array_values(array_filter($fn['items'] ?? [], function ($sub) use ($hiddenIds) {
+                    return !in_array($sub['id'] ?? '', $hiddenIds, true);
+                }));
+                if (!empty($fn['items'])) {
+                    $filteredList[] = $fn;
+                }
+            } else {
+                if (!in_array($fn['id'] ?? '', $hiddenIds, true)) {
+                    $filteredList[] = $fn;
+                }
+            }
+        }
+        $displayList = $filteredList;
+    }
+}
 
-$displayList = $roleMenus[$role] ?? [];
+// Đặt mục "Thông tin kho phụ trách" lên vị trí đầu tiên trên Sidebar cho VT03
+if ($maVaiTro === 'VT03') {
+    $hasThongTinKho = false;
+    foreach ($displayList as $fn) {
+        if (($fn['id'] ?? '') === 'vThongTinKho') {
+            $hasThongTinKho = true;
+            break;
+        }
+    }
+    if (!$hasThongTinKho) {
+        array_unshift($displayList, [
+            'id'    => 'vThongTinKho',
+            'title' => 'Thông tin kho phụ trách',
+            'icon'  => 'fa-solid fa-warehouse'
+        ]);
+    }
+}
 ?>
 <aside id="leftSidebar" class="w-80 bg-white border-r border-stone-200 shadow-sm shrink-0 transition-all duration-300 ease-in-out overflow-y-auto overflow-x-hidden">
     <nav id="sidebarMenu" class="py-5 pr-3 pl-2 space-y-1.5">
@@ -140,7 +97,7 @@ $displayList = $roleMenus[$role] ?? [];
                                 : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900 font-medium';
                         ?>
                             <a href="index.php?page=<?= $sub['id'] ?>"
-                                class="w-full text-left px-3 py-2 rounded-r-lg transition-all flex items-center gap-2.5 text-[13px] whitespace-nowrap <?= $subClasses ?>">
+                                class="w-full text-left px-3 py-2 rounded-r-lg transition-colors flex items-center gap-2.5 text-[13px] whitespace-nowrap <?= $subClasses ?>">
                                 <i class="<?= $sub['icon'] ?> w-4 text-center text-xs <?= $isActive ? 'text-amber-700' : 'text-stone-400' ?>"></i>
                                 <span class="truncate"><?= $sub['title'] ?></span>
                             </a>

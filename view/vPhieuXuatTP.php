@@ -69,62 +69,7 @@ $renderPagination = function (
         </div>
 
         <?php if ($totalRecs > 0): ?>
-            <nav class="flex items-center gap-1" aria-label="Phân trang <?= htmlspecialchars($unitLabel) ?>">
-                <?php if ($curPg <= 1): ?>
-                    <button type="button" disabled
-                        class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                        Trang trước
-                    </button>
-                <?php else: ?>
-                    <a href="<?= htmlspecialchars($buildPageUrl([$pageParamName => $curPg - 1]), ENT_QUOTES, 'UTF-8') ?>"
-                        class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                        Trang trước
-                    </a>
-                <?php endif; ?>
-
-                <?php
-                $pagesToShow = [];
-                if ($totPgs <= 7) {
-                    for ($i = 1; $i <= $totPgs; $i++) $pagesToShow[] = $i;
-                } else {
-                    $pagesToShow[] = 1;
-                    if ($curPg > 3) $pagesToShow[] = '...';
-                    $start = max(2, $curPg - 1);
-                    $end = min($totPgs - 1, $curPg + 1);
-                    for ($i = $start; $i <= $end; $i++) $pagesToShow[] = $i;
-                    if ($curPg < $totPgs - 2) $pagesToShow[] = '...';
-                    $pagesToShow[] = $totPgs;
-                }
-
-                foreach ($pagesToShow as $item):
-                    if ($item === '...'): ?>
-                        <span class="px-2 py-1 text-slate-400">...</span>
-                    <?php elseif ((int)$item === $curPg): ?>
-                        <span aria-current="page"
-                            class="px-2.5 py-1 rounded-md border border-slate-800 bg-slate-800 text-white font-semibold">
-                            <?= (int)$item ?>
-                        </span>
-                    <?php else: ?>
-                        <a href="<?= htmlspecialchars($buildPageUrl([$pageParamName => (int)$item]), ENT_QUOTES, 'UTF-8') ?>"
-                            class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                            <?= (int)$item ?>
-                        </a>
-                    <?php endif;
-                endforeach;
-                ?>
-
-                <?php if ($curPg >= $totPgs): ?>
-                    <button type="button" disabled
-                        class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
-                        Trang tiếp theo
-                    </button>
-                <?php else: ?>
-                    <a href="<?= htmlspecialchars($buildPageUrl([$pageParamName => $curPg + 1]), ENT_QUOTES, 'UTF-8') ?>"
-                        class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">
-                        Trang tiếp theo
-                    </a>
-                <?php endif; ?>
-            </nav>
+            <?php renderWmsPaginationLinks($curPg, $totPgs, fn($pg) => $buildPageUrl([$pageParamName => $pg]), 'Phân trang ' . $unitLabel); ?>
         <?php endif; ?>
     </div>
     <?php
@@ -135,10 +80,12 @@ $renderPagination = function (
     <!-- HEADER TRANG -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-            <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
-                <i class="fa-solid fa-truck-moving text-amber-600"></i>
-                <span>Lập phiếu xuất thành phẩm</span>
-            </h1>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Quản lý Thành phẩm</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">Lập phiếu xuất thành phẩm</span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Lập phiếu xuất thành phẩm</h1>
             <p class="text-xs sm:text-sm text-slate-500 mt-1">
                 Thực hiện xuất kho thành phẩm theo lệnh điều phối thuộc kho được phân công
             </p>
@@ -154,31 +101,46 @@ $renderPagination = function (
     </div>
 
     <!-- KHỐI 1: DANH SÁCH LỆNH ĐIỀU PHỐI XUẤT KHO -->
+    <?php
+    $isTabDone = ($trangThaiFilter ?? 'CHO_XUAT') === 'DA_HOAN_TAT';
+    $countChoXuat = (int)($countChoXuat ?? 0);
+    $countDaHoanTat = (int)($countDaHoanTat ?? 0);
+    $buildTabUrlTP = function ($tabStatus) use ($keyword, $maKhoFilter, $limit) {
+        $params = ['page' => 'vPhieuXuatTP', 'trangThai' => $tabStatus];
+        if (!empty($keyword)) $params['keyword'] = $keyword;
+        if (!empty($maKhoFilter)) $params['maKho'] = $maKhoFilter;
+        if ($limit !== 10) $params['limit'] = $limit;
+        return 'index.php?' . http_build_query($params);
+    };
+    ?>
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-3.5 border-b border-slate-200 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-slate-50/60">
-            <div class="flex items-center gap-2.5">
-                <h2 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
-                    DANH SÁCH LỆNH ĐIỀU PHỐI XUẤT KHO
-                </h2>
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <a href="<?= htmlspecialchars($buildTabUrlTP('CHO_XUAT'), ENT_QUOTES, 'UTF-8') ?>" role="tab" aria-selected="<?= !$isTabDone ? 'true' : 'false' ?>"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= !$isTabDone ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Lệnh chờ xuất kho</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= !$isTabDone ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countChoXuat ?></span>
+                </a>
+                <a href="<?= htmlspecialchars($buildTabUrlTP('DA_HOAN_TAT'), ENT_QUOTES, 'UTF-8') ?>" role="tab" aria-selected="<?= $isTabDone ? 'true' : 'false' ?>"
+                    class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 <?= $isTabDone ? 'border-amber-600 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?> flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Phiếu xuất đã lập</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <?= $isTabDone ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700' ?> tabular-nums"><?= $countDaHoanTat ?></span>
+                </a>
             </div>
 
             <!-- KHU VỰC BỘ LỌC -->
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pb-2.5 w-full lg:w-auto">
+                <input type="hidden" id="filterTrangThai" value="<?= htmlspecialchars($trangThaiFilter ?? 'CHO_XUAT', ENT_QUOTES, 'UTF-8') ?>">
                 <select id="filterMaKho" onchange="applyFilterLenh()"
-                    class="py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
+                    class="py-2 px-3 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:border-amber-500">
                     <option value="">Tất cả kho được phân công</option>
                     <?php foreach (($danhSachKhoPhanCong ?? []) as $kho): ?>
                         <option value="<?= htmlspecialchars($kho['maKho']) ?>" <?= ($maKhoFilter ?? '') === $kho['maKho'] ? 'selected' : '' ?>>
                             <?= htmlspecialchars($kho['tenKho']) ?>
                         </option>
                     <?php endforeach; ?>
-                </select>
-
-                <select id="filterTrangThai" onchange="applyFilterLenh()"
-                    class="py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
-                    <option value="CHO_XUAT" <?= ($trangThaiFilter ?? 'CHO_XUAT') === 'CHO_XUAT' ? 'selected' : '' ?>>Trạng thái: Chờ xuất</option>
-                    <option value="DA_HOAN_TAT" <?= ($trangThaiFilter ?? '') === 'DA_HOAN_TAT' ? 'selected' : '' ?>>Trạng thái: Đã hoàn tất</option>
-                    <option value="ALL" <?= ($trangThaiFilter ?? '') === 'ALL' ? 'selected' : '' ?>>Tất cả trạng thái</option>
                 </select>
 
                 <div class="relative w-full sm:w-64">
@@ -188,7 +150,7 @@ $renderPagination = function (
                     <input type="text" id="searchKeyword" value="<?= htmlspecialchars($keyword ?? '', ENT_QUOTES, 'UTF-8') ?>"
                         onkeydown="if(event.key === 'Enter') applyFilterLenh()"
                         placeholder="Tìm mã lệnh, lô, vị trí, đơn vị..."
-                        class="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400">
+                        class="w-full pl-8 pr-7 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500">
                     <?php if (!empty($keyword)): ?>
                         <button type="button" onclick="document.getElementById('searchKeyword').value=''; applyFilterLenh();"
                             class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer" title="Xóa từ khóa">
@@ -200,22 +162,21 @@ $renderPagination = function (
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse erp-table text-xs table-fixed">
+            <table class="w-full text-left border-collapse erp-table">
                 <thead>
-                    <tr class="bg-slate-100/80 text-slate-700 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200 whitespace-nowrap">
-                        <th class="py-3 px-4 w-[17%]">Mã lệnh</th>
-                        <th class="py-3 px-3 w-[13%]">Ngày ĐP</th>
-                        <th class="py-3 px-3 w-[18%]">Kho xuất</th>
-                        <th class="py-3 px-3 w-[20%]">Đơn vị nhận</th>
-                        <th class="py-3 px-3 w-[10%] text-right">Tổng SL</th>
-                        <th class="py-3 px-3 w-[11%] text-center">Trạng thái</th>
-                        <th class="py-3 px-4 w-[11%] text-center">Thao tác</th>
+                    <tr>
+                        <th class="py-3.5 px-6"><?= $isTabDone ? 'Mã phiếu xuất / Mã lệnh ĐP' : 'Mã lệnh' ?></th>
+                        <th class="py-3.5 px-4"><?= $isTabDone ? 'Ngày xuất' : 'Ngày ĐP' ?></th>
+                        <th class="py-3.5 px-4">Kho xuất</th>
+                        <th class="py-3.5 px-4">Đơn vị nhận</th>
+                        <th class="py-3.5 px-4 text-right">Tổng SL</th>
+                        <th class="py-3.5 px-6">Trạng thái</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <?php if (empty($danhSachLenh)): ?>
                         <tr>
-                            <td colspan="7" class="py-10 text-center">
+                            <td colspan="6" class="py-10 text-center">
                                 <div class="max-w-md mx-auto space-y-2">
                                     <i class="fa-solid fa-box-open text-2xl text-slate-300 block"></i>
                                     <p class="text-sm font-bold text-slate-800">Hiện không có lệnh xuất kho nào cần xử lý</p>
@@ -235,38 +196,46 @@ $renderPagination = function (
                             $isChoXuat = in_array($row['trangThai'], ['Chờ xuất', 'Chờ xuất kho']);
                             $detailUrl = $buildPageUrl(['action' => 'detail', 'lenh' => $row['maLenh']]);
                         ?>
-                            <tr class="hover:bg-slate-50/80 transition-colors">
-                                <td class="py-3 px-4 font-mono font-semibold text-slate-900 truncate" title="<?= htmlspecialchars($row['maLenh']) ?>">
-                                    <?= htmlspecialchars($row['maLenh']) ?>
-                                </td>
-                                <td class="py-3 px-3 text-slate-600 whitespace-nowrap">
-                                    <?= !empty($row['ngayDieuPhoi']) ? date('d/m/Y H:i', strtotime($row['ngayDieuPhoi'])) : 'N/A' ?>
-                                </td>
-                                <td class="py-3 px-3 text-slate-800 truncate" title="<?= htmlspecialchars($row['tenKho']) ?>">
-                                    <?= htmlspecialchars($row['tenKho']) ?>
-                                </td>
-                                <td class="py-3 px-3 text-slate-800 truncate" title="<?= htmlspecialchars($row['donViYeuCau']) ?>">
-                                    <?= htmlspecialchars($row['donViYeuCau']) ?>
-                                </td>
-                                <td class="py-3 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
-                                    <?= number_format((float)$row['tongSoLuongPhanBo'], 0) ?>
-                                </td>
-                                <td class="py-3 px-3 text-center whitespace-nowrap">
-                                    <?php if ($isChoXuat): ?>
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                                            Chờ xuất
-                                        </span>
+                            <tr onclick="window.location.href='<?= htmlspecialchars($detailUrl, ENT_QUOTES, 'UTF-8') ?>'"
+                                class="group hover:bg-amber-50/40 cursor-pointer transition-colors">
+                                <td class="py-3.5 px-6 font-mono whitespace-nowrap" title="<?= htmlspecialchars($isTabDone && !empty($row['maPXK']) ? $row['maPXK'] : $row['maLenh']) ?>">
+                                    <?php if ($isTabDone && !empty($row['maPXK'])): ?>
+                                        <div class="font-semibold text-slate-900"><?= htmlspecialchars($row['maPXK']) ?></div>
+                                        <div class="text-[11px] text-slate-400 mt-0.5"><?= htmlspecialchars($row['maLenh']) ?></div>
                                     <?php else: ?>
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            Đã hoàn tất
-                                        </span>
+                                        <span class="font-semibold text-slate-900"><?= htmlspecialchars($row['maLenh']) ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="py-3 px-4 text-center whitespace-nowrap">
-                                    <a href="<?= htmlspecialchars($detailUrl, ENT_QUOTES, 'UTF-8') ?>"
-                                        class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold transition <?= $isChoXuat ? 'bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white border border-amber-200' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300' ?>">
-                                        <?= $isChoXuat ? 'Xuất kho' : 'Chi tiết' ?>
-                                    </a>
+                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                                    <?php
+                                        $ngayHienThi = ($isTabDone && !empty($row['ngayXuatThucTe'])) ? $row['ngayXuatThucTe'] : ($row['ngayDieuPhoi'] ?? '');
+                                        echo !empty($ngayHienThi) ? date('d/m/Y H:i', strtotime($ngayHienThi)) : 'N/A';
+                                    ?>
+                                </td>
+                                <td class="py-3.5 px-4 text-slate-800" title="<?= htmlspecialchars($row['tenKho']) ?>">
+                                    <?= htmlspecialchars($row['tenKho']) ?>
+                                </td>
+                                <td class="py-3.5 px-4 text-slate-800" title="<?= htmlspecialchars($row['donViYeuCau']) ?>">
+                                    <?= htmlspecialchars($row['donViYeuCau']) ?>
+                                </td>
+                                <td class="py-3.5 px-4 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                    <?= number_format((float)$row['tongSoLuongPhanBo'], 0) ?>
+                                </td>
+                                <td class="py-3.5 px-6 whitespace-nowrap">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <?php if ($isChoXuat): ?>
+                                            <span class="inline-flex items-center gap-1.5 font-semibold text-amber-700">
+                                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                                Chờ xuất kho
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                                Đã hoàn tất
+                                            </span>
+                                        <?php endif; ?>
+                                        <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-amber-600 transition"></i>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

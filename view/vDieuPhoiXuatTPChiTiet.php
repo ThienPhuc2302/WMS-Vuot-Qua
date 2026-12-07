@@ -19,24 +19,46 @@ $formatQty = static function ($value) {
 ?>
 <div class="max-w-7xl mx-auto space-y-4 pb-6">
     <!-- Thanh điều hướng đầu trang -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
-            <i class="fa-solid fa-arrow-left text-slate-500"></i>
-            <span>Quay lại danh sách</span>
-        </a>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Quản lý Thành phẩm</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>" class="hover:text-amber-600 font-medium transition">
+                    Điều phối xuất thành phẩm
+                </a>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">
+                    <?= htmlspecialchars(!empty($selectedPYCId) ? $selectedPYCId : 'Chi tiết phân bổ', ENT_QUOTES, 'UTF-8') ?>
+                </span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
+                Chi tiết phân bổ thành phẩm xuất kho
+            </h1>
+            <p class="text-sm text-slate-500 mt-1">
+                Phân bổ lô thành phẩm theo nguyên tắc FEFO và ban hành lệnh điều phối xuất kho
+            </p>
+        </div>
 
-        <?php if (empty($errorFefo) && !empty($fefoData)):
-            $phieuTop = $fefoData['phieu'];
-            $lenhTop = $phieuTop['lenhDieuPhoi'] ?? null;
-        ?>
-            <button type="button"
-                onclick="printAllocation('<?= htmlspecialchars($phieuTop['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($lenhTop['maLenh'] ?? '', ENT_QUOTES, 'UTF-8') ?>')"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition cursor-pointer">
-                <i class="fa-solid fa-print text-slate-500"></i>
-                <span>In bảng phân bổ (A4)</span>
-            </button>
-        <?php endif; ?>
+        <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+            <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
+                <i class="fa-solid fa-arrow-left text-slate-500"></i>
+                <span>Quay lại danh sách</span>
+            </a>
+
+            <?php if (empty($errorFefo) && !empty($fefoData)):
+                $phieuTop = $fefoData['phieu'];
+                $lenhTop = $phieuTop['lenhDieuPhoi'] ?? null;
+            ?>
+                <button type="button"
+                    onclick="printAllocation('<?= htmlspecialchars($phieuTop['maPhieuYeuCau'], ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($lenhTop['maLenh'] ?? '', ENT_QUOTES, 'UTF-8') ?>')"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition cursor-pointer">
+                    <i class="fa-solid fa-print text-slate-500"></i>
+                    <span>In bảng phân bổ (A4)</span>
+                </button>
+            <?php endif; ?>
+        </div>
     </div>
 
     <?php if (!empty($errorFefo) || empty($fefoData)): ?>
@@ -69,9 +91,9 @@ $formatQty = static function ($value) {
             <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
                     <i class="fa-solid fa-boxes-stacked text-amber-600 text-base"></i>
-                    <h1 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
+                    <h2 class="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-tight">
                         CHI TIẾT PHÂN BỔ THÀNH PHẨM
-                    </h1>
+                    </h2>
                 </div>
                 <?php if ($isDaDieuPhoi && !empty($lenhSaved['maLenh'])): ?>
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
@@ -287,7 +309,7 @@ $formatQty = static function ($value) {
 
 <script>
 // Xác nhận điều phối xuất kho (AJAX)
-function confirmDispatch(maPYC) {
+async function confirmDispatch(maPYC) {
     if (!maPYC) {
         if (typeof showToast === 'function') showToast('Vui lòng chọn phiếu yêu cầu cần điều phối!', 'error');
         return;
@@ -296,7 +318,8 @@ function confirmDispatch(maPYC) {
     const ghiChu = document.getElementById('ghiChuDieuPhoi') ? document.getElementById('ghiChuDieuPhoi').value.trim() : '';
     const btn = document.getElementById('btnConfirmDispatch');
 
-    if (!confirm('Bạn có chắc chắn muốn xác nhận ban hành Lệnh điều phối xuất kho cho phiếu ' + maPYC + ' theo thuật toán FEFO không?')) {
+    const ok = await wmsConfirm('Bạn có chắc chắn muốn xác nhận ban hành Lệnh điều phối xuất kho cho phiếu ' + maPYC + ' theo thuật toán FEFO không?', 'Xác nhận điều phối xuất kho');
+    if (!ok) {
         return;
     }
 
@@ -324,8 +347,6 @@ function confirmDispatch(maPYC) {
         if (data.success) {
             if (typeof showToast === 'function') {
                 showToast(data.message || 'Điều phối xuất kho thành công!', 'success');
-            } else {
-                alert(data.message || 'Điều phối xuất kho thành công!');
             }
             setTimeout(() => {
                 window.location.reload();
@@ -333,8 +354,6 @@ function confirmDispatch(maPYC) {
         } else {
             if (typeof showToast === 'function') {
                 showToast(data.message || 'Lỗi khi điều phối xuất kho!', 'error');
-            } else {
-                alert(data.message || 'Lỗi khi điều phối xuất kho!');
             }
             if (btn) {
                 btn.disabled = false;
@@ -346,8 +365,6 @@ function confirmDispatch(maPYC) {
         console.error('Lỗi fetch confirmDispatch:', err);
         if (typeof showToast === 'function') {
             showToast('Lỗi kết nối máy chủ khi điều phối: ' + err.message, 'error');
-        } else {
-            alert('Lỗi kết nối máy chủ: ' + err.message);
         }
         if (btn) {
             btn.disabled = false;

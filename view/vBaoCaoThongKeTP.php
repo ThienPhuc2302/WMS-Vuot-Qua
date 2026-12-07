@@ -167,12 +167,12 @@ $jsonReportData = json_encode(
     <!-- ==================== HEADER TRANG & HÀNH ĐỘNG ==================== -->
     <header class="flex flex-wrap items-center justify-between gap-3 no-print">
         <div>
-            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1 no-print">
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5 no-print">
                 <span>Báo cáo &amp; Thống kê</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="text-slate-800 font-semibold">Báo cáo thống kê</span>
+                <span class="font-semibold text-slate-800">Báo cáo thống kê</span>
             </nav>
-            <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
                 Báo cáo thống kê tổng hợp
             </h1>
         </div>

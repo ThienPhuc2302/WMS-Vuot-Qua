@@ -36,12 +36,18 @@ $truongNhomName   = trim((string)($thanhPhanBanKK['truongNhom']['hoTen'] ?? ''))
 $thanhVienNames   = array_values(array_filter(array_map(fn($tv) => trim((string)($tv['hoTen'] ?? '')), $thanhPhanBanKK['thanhVien'] ?? [])));
 $thuKhoName       = trim((string)($thanhPhanBanKK['thuKho']['hoTen'] ?? ''));
 
-$isCompleted = (
-    stripos($trangThaiDot, 'Hoàn tất') !== false
-    || strcasecmp($trangThaiDot, 'Hủy') === 0
-    || strcasecmp($trangThaiBB, 'Đã duyệt') === 0
-    || strcasecmp($trangThaiBB, 'Chờ duyệt') === 0
-);
+$isCompleted = ($maBienBanHienTai !== '')
+    ? (
+        strcasecmp($trangThaiDot, 'Hủy') === 0
+        || strcasecmp($trangThaiBB, 'Đã duyệt') === 0
+        || strcasecmp($trangThaiBB, 'Chờ duyệt') === 0
+    )
+    : (
+        stripos($trangThaiDot, 'Hoàn tất') !== false
+        || strcasecmp($trangThaiDot, 'Hủy') === 0
+        || strcasecmp($trangThaiBB, 'Đã duyệt') === 0
+        || strcasecmp($trangThaiBB, 'Chờ duyệt') === 0
+    );
 $isReadOnly = ($isCompleted || !$isTruongNhom);
 
 $formatDateVN = function ($dateStr) {
@@ -148,13 +154,13 @@ $formatDateVN = function ($dateStr) {
                         Lập biên bản kiểm kê
                     </a>
                     <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                    <span class="text-slate-900 font-bold"><?= htmlspecialchars($maDotHienTai, ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="font-semibold text-slate-800"><?= htmlspecialchars($maDotHienTai, ENT_QUOTES, 'UTF-8') ?></span>
                 <?php else: ?>
-                    <span class="text-slate-800 font-semibold">Lập biên bản kiểm kê</span>
+                    <span class="font-semibold text-slate-800">Lập biên bản kiểm kê</span>
                 <?php endif; ?>
             </nav>
 
-            <h1 class="text-xl font-bold text-slate-900">
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
                 <?= $isDetailView && $tenDotHienTai !== '' ? htmlspecialchars($tenDotHienTai, ENT_QUOTES, 'UTF-8') : 'Lập biên bản kiểm kê kho' ?>
             </h1>
             <p class="text-sm text-slate-500 mt-1">
@@ -181,48 +187,32 @@ $formatDateVN = function ($dateStr) {
 
     <?php if (!$isDetailView): ?>
     <!-- ==================== MÀN HÌNH 1: DANH SÁCH ĐỢT KIỂM KÊ ĐƯỢC PHÂN CÔNG ==================== -->
-    <section id="kkDotListSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
-        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amberbrand-500 text-base"></i>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    DANH SÁCH ĐỢT KIỂM KÊ <?= $currentLoai === 'TP' ? 'THÀNH PHẨM' : 'NGUYÊN LIỆU' ?>
-                </h2>
+    <section id="kkDotListSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" id="dotTabActive" data-tab="Đang kiểm kê" role="tab" aria-selected="true"
+                    onclick="switchDotTab('Đang kiểm kê')"
+                    class="dot-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-list-check text-sm"></i>
+                    <span>Đợt đang kiểm kê</span>
+                    <span id="dotTabCountActive" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">0</span>
+                </button>
+                <button type="button" id="dotTabDone" data-tab="Hoàn tất" role="tab" aria-selected="false"
+                    onclick="switchDotTab('Hoàn tất')"
+                    class="dot-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Biên bản đã hoàn tất</span>
+                    <span id="dotTabCountDone" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums">0</span>
+                </button>
             </div>
 
-            <!-- Bộ lọc (Popover) & Tìm kiếm -->
-            <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                <div class="relative" id="dotFilterWrapper">
-                    <button type="button" id="btnToggleDotFilter" onclick="toggleDotFilterPopover(event)"
-                        class="px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
-                        <i class="fa-solid fa-sliders text-[11px]"></i>
-                        <span id="btnToggleDotFilterLabel">Bộ lọc</span>
-                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
-                    </button>
-
-                    <div id="dotFilterPopover" class="hidden absolute right-0 mt-2 w-64 bg-white rounded-xl border border-slate-200 shadow-xl p-4 z-30 space-y-3.5">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">Bộ lọc đợt kiểm kê</span>
-                            <button type="button" onclick="resetDotFilters()" class="text-xs font-semibold text-amberbrand-600 hover:text-amberbrand-700 cursor-pointer">Đặt lại</button>
-                        </div>
-
-                        <div>
-                            <label for="filterDotStatus" class="block text-xs font-medium text-slate-600 mb-1">Trạng thái đợt</label>
-                            <select id="filterDotStatus" onchange="onDotFilterChange()"
-                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
-                                <option value="ALL">Tất cả trạng thái</option>
-                                <option value="Đang kiểm kê">Đang kiểm kê</option>
-                                <option value="Hoàn tất">Hoàn tất</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
+            <!-- Tìm kiếm -->
+            <div class="flex items-center gap-2.5 pb-2.5 w-full sm:w-auto">
                 <div class="relative flex-1 sm:w-64">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input type="text" id="dotSearchInput" oninput="onDotFilterChange()"
                         placeholder="Tìm mã đợt, tên đợt, kho..."
-                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-amberbrand-500">
+                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-amber-500">
                 </div>
             </div>
         </div>
@@ -231,7 +221,7 @@ $formatDateVN = function ($dateStr) {
             <table class="w-full text-left border-collapse erp-table">
                 <thead>
                     <tr>
-                        <th class="py-3 pl-4 pr-2 whitespace-nowrap">Mã đợt kiểm kê</th>
+                        <th id="thDotCol1" class="py-3 pl-4 pr-2 whitespace-nowrap">Mã đợt kiểm kê</th>
                         <th class="py-3 px-2">Tên đợt kiểm kê</th>
                         <th class="py-3 px-2">Kho thực hiện</th>
                         <th class="py-3 px-2 whitespace-nowrap">Vai trò</th>
@@ -400,7 +390,7 @@ $formatDateVN = function ($dateStr) {
         <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
             <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
-                    <i class="fa-solid fa-boxes-stacked text-amberbrand-500 text-base"></i>
+                    <i class="fa-solid fa-boxes-stacked text-amber-600 text-base"></i>
                     <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH LÔ HÀNG KIỂM KÊ THỰC TẾ</h2>
                 </div>
 
@@ -570,6 +560,7 @@ $formatDateVN = function ($dateStr) {
     const isTruongNhom = <?= $isTruongNhom ? 'true' : 'false' ?>;
     const isReadOnly   = <?= $isReadOnly ? 'true' : 'false' ?>;
     const maDotHienTai = <?= json_encode($maDotHienTai, JSON_UNESCAPED_UNICODE) ?>;
+    const maKhoHienTai = <?= json_encode($maKhoHienTai, JSON_UNESCAPED_UNICODE) ?>;
     const printMetaInfo = <?= json_encode([
         'maDot'       => $maDotHienTai,
         'tenDot'      => $tenDotHienTai,
@@ -688,13 +679,46 @@ $formatDateVN = function ($dateStr) {
         renderDotListTable();
     }
 
+    let activeDotTab = 'Đang kiểm kê';
+
+    function switchDotTab(tabName) {
+        activeDotTab = tabName === 'Hoàn tất' ? 'Hoàn tất' : 'Đang kiểm kê';
+        dotCurrentPage = 1;
+        const btnA = document.getElementById('dotTabActive');
+        const btnD = document.getElementById('dotTabDone');
+        const badgeA = document.getElementById('dotTabCountActive');
+        const badgeD = document.getElementById('dotTabCountDone');
+        const activeCls = 'dot-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const inactiveCls = 'dot-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const isA = activeDotTab === 'Đang kiểm kê';
+        if (btnA) {
+            btnA.className = isA ? activeCls : inactiveCls;
+            btnA.setAttribute('aria-selected', isA ? 'true' : 'false');
+        }
+        if (btnD) {
+            btnD.className = !isA ? activeCls : inactiveCls;
+            btnD.setAttribute('aria-selected', !isA ? 'true' : 'false');
+        }
+        if (badgeA) badgeA.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isA ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        if (badgeD) badgeD.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isA ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        renderDotListTable();
+    }
+
     function renderDotListTable() {
         const tbody = document.getElementById('dotTableBody');
         const infoEl = document.getElementById('dotPaginationInfo');
         const ctrlEl = document.getElementById('dotPaginationControls');
+        const thCol1 = document.getElementById('thDotCol1');
+        if (thCol1) thCol1.textContent = (activeDotTab !== 'Đang kiểm kê') ? 'Mã biên bản / Mã đợt' : 'Mã đợt kiểm kê';
         if (!tbody) return;
 
         const visibleDots = (rawDots || []).filter(d => normalizeDotStatus(d.trangThai) !== 'Hủy');
+        const activeCount = visibleDots.filter(d => normalizeDotStatus(d.trangThai) === 'Đang kiểm kê').length;
+        const doneCount = visibleDots.length - activeCount;
+        const badgeA = document.getElementById('dotTabCountActive');
+        const badgeD = document.getElementById('dotTabCountDone');
+        if (badgeA) badgeA.textContent = String(activeCount);
+        if (badgeD) badgeD.textContent = String(doneCount);
 
         if (visibleDots.length === 0) {
             tbody.innerHTML = `
@@ -711,11 +735,10 @@ $formatDateVN = function ($dateStr) {
         }
 
         const kw = normalizeSearchText(document.getElementById('dotSearchInput')?.value || '');
-        const stFilter = document.getElementById('filterDotStatus')?.value || 'ALL';
 
         const filtered = visibleDots.filter(d => {
             const normStatus = normalizeDotStatus(d.trangThai);
-            if (stFilter !== 'ALL' && normStatus !== stFilter) return false;
+            if (normStatus !== activeDotTab) return false;
             if (kw !== '') {
                 const hay = normalizeSearchText([
                     d.maDotKiemKe || '',
@@ -747,7 +770,7 @@ $formatDateVN = function ($dateStr) {
             `;
         } else {
             tbody.innerHTML = pageItems.map(d => {
-                const url = `index.php?page=vBienBanKiemKe&loai=${encodeURIComponent(currentLoai)}&madot=${encodeURIComponent(d.maDotKiemKe || '')}`;
+                const url = `index.php?page=vBienBanKiemKe&loai=${encodeURIComponent(currentLoai)}&madot=${encodeURIComponent(d.maDotKiemKe || '')}&makho=${encodeURIComponent(d.maKho || '')}`;
                 const roleBadge = (d.vaiTroTrongNhom === 'Trưởng nhóm')
                     ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">Trưởng nhóm</span>'
                     : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">Thành viên (Chỉ xem)</span>';
@@ -757,7 +780,12 @@ $formatDateVN = function ($dateStr) {
                         <td class="py-3.5 pl-4 pr-2 font-semibold text-slate-900 whitespace-nowrap">
                             <div class="flex items-center gap-2">
                                 <span class="w-1 h-4 rounded-sm bg-transparent group-hover:bg-amberbrand-500 transition"></span>
-                                <span>${escapeHtml(d.maDotKiemKe)}</span>
+                                ${activeDotTab !== 'Đang kiểm kê' && d.maBienBan
+                                    ? `<div>
+                                           <div class="font-semibold text-slate-900">${escapeHtml(d.maBienBan)}</div>
+                                           <div class="text-[11px] font-mono text-slate-400 mt-0.5">${escapeHtml(d.maDotKiemKe)}</div>
+                                       </div>`
+                                    : `<span>${escapeHtml(d.maDotKiemKe)}</span>`}
                             </div>
                         </td>
                         <td class="py-3.5 px-2 font-medium text-slate-900 whitespace-normal">${escapeHtml(d.tenDotKiemKe)}</td>
@@ -1195,6 +1223,7 @@ $formatDateVN = function ($dateStr) {
                 const body = new URLSearchParams();
                 body.append('action', 'xacNhanLo');
                 body.append('maDotKiemKe', maDotHienTai);
+                body.append('maKho', maKhoHienTai);
                 body.append('maLo', item.maLo);
                 body.append('maViTri', item.maViTri);
                 body.append('slTot', String(item.slTot));
@@ -1280,6 +1309,7 @@ $formatDateVN = function ($dateStr) {
         const body = new URLSearchParams();
         body.append('action', 'hoanTat');
         body.append('maDotKiemKe', maDotHienTai);
+        body.append('maKho', maKhoHienTai);
         body.append('items', JSON.stringify(inventoryData));
         body.append('csrf_token', window.csrfToken || '');
 

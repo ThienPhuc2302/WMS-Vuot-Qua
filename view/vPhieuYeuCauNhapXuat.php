@@ -22,7 +22,12 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
     <!-- 1. HEADER + CỤM TAB PILL GÓC PHẢI + NÚT IMPORT -->
     <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
       <div class="min-w-0">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+          <span>Tiếp nhận yêu cầu</span>
+          <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+          <span class="font-semibold text-slate-800">Tiếp nhận &amp; QL phiếu yêu cầu</span>
+        </nav>
+        <h1 class="text-2xl font-bold text-slate-900 mt-1">
           Tiếp nhận &amp; Quản lý Phiếu Yêu Cầu Nhập / Xuất Kho
         </h1>
         <p class="text-sm text-slate-500 mt-1">
@@ -31,22 +36,6 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <!-- Cụm chuyển Tab dạng Pill -->
-        <div class="inline-flex items-center p-1 bg-white rounded-full border border-slate-200 shadow-sm">
-          <button type="button" id="tabBtnNhap" onclick="switchMainTab('nhap')"
-            class="px-3.5 py-1.5 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-amber-600 text-white shadow-sm whitespace-nowrap cursor-pointer">
-            <i class="fa-solid fa-download text-xs"></i>
-            <span>Phiếu yêu cầu Nhập</span>
-            <span id="badgeTabNhap" class="text-xs px-1.5 py-0.5 rounded-full bg-white/20 text-white wms-tabular">0</span>
-          </button>
-          <button type="button" id="tabBtnXuat" onclick="switchMainTab('xuat')"
-            class="px-3.5 py-1.5 rounded-full text-sm font-semibold flex items-center gap-2 transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer">
-            <i class="fa-solid fa-upload text-xs"></i>
-            <span>Phiếu yêu cầu Xuất</span>
-            <span id="badgeTabXuat" class="text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 wms-tabular">0</span>
-          </button>
-        </div>
-
         <!-- Nút mở Modal Import Excel -->
         <button type="button" onclick="openImportModal()"
           class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer">
@@ -103,12 +92,25 @@ $initXuat = isset($dsPhieuXuat) && is_array($dsPhieuXuat) ? $dsPhieuXuat : null;
     </div>
 
     <!-- 3. KHUNG BẢNG DỮ LIỆU CHÍNH (ĐỒNG BỘ STYLE UC 3.x) -->
-    <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
+    <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
 
-      <!-- Hàng 1: Tiêu đề danh sách -->
-      <div class="px-6 py-3.5 border-b border-slate-100 flex items-center gap-2.5 rounded-t-xl">
-        <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
-        <h2 id="tableTitle" class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH PHIẾU YÊU CẦU NHẬP KHO</h2>
+      <!-- Hàng 1: Thanh 2 Tab chuẩn gạch chân cam -->
+      <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+        <div class="flex items-center gap-1 -mb-px" role="tablist">
+          <button type="button" id="tabBtnNhap" onclick="switchMainTab('nhap')" role="tab" aria-selected="true"
+            class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+            <i class="fa-solid fa-download text-sm"></i>
+            <span>Phiếu yêu cầu Nhập</span>
+            <span id="badgeTabNhap" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums wms-tabular">0</span>
+          </button>
+          <button type="button" id="tabBtnXuat" onclick="switchMainTab('xuat')" role="tab" aria-selected="false"
+            class="px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+            <i class="fa-solid fa-upload text-sm"></i>
+            <span>Phiếu yêu cầu Xuất</span>
+            <span id="badgeTabXuat" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums wms-tabular">0</span>
+          </button>
+        </div>
+        <span id="tableTitle" class="hidden">DANH SÁCH PHIẾU YÊU CẦU NHẬP KHO</span>
       </div>
 
       <!-- Hàng 2: Thanh lọc ngang (Nhóm hàng + Nhóm trạng thái + Dropdown trạng thái + Tìm kiếm) -->
@@ -470,11 +472,18 @@ function switchMainTab(tab) {
   const badgeNhap = document.getElementById('badgeTabNhap');
   const badgeXuat = document.getElementById('badgeTabXuat');
 
+  const activeTabCls = 'px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+  const inactiveTabCls = 'px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+  const activeBadgeCls = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums wms-tabular';
+  const inactiveBadgeCls = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums wms-tabular';
+
   if (tab === 'nhap') {
-    btnNhap.className = 'px-3.5 py-1.5 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-amber-600 text-white shadow-sm whitespace-nowrap cursor-pointer';
-    badgeNhap.className = 'text-xs px-1.5 py-0.5 rounded-full bg-white/20 text-white wms-tabular';
-    btnXuat.className = 'px-3.5 py-1.5 rounded-full text-sm font-semibold flex items-center gap-2 transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer';
-    badgeXuat.className = 'text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 wms-tabular';
+    btnNhap.className = activeTabCls;
+    btnNhap.setAttribute('aria-selected', 'true');
+    badgeNhap.className = activeBadgeCls;
+    btnXuat.className = inactiveTabCls;
+    btnXuat.setAttribute('aria-selected', 'false');
+    badgeXuat.className = inactiveBadgeCls;
     document.getElementById('btnImportLabel').textContent = 'Import Excel Nhập kho';
     document.getElementById('tableTitle').textContent = 'DANH SÁCH PHIẾU YÊU CẦU NHẬP KHO';
     document.getElementById('thColDate').textContent = 'Ngày giao dự kiến';
@@ -486,10 +495,12 @@ function switchMainTab(tab) {
     document.getElementById('thColStatus').className = 'py-3.5 px-3 w-[17%] whitespace-nowrap';
     document.getElementById('thColAction').className = 'py-3.5 pl-2 pr-6 w-[8%] text-center whitespace-nowrap';
   } else {
-    btnXuat.className = 'px-3.5 py-1.5 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-amber-600 text-white shadow-sm whitespace-nowrap cursor-pointer';
-    badgeXuat.className = 'text-xs px-1.5 py-0.5 rounded-full bg-white/20 text-white wms-tabular';
-    btnNhap.className = 'px-3.5 py-1.5 rounded-full text-sm font-semibold flex items-center gap-2 transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer';
-    badgeNhap.className = 'text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 wms-tabular';
+    btnXuat.className = activeTabCls;
+    btnXuat.setAttribute('aria-selected', 'true');
+    badgeXuat.className = activeBadgeCls;
+    btnNhap.className = inactiveTabCls;
+    btnNhap.setAttribute('aria-selected', 'false');
+    badgeNhap.className = inactiveBadgeCls;
     document.getElementById('btnImportLabel').textContent = 'Import Excel Xuất kho';
     document.getElementById('tableTitle').textContent = 'DANH SÁCH PHIẾU YÊU CẦU XUẤT KHO';
     document.getElementById('thColDate').textContent = 'Ngày yêu cầu';

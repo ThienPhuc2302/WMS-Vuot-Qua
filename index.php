@@ -44,6 +44,13 @@ if ($page === 'trangchu' || $page === 'index' || empty($page)) {
 // 3. MIDDLEWARE PIPELINE (CsrfMiddleware -> AuthMiddleware -> RoleMiddleware)
 CsrfMiddleware::handle();
 $maVaiTro = AuthMiddleware::handle();
+
+// 3.1. JSON API CHUÔNG THÔNG BÁO: mọi tài khoản đã đăng nhập đều gọi được (sau Auth, trước Role)
+if ($page === 'notifications' || ($page === 'vThongBao' && ($_GET['action'] ?? '') === 'list')) {
+    (new cThongBao())->list();
+    exit();
+}
+
 RoleMiddleware::handle($maVaiTro, $page);
 
 // 4. ĐIỀU HƯỚNG TỰ ĐỘNG QUA CONTROLLER (PURE MVC - KHÔNG DÙNG CỬA NGÁCH)

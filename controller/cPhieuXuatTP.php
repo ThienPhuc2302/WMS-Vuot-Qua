@@ -18,29 +18,35 @@ class cPhieuXuatTP {
     }
 
     /**
-     * Kiểm tra quyền truy cập Nhân viên kho (RBAC)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN020)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $maVaiTro = $user['maVaiTro'] ?? '';
-        $tenVaiTro = $user['vaiTro'] ?? '';
-        $allowed = ['VT03', 'NhanVienKho', 'Thủ kho', 'Nhân viên kho'];
-        return in_array($maVaiTro, $allowed) || in_array($tenVaiTro, $allowed);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN020'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
      * Hiển thị giao diện danh sách Lệnh điều phối xuất kho thành phẩm
      */
     public function index() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -59,7 +65,9 @@ class cPhieuXuatTP {
         // Lấy danh sách Kho thành phẩm được phân công cho Nhân viên kho
         $danhSachKhoPhanCong = $this->model->getDanhSachKhoDuocPhanCong($maNV);
 
-        // Đếm tổng số lệnh và phân trang server-side
+        // Đếm tổng số lệnh theo từng tab & phân trang server-side
+        $countChoXuat = $this->model->countDanhSachLenhDieuPhoi($keyword, 'CHO_XUAT', $maKhoFilter, $maNV);
+        $countDaHoanTat = $this->model->countDanhSachLenhDieuPhoi($keyword, 'DA_HOAN_TAT', $maKhoFilter, $maNV);
         $totalRecords = $this->model->countDanhSachLenhDieuPhoi($keyword, $trangThaiFilter, $maKhoFilter, $maNV);
         $totalPages = max(1, (int)ceil($totalRecords / $limit));
         if ($currentPage > $totalPages) {
@@ -83,7 +91,7 @@ class cPhieuXuatTP {
      * Hiển thị trang riêng: Chi tiết lệnh điều phối & Lập phiếu xuất kho thành phẩm
      */
     public function detail() {
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
@@ -145,12 +153,12 @@ class cPhieuXuatTP {
     public function handleGetDetail() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
             echo json_encode([
                 'success' => false,
-                'message' => 'Lỗi phân quyền (403): Chỉ Nhân viên kho mới được phép thực hiện chức năng này!'
-            ]);
+                'message' => 'Lỗi phân quyền (403): Bạn không có quyền thực hiện chức năng này (CN020)!'
+            ], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -195,13 +203,13 @@ class cPhieuXuatTP {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('them')) {
             http_response_code(403);
             echo json_encode([
                 'success'   => false,
                 'errorCode' => 'FORBIDDEN_ROLE',
-                'message'   => 'Lỗi phân quyền (403): Chỉ Nhân viên kho được phân công mới có quyền xác nhận xuất kho thành phẩm!'
-            ]);
+                'message'   => 'Lỗi phân quyền (403): Bạn không có quyền xác nhận xuất kho thành phẩm (CN020)!'
+            ], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -239,9 +247,9 @@ class cPhieuXuatTP {
     public function handleGetPrintData() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Bạn không có quyền truy cập dữ liệu in phiếu xuất kho!']);
+            echo json_encode(['success' => false, 'message' => 'Bạn không có quyền truy cập dữ liệu in phiếu xuất kho (CN020)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 

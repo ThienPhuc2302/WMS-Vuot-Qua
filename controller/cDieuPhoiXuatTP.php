@@ -15,29 +15,51 @@ class cDieuPhoiXuatTP {
     }
 
     /**
-     * Kiểm tra quyền truy cập Quản lý kho (RBAC)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN012)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $rawRole = $user['maVaiTro'] ?? ($user['vaiTro'] ?? '');
-        $allowed = ['VT02', 'QuanLyKho', 'VT01', 'Admin'];
-        return in_array($rawRole, $allowed);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN012'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'dispatch') {
+            return !empty($cnPerm['them']) || !empty($cnPerm['duyet']);
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
      * Hiển thị giao diện danh sách Phiếu yêu cầu xuất thành phẩm (Có phân trang server-side)
      */
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $keyword = trim($_GET['keyword'] ?? '');
-        $trangThaiFilter = trim($_GET['trangThai'] ?? '');
+        $trangThaiFilter = trim($_GET['trangThai'] ?? 'Chờ điều phối');
+        if ($trangThaiFilter === '') {
+            $trangThaiFilter = 'Chờ điều phối';
+        }
+
+        $countChoDieuPhoi = $this->model->countDanhSachPhieuYeuCau($keyword, 'Chờ điều phối');
+        $danhSachLenhDaBanHanh = $this->model->getDanhSachLenhDieuPhoiDaBanHanh();
+        $countDaDieuPhoi = count($danhSachLenhDaBanHanh);
 
         $allowedLimits = [10, 20, 50];
         $limit = (int)($_GET['limit'] ?? 10);
@@ -74,9 +96,21 @@ class cDieuPhoiXuatTP {
      * Hiển thị trang riêng: Chi tiết phân bổ lô thành phẩm xuất kho (FEFO)
      */
     public function detail() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $selectedPYCId = trim($_GET['pyc'] ?? '');
         $keyword = trim($_GET['keyword'] ?? '');
-        $trangThaiFilter = trim($_GET['trangThai'] ?? '');
+        $trangThaiFilter = trim($_GET['trangThai'] ?? 'Chờ điều phối');
+        if ($trangThaiFilter === '') {
+            $trangThaiFilter = 'Chờ điều phối';
+        }
+
+        $countChoDieuPhoi = $this->model->countDanhSachPhieuYeuCau($keyword, 'Chờ điều phối');
+        $danhSachLenhDaBanHanh = $this->model->getDanhSachLenhDieuPhoiDaBanHanh();
+        $countDaDieuPhoi = count($danhSachLenhDaBanHanh);
 
         $allowedLimits = [10, 20, 50];
         $limit = (int)($_GET['limit'] ?? 10);
@@ -124,9 +158,9 @@ class cDieuPhoiXuatTP {
     public function handleGetDetails() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thực hiện chức năng này!']);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thực hiện chức năng này (CN012)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -156,9 +190,9 @@ class cDieuPhoiXuatTP {
             exit();
         }
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('dispatch')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Chỉ Quản lý kho mới có quyền xác nhận điều phối xuất kho!']);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền xác nhận điều phối xuất kho thành phẩm (CN012)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
@@ -183,9 +217,9 @@ class cDieuPhoiXuatTP {
     public function handleGetPrintData() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập dữ liệu in lệnh điều phối!']);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập dữ liệu in lệnh điều phối (CN012)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 

@@ -33,6 +33,12 @@ $ngayKiemKeBB     = (string)($currentBienBan['ngayKiemKe'] ?? '');
 
 $maLoChon = trim((string)($_GET['malo'] ?? ($danhSachLoChenhLech[0]['maLo'] ?? '')));
 
+$thanhPhanBanKK = isset($thanhPhanBanKK) && is_array($thanhPhanBanKK) ? $thanhPhanBanKK : ['truongNhom' => null, 'thanhVien' => [], 'thuKho' => null];
+$truongNhomName = trim((string)($thanhPhanBanKK['truongNhom']['hoTen'] ?? ''));
+$thanhVienNames = array_values(array_filter(array_map(fn($tv) => trim((string)($tv['hoTen'] ?? '')), $thanhPhanBanKK['thanhVien'] ?? [])));
+$thuKhoName     = trim((string)($thanhPhanBanKK['thuKho']['hoTen'] ?? ''));
+$tongThanhVien  = ($truongNhomName !== '' ? 1 : 0) + count($thanhVienNames) + ($thuKhoName !== '' ? 1 : 0);
+
 $formatDateVN = function ($dateStr) {
     $d = trim((string)$dateStr);
     if ($d === '') return '—';
@@ -137,13 +143,13 @@ $formatDateVN = function ($dateStr) {
                         Xử lý chênh lệch sau kiểm kê
                     </a>
                     <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                    <span class="text-slate-900 font-bold"><?= htmlspecialchars($maBienBanHienTai, ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="font-semibold text-slate-800"><?= htmlspecialchars($maBienBanHienTai, ENT_QUOTES, 'UTF-8') ?></span>
                 <?php else: ?>
-                    <span class="text-slate-800 font-semibold">Xử lý chênh lệch sau kiểm kê</span>
+                    <span class="font-semibold text-slate-800">Xử lý chênh lệch sau kiểm kê</span>
                 <?php endif; ?>
             </nav>
 
-            <h1 class="text-xl font-bold text-slate-900">
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
                 <?= $isDetailView && $maBienBanHienTai !== '' ? 'Xử lý chênh lệch: ' . htmlspecialchars($maBienBanHienTai, ENT_QUOTES, 'UTF-8') : 'Xử lý chênh lệch sau kiểm kê' ?>
             </h1>
             <p class="text-sm text-slate-500 mt-1">
@@ -170,49 +176,32 @@ $formatDateVN = function ($dateStr) {
 
     <?php if (!$isDetailView): ?>
     <!-- ==================== MÀN HÌNH 1: DANH SÁCH BIÊN BẢN KIỂM KÊ CHÊNH LỆCH ==================== -->
-    <section id="xlListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
-        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-scale-unbalanced text-amberbrand-500 text-base"></i>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    BIÊN BẢN KIỂM KÊ PHÁT SINH CHÊNH LỆCH (<?= $currentLoai === 'TP' ? 'THÀNH PHẨM' : 'NGUYÊN LIỆU' ?>)
-                </h2>
+    <section id="xlListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" id="bbTabPending" data-tab="pending" role="tab" aria-selected="true"
+                    onclick="switchBbTab('pending')"
+                    class="bb-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-scale-unbalanced text-sm"></i>
+                    <span>Biên bản chờ xử lý</span>
+                    <span id="bbTabCountPending" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">0</span>
+                </button>
+                <button type="button" id="bbTabSubmitted" data-tab="submitted" role="tab" aria-selected="false"
+                    onclick="switchBbTab('submitted')"
+                    class="bb-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Hồ sơ đã trình / đã duyệt</span>
+                    <span id="bbTabCountSubmitted" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums">0</span>
+                </button>
             </div>
 
-            <!-- Popover Bộ lọc & Tìm kiếm -->
-            <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                <div class="relative" id="bbFilterWrapper">
-                    <button type="button" id="btnToggleBbFilter" onclick="toggleBbFilterPopover(event)"
-                        class="px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
-                        <i class="fa-solid fa-sliders text-[11px]"></i>
-                        <span id="btnToggleBbFilterLabel">Bộ lọc</span>
-                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
-                    </button>
-
-                    <div id="bbFilterPopover" class="hidden absolute right-0 mt-2 w-64 bg-white rounded-xl border border-slate-200 shadow-xl p-4 z-30 space-y-3.5">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">Lọc biên bản</span>
-                            <button type="button" onclick="resetBbFilters()" class="text-xs font-semibold text-amberbrand-600 hover:text-amberbrand-700 cursor-pointer">Đặt lại</button>
-                        </div>
-                        <div>
-                            <label for="filterBbStatus" class="block text-xs font-medium text-slate-600 mb-1">Trạng thái xử lý</label>
-                            <select id="filterBbStatus" onchange="onBbFilterChange()"
-                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
-                                <option value="ALL">Tất cả trạng thái</option>
-                                <option value="Chưa xử lý">Chưa xử lý</option>
-                                <option value="Chờ duyệt">Chờ duyệt</option>
-                                <option value="Đã duyệt">Đã duyệt</option>
-                                <option value="Từ chối">Từ chối</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
+            <!-- Tìm kiếm -->
+            <div class="flex items-center gap-2.5 pb-2.5 w-full sm:w-auto">
                 <div class="relative flex-1 sm:w-64">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input type="text" id="bbSearchInput" oninput="onBbFilterChange()"
                         placeholder="Tìm mã BB, đợt kiểm kê, kho..."
-                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-amberbrand-500">
+                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-amber-500">
                 </div>
             </div>
         </div>
@@ -320,39 +309,46 @@ $formatDateVN = function ($dateStr) {
                     </div>
                 </div>
 
-                <!-- Phải (5/12): Tiến độ xử lý & Tổng hợp lô chênh lệch -->
+                <!-- Phải (5/12): Thành phần Ban kiểm kê -->
                 <div class="lg:col-span-5 p-6 bg-slate-50/30 flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between mb-4 gap-2">
                             <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                                <i class="fa-solid fa-chart-pie text-amber-600"></i>
-                                Tiến độ lập phương án xử lý
+                                <i class="fa-solid fa-users text-amber-600"></i>
+                                Thành phần Ban kiểm kê
                             </h2>
-                            <span id="xlProgressText" class="text-xs font-bold text-slate-800 tabular-nums">Đang tính...</span>
+                            <span class="text-xs font-semibold text-slate-500 tabular-nums"><?= $tongThanhVien ?> thành viên</span>
                         </div>
 
-                        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70 mb-4">
-                            <div class="flex items-center justify-between text-xs mb-2">
-                                <span class="font-medium text-slate-600">Tỷ lệ lô chênh lệch đã xử lý</span>
-                                <span id="xlProgressPercent" class="font-bold text-amber-800 tabular-nums">0%</span>
+                        <div class="space-y-2.5 text-xs">
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80 flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">
+                                    <?= htmlspecialchars($truongNhomName !== '' ? mb_substr($truongNhomName, 0, 2) : 'TN', ENT_QUOTES, 'UTF-8') ?>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[11px] font-medium text-slate-500 block">Trưởng nhóm</span>
+                                    <span class="text-sm font-bold text-slate-900 block truncate"><?= $truongNhomName !== '' ? htmlspecialchars($truongNhomName, ENT_QUOTES, 'UTF-8') : '—' ?></span>
+                                </div>
                             </div>
-                            <div class="w-full h-2.5 bg-white rounded-full overflow-hidden border border-amber-200/60">
-                                <div id="xlProgressBar" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
-                            </div>
-                        </div>
 
-                        <div class="grid grid-cols-3 gap-2.5">
-                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
-                                <span class="text-[11px] font-medium text-slate-500 block">Chưa xử lý</span>
-                                <span id="statUnprocessedCount" class="text-base font-bold text-amber-600 mt-0.5 block tabular-nums">0</span>
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80 flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-user-group text-[11px]"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[11px] font-medium text-slate-500 block">Thành viên</span>
+                                    <span class="text-sm font-semibold text-slate-800 block"><?= !empty($thanhVienNames) ? htmlspecialchars(implode(', ', $thanhVienNames), ENT_QUOTES, 'UTF-8') : '—' ?></span>
+                                </div>
                             </div>
-                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
-                                <span class="text-[11px] font-medium text-slate-500 block">Đã xử lý</span>
-                                <span id="statProcessedCount" class="text-base font-bold text-emerald-600 mt-0.5 block tabular-nums">0</span>
-                            </div>
-                            <div class="p-3 rounded-lg bg-white border border-slate-200/80">
-                                <span class="text-[11px] font-medium text-slate-500 block">Tổng dòng lệch</span>
-                                <span id="statDetailTotalCount" class="text-base font-bold text-slate-800 mt-0.5 block tabular-nums">0</span>
+
+                            <div class="p-3 rounded-lg bg-white border border-slate-200/80 flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0">
+                                    <?= htmlspecialchars($thuKhoName !== '' ? mb_substr($thuKhoName, 0, 2) : 'TK', ENT_QUOTES, 'UTF-8') ?>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[11px] font-medium text-slate-500 block">Thủ kho chứng kiến</span>
+                                    <span class="text-sm font-semibold text-slate-800 block truncate"><?= $thuKhoName !== '' ? htmlspecialchars($thuKhoName, ENT_QUOTES, 'UTF-8') : 'Chưa phân công' ?></span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -364,7 +360,7 @@ $formatDateVN = function ($dateStr) {
         <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
             <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
-                    <i class="fa-solid fa-layer-group text-amberbrand-500 text-base"></i>
+                    <i class="fa-solid fa-layer-group text-amber-600 text-base"></i>
                     <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH MÃ LÔ PHÁT SINH CHÊNH LỆCH</h2>
                 </div>
 
@@ -425,7 +421,7 @@ $formatDateVN = function ($dateStr) {
         <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
             <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
-                    <i class="fa-solid fa-sliders text-amberbrand-500 text-base"></i>
+                    <i class="fa-solid fa-sliders text-amber-600 text-base"></i>
                     <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">
                         CHI TIẾT CHÊNH LỆCH &amp; PHƯƠNG ÁN XỬ LÝ
                         <span id="detailTitleLot" class="text-amberbrand-600 ml-1"><?= $maLoChon !== '' ? '(' . htmlspecialchars($maLoChon, ENT_QUOTES, 'UTF-8') . ')' : '' ?></span>
@@ -696,13 +692,49 @@ $formatDateVN = function ($dateStr) {
         renderBbListTable();
     }
 
+    let activeBbTab = 'pending';
+
+    function switchBbTab(tabName) {
+        activeBbTab = tabName === 'submitted' ? 'submitted' : 'pending';
+        bbCurrentPage = 1;
+        const btnP = document.getElementById('bbTabPending');
+        const btnS = document.getElementById('bbTabSubmitted');
+        const badgeP = document.getElementById('bbTabCountPending');
+        const badgeS = document.getElementById('bbTabCountSubmitted');
+        const activeCls = 'bb-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const inactiveCls = 'bb-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const isP = activeBbTab === 'pending';
+        if (btnP) {
+            btnP.className = isP ? activeCls : inactiveCls;
+            btnP.setAttribute('aria-selected', isP ? 'true' : 'false');
+        }
+        if (btnS) {
+            btnS.className = !isP ? activeCls : inactiveCls;
+            btnS.setAttribute('aria-selected', !isP ? 'true' : 'false');
+        }
+        if (badgeP) badgeP.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        if (badgeS) badgeS.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        renderBbListTable();
+    }
+
     function renderBbListTable() {
         const tbody = document.getElementById('bbTableBody');
         const infoEl = document.getElementById('bbPaginationInfo');
         const ctrlEl = document.getElementById('bbPaginationControls');
         if (!tbody) return;
 
-        if (!rawBienBans || rawBienBans.length === 0) {
+        const allBbs = Array.isArray(rawBienBans) ? rawBienBans : [];
+        const pendingCount = allBbs.filter(bb => {
+            const k = resolveBienBanDisplayStatus(bb).key;
+            return k === 'Chưa xử lý' || k === 'Từ chối';
+        }).length;
+        const submittedCount = allBbs.length - pendingCount;
+        const badgeP = document.getElementById('bbTabCountPending');
+        const badgeS = document.getElementById('bbTabCountSubmitted');
+        if (badgeP) badgeP.textContent = String(pendingCount);
+        if (badgeS) badgeS.textContent = String(submittedCount);
+
+        if (allBbs.length === 0) {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="6" class="py-10 text-center text-slate-500 text-sm">
@@ -717,11 +749,12 @@ $formatDateVN = function ($dateStr) {
         }
 
         const kw = normalizeSearchText(document.getElementById('bbSearchInput')?.value || '');
-        const stFilter = document.getElementById('filterBbStatus')?.value || 'ALL';
 
-        const filtered = rawBienBans.filter(bb => {
+        const filtered = allBbs.filter(bb => {
             const stInfo = resolveBienBanDisplayStatus(bb);
-            if (stFilter !== 'ALL' && stInfo.key !== stFilter) return false;
+            const isPending = (stInfo.key === 'Chưa xử lý' || stInfo.key === 'Từ chối');
+            if (activeBbTab === 'pending' && !isPending) return false;
+            if (activeBbTab === 'submitted' && isPending) return false;
             if (kw !== '') {
                 const hay = normalizeSearchText([
                     bb.maBienBan || '',
@@ -800,28 +833,14 @@ $formatDateVN = function ($dateStr) {
         if (infoEl) infoEl.textContent = `Hiển thị ${fromNum}–${toNum} trên tổng số ${totalItems} biên bản`;
 
         if (ctrlEl) {
-            if (totalPages <= 1) {
-                ctrlEl.innerHTML = '';
+            if (typeof renderWmsPagination === 'function') {
+                renderWmsPagination(ctrlEl, bbCurrentPage, totalPages, (p) => goToBbPage(p));
             } else {
-                let html = `
-                    <button type="button" onclick="goToBbPage(${bbCurrentPage - 1})" ${bbCurrentPage === 1 ? 'disabled' : ''}
-                        class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium flex items-center gap-1 ${bbCurrentPage === 1 ? 'text-slate-300 cursor-not-allowed' : 'bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'}">
-                        <i class="fa-solid fa-chevron-left text-[10px]"></i><span>Trước</span>
-                    </button>
-                `;
-                for (let p = 1; p <= totalPages; p++) {
-                    const cls = p === bbCurrentPage
-                        ? 'bg-amberbrand-500 text-white border-amberbrand-500 font-bold shadow-2xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium';
-                    html += `<button type="button" onclick="goToBbPage(${p})" class="w-8 h-8 rounded-lg border text-xs transition cursor-pointer ${cls}">${p}</button>`;
-                }
-                html += `
-                    <button type="button" onclick="goToBbPage(${bbCurrentPage + 1})" ${bbCurrentPage === totalPages ? 'disabled' : ''}
-                        class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium flex items-center gap-1 ${bbCurrentPage === totalPages ? 'text-slate-300 cursor-not-allowed' : 'bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'}">
-                        <span>Sau</span><i class="fa-solid fa-chevron-right text-[10px]"></i>
-                    </button>
-                `;
-                ctrlEl.innerHTML = html;
+                document.addEventListener('DOMContentLoaded', () => {
+                    if (typeof renderWmsPagination === 'function') {
+                        renderWmsPagination(ctrlEl, bbCurrentPage, totalPages, (p) => goToBbPage(p));
+                    }
+                }, { once: true });
             }
         }
     }
@@ -838,6 +857,9 @@ $formatDateVN = function ($dateStr) {
             tenHang: row.tenHang || '',
             donViTinh: row.donViTinh || '',
             soLuongTheoSoSach: Number(row.soLuongTheoSoSach) || 0,
+            soLuongThucTe: (row.soLuongThucTe !== undefined && row.soLuongThucTe !== null)
+                ? Number(row.soLuongThucTe)
+                : ((Number(row.soLuongTotThucTe) || 0) + (Number(row.soLuongHongThucTe) || 0)),
             slTot: (row.soLuongTotThucTe !== undefined && row.soLuongTotThucTe !== null) ? Number(row.soLuongTotThucTe) : (Number(row.soLuongThucTe) || 0),
             slHong: (row.soLuongHongThucTe !== undefined && row.soLuongHongThucTe !== null) ? Number(row.soLuongHongThucTe) : 0,
             soLuongChenhLech: Number(row.soLuongChenhLech) || 0,

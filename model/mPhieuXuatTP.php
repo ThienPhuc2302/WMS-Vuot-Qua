@@ -18,9 +18,47 @@ class mPhieuXuatTP {
     }
 
     /**
-     * Lấy mã kho được phân công của Nhân viên kho từ bảng nhanvien
+     * Kiểm tra nhân viên có thuộc vai trò Nhân viên kho (VT03) hay không
+     */
+    private function isNhanVienKhoVt03($maNV) {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+        $sessionUser = $_SESSION['user'] ?? null;
+        if (is_array($sessionUser) && trim((string)($sessionUser['maNV'] ?? '')) === trim((string)$maNV)) {
+            return trim((string)($sessionUser['maVaiTro'] ?? '')) === 'VT03';
+        }
+        if (empty($maNV)) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("
+            SELECT COALESCE(tk.maVaiTro, nv.vaiTro) AS roleCode
+            FROM nhanvien nv
+            LEFT JOIN taikhoan tk ON tk.maNV = nv.maNV
+            WHERE nv.maNV = :maNV
+            LIMIT 1
+        ");
+        $stmt->execute([':maNV' => trim((string)$maNV)]);
+        $role = $stmt->fetchColumn();
+        return $role === 'VT03';
+    }
+
+    /**
+     * Lấy mã kho được phân công của Nhân viên kho từ session hoặc bảng nhanvien
      */
     private function getMaKhoPhanCongCuaNhanVien($maNV) {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+        $sessionUser = $_SESSION['user'] ?? null;
+        if (
+            is_array($sessionUser)
+            && trim((string)($sessionUser['maNV'] ?? '')) === trim((string)$maNV)
+            && array_key_exists('maKho', $sessionUser)
+        ) {
+            $sessKho = $sessionUser['maKho'] !== null ? trim((string)$sessionUser['maKho']) : '';
+            return $sessKho !== '' ? $sessKho : null;
+        }
         if (empty($maNV)) {
             return null;
         }
@@ -38,7 +76,7 @@ class mPhieuXuatTP {
             $params = [];
             $where = ["loaiKho = 'Kho Thành phẩm'", "trangThai = 'Hoạt động'"];
 
-            if (!empty($maNV)) {
+            if (!empty($maNV) && $this->isNhanVienKhoVt03($maNV)) {
                 $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
                 if ($assignedKho === null) {
                     return [];
@@ -73,7 +111,7 @@ class mPhieuXuatTP {
             "p.loaiYeuCau = 'Xuất thành phẩm'"
         ];
 
-        if (!empty($maNV)) {
+        if (!empty($maNV) && $this->isNhanVienKhoVt03($maNV)) {
             $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
             if ($assignedKho === null) {
                 return ['empty' => true, 'whereSql' => '1 = 0', 'params' => []];
@@ -85,7 +123,7 @@ class mPhieuXuatTP {
         if ($trangThaiFilter === 'CHO_XUAT') {
             $where[] = "l.trangThai IN ('Chờ xuất', 'Chờ xuất kho')";
         } elseif ($trangThaiFilter === 'DA_HOAN_TAT') {
-            $where[] = "l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho')";
+            $where[] = "l.trangThai IN ('Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)')";
         } elseif (!empty($trangThaiFilter) && $trangThaiFilter !== 'ALL') {
             $where[] = "l.trangThai = :trangThai";
             $params[':trangThai'] = trim($trangThaiFilter);
@@ -241,7 +279,7 @@ class mPhieuXuatTP {
             "p.loaiYeuCau = 'Xuất thành phẩm'"
         ];
 
-        if (!empty($maNV)) {
+        if (!empty($maNV) && $this->isNhanVienKhoVt03($maNV)) {
             $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
             if ($assignedKho === null) {
                 return ['empty' => true, 'whereSql' => '1 = 0', 'params' => []];
@@ -256,7 +294,10 @@ class mPhieuXuatTP {
         }
 
         $trangThaiClean = trim((string)$trangThaiHist);
-        if ($trangThaiClean !== '') {
+        if ($trangThaiClean === 'Hoàn tất xuất kho (Thiếu hàng)') {
+            $where[] = "pxk.trangThai = 'Hoàn tất'";
+            $where[] = "l.trangThai = 'Hoàn tất xuất kho (Thiếu hàng)'";
+        } elseif ($trangThaiClean !== '') {
             $where[] = "pxk.trangThai = :trangThaiHist";
             $params[':trangThaiHist'] = $trangThaiClean;
         }
@@ -308,7 +349,7 @@ class mPhieuXuatTP {
             return (int)$stmt->fetchColumn();
         } catch (PDOException $e) {
             error_log("Lỗi mPhieuXuatTP::countLichSuPhieuXuat: " . $e->getMessage());
-            return 0;
+            throw new Exception("Lỗi khi đếm lịch sử phiếu xuất kho thành phẩm: " . $e->getMessage());
         }
     }
 
@@ -363,7 +404,7 @@ class mPhieuXuatTP {
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Lỗi mPhieuXuatTP::getLichSuPhieuXuat: " . $e->getMessage());
-            return [];
+            throw new Exception("Lỗi khi tải lịch sử phiếu xuất kho thành phẩm: " . $e->getMessage());
         }
     }
 
@@ -417,13 +458,13 @@ class mPhieuXuatTP {
 
             // Kiểm tra kho của lệnh có thuộc kho được phân công cho Nhân viên kho thành phẩm không
             $isKhoDuocPhanCong = (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') === 'kho thành phẩm');
-            if ($isKhoDuocPhanCong && !empty($maNV)) {
+            if ($isKhoDuocPhanCong && !empty($maNV) && $this->isNhanVienKhoVt03($maNV)) {
                 $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
                 $isKhoDuocPhanCong = ($assignedKho !== null && $lenh['maKho'] === $assignedKho);
             }
             $lenh['isKhoDuocPhanCong'] = $isKhoDuocPhanCong;
-            $lenh['isChoXuat'] = in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho']);
-            $lenh['isDaHoanTat'] = in_array($lenh['trangThai'], ['Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho']);
+            $lenh['isChoXuat'] = in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho'], true);
+            $lenh['isDaHoanTat'] = in_array($lenh['trangThai'], ['Đã hoàn tất', 'Đã xuất kho', 'Hoàn tất xuất kho', 'Hoàn tất xuất kho (Thiếu hàng)'], true);
 
             // Lấy chi tiết phân bổ theo từng Lô – Vị trí
             $sqlCT = "
@@ -580,7 +621,7 @@ class mPhieuXuatTP {
      * 12. Cập nhật trạng thái Lệnh điều phối xuất kho thành 'Đã hoàn tất' và Phiếu yêu cầu xuất thành 'Đã hoàn tất'.
      * 13. Commit Transaction.
      */
-    public function xacNhanXuatKho($maLenh, $maNV, $tenNguoiXuat, $danhSachThucXuat = [], $ghiChu = '') {
+    public function xacNhanXuatKho($maLenh, $maNV, $tenNguoiXuat, $danhSachThucXuat = [], $ghiChu = '', $lyDoTheoDong = []) {
         if (empty($maNV)) {
             return [
                 'success'   => false,
@@ -631,19 +672,30 @@ class mPhieuXuatTP {
                 ];
             }
 
-            // 2. Kiểm tra kho được phân công (Mục 3.1 & 3.4.1: Không cho Nhân viên kho thực hiện lệnh thuộc kho không được phân công)
-            $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
-            if ($assignedKho === null || $lenh['maKho'] !== $assignedKho || mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') !== 'kho thành phẩm' || $lenh['loaiYeuCau'] !== 'Xuất thành phẩm') {
+            // 2. Kiểm tra kho được phân công (Mục 3.1 & 3.4.1: Không cho VT03 thực hiện lệnh thuộc kho không được phân công)
+            $isKhoTPValid = (mb_strtolower(trim($lenh['loaiKho']), 'UTF-8') === 'kho thành phẩm' && $lenh['loaiYeuCau'] === 'Xuất thành phẩm');
+            if (!$isKhoTPValid) {
                 $this->conn->rollBack();
                 return [
                     'success'   => false,
                     'errorCode' => 'FORBIDDEN_WAREHOUSE',
-                    'message'   => "Từ chối truy cập: Lệnh '{$maLenh}' thuộc '{$lenh['tenKho']}' ({$lenh['loaiKho']}), không thuộc Kho thành phẩm được phân công cho bạn!"
+                    'message'   => "Từ chối truy cập: Lệnh '{$maLenh}' thuộc '{$lenh['tenKho']}' ({$lenh['loaiKho']}), không phải lệnh xuất Kho thành phẩm!"
                 ];
+            }
+            if ($this->isNhanVienKhoVt03($maNV)) {
+                $assignedKho = $this->getMaKhoPhanCongCuaNhanVien($maNV);
+                if ($assignedKho === null || $lenh['maKho'] !== $assignedKho) {
+                    $this->conn->rollBack();
+                    return [
+                        'success'   => false,
+                        'errorCode' => 'FORBIDDEN_WAREHOUSE',
+                        'message'   => "Từ chối truy cập: Lệnh '{$maLenh}' thuộc '{$lenh['tenKho']}' ({$lenh['loaiKho']}), không thuộc Kho thành phẩm được phân công cho bạn!"
+                    ];
+                }
             }
 
             // 3. Kiểm tra lệnh vẫn ở trạng thái 'Chờ xuất' (Mục 3.4.2 & Ngoại lệ: Lệnh đã bị xử lý trước)
-            if (!in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho'])) {
+            if (!in_array($lenh['trangThai'], ['Chờ xuất', 'Chờ xuất kho'], true)) {
                 $this->conn->rollBack();
                 return [
                     'success'       => false,
@@ -653,8 +705,8 @@ class mPhieuXuatTP {
                 ];
             }
 
-            // Kiểm tra xem đã có Phiếu xuất kho cho lệnh này chưa
-            $stmtCheckPXK = $this->conn->prepare("SELECT maPXK FROM phieuxuatkho WHERE maLenh = :maLenh LIMIT 1 FOR UPDATE");
+            // Kiểm tra xem đã có Phiếu xuất kho hoàn tất cho lệnh này chưa
+            $stmtCheckPXK = $this->conn->prepare("SELECT maPXK FROM phieuxuatkho WHERE maLenh = :maLenh AND trangThai = 'Hoàn tất' LIMIT 1 FOR UPDATE");
             $stmtCheckPXK->execute([':maLenh' => $maLenh]);
             $existingPXK = $stmtCheckPXK->fetchColumn();
             if ($existingPXK) {
@@ -698,7 +750,7 @@ class mPhieuXuatTP {
                 ];
             }
 
-            // 5. Kiểm tra số lượng thực xuất hợp lệ & khớp quy định điều phối (Mục 3.4.3 & 3.4.5 - Luồng 8.2)
+            // 5. Kiểm tra số lượng thực xuất hợp lệ (cho phép 0 <= thực xuất <= điều phối, ghi nhận thiếu hàng nếu thực xuất < điều phối)
             if (!is_array($danhSachThucXuat) || empty($danhSachThucXuat)) {
                 $this->conn->rollBack();
                 return [
@@ -708,9 +760,17 @@ class mPhieuXuatTP {
                 ];
             }
 
+            $ghiChuTrim = trim((string)$ghiChu);
+            $thucXuatMap = [];
+            $lyDoDongMap = [];
+            $shortLines = [];
+            $tongPhanBo = 0.0;
+            $tongXuat = 0.0;
+
             foreach ($chiTietList as $ct) {
                 $maCT = $ct['maChiTiet'];
-                $slPhanBo = (float)$ct['soLuongPhanBo'];
+                $slPhanBo = round((float)$ct['soLuongPhanBo'], 2);
+                $tongPhanBo = round($tongPhanBo + $slPhanBo, 2);
 
                 if (!array_key_exists($maCT, $danhSachThucXuat) || $danhSachThucXuat[$maCT] === '' || $danhSachThucXuat[$maCT] === null) {
                     $this->conn->rollBack();
@@ -731,25 +791,46 @@ class mPhieuXuatTP {
                     ];
                 }
 
-                $slThucXuat = (float)$rawVal;
+                $slThucXuat = round((float)$rawVal, 2);
 
-                if ($slThucXuat <= 0) {
+                if (!is_finite($slThucXuat) || $slThucXuat < 0) {
                     $this->conn->rollBack();
                     return [
                         'success'   => false,
                         'errorCode' => 'INVALID_QUANTITY',
-                        'message'   => "Dữ liệu xuất kho không hợp lệ: Số lượng thực xuất của lô '{$ct['maLo']}' tại vị trí '{$ct['maViTri']}' phải là số dương lớn hơn 0!"
+                        'message'   => "Dữ liệu xuất kho không hợp lệ: Số lượng thực xuất của lô '{$ct['maLo']}' tại vị trí '{$ct['maViTri']}' không được âm!"
                     ];
                 }
 
-                // Kiểm tra khớp 100% số lượng được điều phối (Luồng 8.2)
-                if (abs($slThucXuat - $slPhanBo) > 0.001) {
+                if ($slThucXuat > $slPhanBo + 0.001) {
                     $this->conn->rollBack();
                     return [
                         'success'   => false,
                         'errorCode' => 'QUANTITY_MISMATCH',
-                        'message'   => "Số lượng thực xuất không khớp điều phối tại lô '{$ct['maLo']}' (Vị trí {$ct['maViTri']}): Số lượng điều phối là " . number_format($slPhanBo, 0) . " {$ct['donViTinh']}, số lượng nhập là " . number_format($slThucXuat, 0) . " {$ct['donViTinh']}. Vui lòng kiểm tra lại!"
+                        'message'   => "Số lượng thực xuất không được vượt quá điều phối tại lô '{$ct['maLo']}' (Vị trí {$ct['maViTri']}): Số lượng điều phối là " . number_format($slPhanBo, 0) . " {$ct['donViTinh']}, số lượng nhập là " . number_format($slThucXuat, 0) . " {$ct['donViTinh']}. Vui lòng kiểm tra lại!"
                     ];
+                }
+
+                $thucXuatMap[$maCT] = $slThucXuat;
+                $tongXuat = round($tongXuat + $slThucXuat, 2);
+
+                if ($slThucXuat + 0.001 < $slPhanBo) {
+                    $shortQty = round($slPhanBo - $slThucXuat, 2);
+                    $rowReason = is_array($lyDoTheoDong) ? trim((string)($lyDoTheoDong[$maCT] ?? '')) : '';
+                    if ($rowReason === '') {
+                        $rowReason = $ghiChuTrim !== '' ? $ghiChuTrim : 'Xuất thiếu theo thực tế kiểm đếm tại kho';
+                    }
+                    $lyDoDongMap[$maCT] = $rowReason;
+                    $shortLines[] = [
+                        'maLo'      => $ct['maLo'],
+                        'tenTP'     => $ct['tenTP'],
+                        'maViTri'   => $ct['maViTri'],
+                        'donViTinh' => $ct['donViTinh'],
+                        'shortQty'  => $shortQty,
+                        'reason'    => $rowReason
+                    ];
+                } else {
+                    $lyDoDongMap[$maCT] = null;
                 }
             }
 
@@ -765,9 +846,13 @@ class mPhieuXuatTP {
 
             $tonKhoUpdates = [];
             $thieuTonDetails = [];
+            $lotCodesTouched = [];
 
             foreach ($chiTietList as $ct) {
-                $slPhanBo = (float)$ct['soLuongPhanBo'];
+                $maCT = $ct['maChiTiet'];
+                $slPhanBo = round((float)$ct['soLuongPhanBo'], 2);
+                $slThucXuat = $thucXuatMap[$maCT];
+
                 $stmtTonLock->execute([
                     ':maLo'    => $ct['maLo'],
                     ':maViTri' => $ct['maViTri']
@@ -779,33 +864,39 @@ class mPhieuXuatTP {
                     continue;
                 }
 
-                $slTon = (float)$tk['slTon'];
-                $slTamGiu = (float)$tk['soLuongTamGiu'];
+                $slTon = round((float)$tk['slTon'], 2);
+                $slTamGiu = round((float)$tk['soLuongTamGiu'], 2);
                 // Lượng tạm giữ của các lệnh khác (nếu có) ngoài lệnh hiện tại
-                $slTamGiuLenhKhac = max(0.0, $slTamGiu - $slPhanBo);
-                $slKhaDungChoLenh = max(0.0, $slTon - $slTamGiuLenhKhac);
+                $slTamGiuLenhKhac = max(0.0, round($slTamGiu - $slPhanBo, 2));
+                $slKhaDungChoLenh = max(0.0, round($slTon - $slTamGiuLenhKhac, 2));
 
-                if (!in_array($tk['trangThai'], ['Khả dụng', 'Đang giữ'], true)) {
+                if ($slThucXuat > 0.001 && !in_array($tk['trangThai'], ['Khả dụng', 'Đang giữ'], true)) {
                     $thieuTonDetails[] = "Lô {$ct['maLo']} ({$ct['tenTP']}) tại vị trí {$ct['maViTri']}: Tồn kho đang ở trạng thái '{$tk['trangThai']}' (không khả dụng để xuất).";
-                } elseif ($slTon < $slPhanBo || $slKhaDungChoLenh < $slPhanBo) {
+                } elseif ($slThucXuat > 0.001 && ($slTon + 0.001 < $slThucXuat || $slKhaDungChoLenh + 0.001 < $slThucXuat)) {
                     $khaDungHienCo = min($slTon, $slKhaDungChoLenh);
-                    $thieu = $slPhanBo - $khaDungHienCo;
-                    $thieuTonDetails[] = "Lô {$ct['maLo']} ({$ct['tenTP']}) tại vị trí {$ct['maViTri']}: Cần xuất " . number_format($slPhanBo, 0) . " {$ct['donViTinh']}, tồn khả dụng hiện có " . number_format($khaDungHienCo, 0) . " {$ct['donViTinh']} (Thiếu " . number_format($thieu, 0) . " {$ct['donViTinh']}).";
+                    $thieu = $slThucXuat - $khaDungHienCo;
+                    $thieuTonDetails[] = "Lô {$ct['maLo']} ({$ct['tenTP']}) tại vị trí {$ct['maViTri']}: Cần xuất " . number_format($slThucXuat, 0) . " {$ct['donViTinh']}, tồn khả dụng hiện có " . number_format($khaDungHienCo, 0) . " {$ct['donViTinh']} (Thiếu " . number_format($thieu, 0) . " {$ct['donViTinh']}).";
                 } else {
-                    $slTamGiuMoi = max(0.0, $slTamGiu - $slPhanBo);
-                    $trangThaiMoi = ($slTamGiuMoi <= 0 && $tk['trangThai'] === 'Đang giữ') ? 'Khả dụng' : $tk['trangThai'];
+                    $slTonMoi = max(0.0, round($slTon - $slThucXuat, 2));
+                    $slTamGiuMoi = max(0.0, round($slTamGiu - $slPhanBo, 2));
+                    $trangThaiMoi = ($tk['trangThai'] === 'Chờ hủy')
+                        ? 'Chờ hủy'
+                        : (($slTamGiuMoi <= 0) ? 'Khả dụng' : 'Đang giữ');
                     $tonKhoUpdates[] = [
                         'maTonKho'       => $tk['maTonKho'],
                         'maLo'           => $ct['maLo'],
                         'maTP'           => $ct['maTP'],
                         'maViTri'        => $ct['maViTri'],
-                        'slXuat'         => $slPhanBo,
-                        'slTonMoi'       => $slTon - $slPhanBo,
+                        'slPhanBo'       => $slPhanBo,
+                        'slXuat'         => $slThucXuat,
+                        'slTonMoi'       => $slTonMoi,
                         'slTamGiuMoi'    => $slTamGiuMoi,
                         'trangThaiMoi'   => $trangThaiMoi,
+                        'lyDoChenhLech'  => $lyDoDongMap[$maCT],
                         'tenTP'          => $ct['tenTP'],
                         'donViTinh'      => $ct['donViTinh']
                     ];
+                    $lotCodesTouched[$ct['maLo']] = $ct['maLo'];
                 }
             }
 
@@ -842,16 +933,22 @@ class mPhieuXuatTP {
             }
             $maPXK = $prefix . str_pad($seq, 3, '0', STR_PAD_LEFT);
 
-            $tongXuat = 0.0;
-            foreach ($tonKhoUpdates as $u) {
-                $tongXuat += $u['slXuat'];
-            }
+            $tongThieu = round($tongPhanBo - $tongXuat, 2);
+            $isThieuHang = ($tongThieu > 0.001);
 
-            if (empty(trim($ghiChu))) {
-                $ghiChu = "Xuất kho thành phẩm theo lệnh điều phối {$maLenh} cho {$lenh['donViYeuCau']} (Tổng SL: " . number_format($tongXuat, 0) . ")";
-            }
+            $summaryShortage = !empty($shortLines)
+                ? implode('; ', array_map(
+                    fn($x) => $x['maLo'] . ' (-' . number_format($x['shortQty'], 2, '.', '') . ' ' . $x['donViTinh'] . '): ' . $x['reason'],
+                    $shortLines
+                ))
+                : '';
 
-            $nguoiXuatDisplay = !empty(trim($tenNguoiXuat)) ? trim($tenNguoiXuat) : $maNV;
+            $lyDoChenhLechPXK = $ghiChuTrim;
+            if ($lyDoChenhLechPXK === '') {
+                $lyDoChenhLechPXK = $isThieuHang
+                    ? $summaryShortage
+                    : "Xuất kho thành phẩm theo lệnh điều phối {$maLenh} cho {$lenh['donViYeuCau']} (Tổng SL: " . number_format($tongXuat, 0) . ")";
+            }
 
             // 8. Lưu Phiếu xuất kho vào bảng phieuxuatkho (Mục 3.4.6 & 3.4.7)
             $sqlInsertPXK = "
@@ -869,7 +966,7 @@ class mPhieuXuatTP {
                 ':donViNhan'     => $lenh['donViYeuCau'],
                 ':nguoiLap'      => $maNV,
                 ':tongSoLuong'   => $tongXuat,
-                ':lyDoChenhLech' => $ghiChu
+                ':lyDoChenhLech' => $lyDoChenhLechPXK
             ]);
 
             // 8b. Lưu Chi tiết phiếu xuất vào bảng chitietphieuxuat
@@ -887,7 +984,7 @@ class mPhieuXuatTP {
                 INSERT INTO chitietphieuxuat (
                     maChiTiet, maPXK, maLoTP, maViTri, soLuongDuKien, soLuongThucXuat, soLuongPhanBo, lyDoChenhLech
                 ) VALUES (
-                    :maChiTiet, :maPXK, :maLoTP, :maViTri, :soLuongDuKien, :soLuongThucXuat, :soLuongPhanBo, NULL
+                    :maChiTiet, :maPXK, :maLoTP, :maViTri, :soLuongDuKien, :soLuongThucXuat, :soLuongPhanBo, :lyDoChenhLech
                 )
             ";
             $stmtInsertCTPX = $this->conn->prepare($sqlInsertCTPX);
@@ -898,9 +995,10 @@ class mPhieuXuatTP {
                     ':maPXK'           => $maPXK,
                     ':maLoTP'          => $u['maLo'],
                     ':maViTri'         => $u['maViTri'],
-                    ':soLuongDuKien'   => $u['slXuat'],
+                    ':soLuongDuKien'   => $u['slPhanBo'],
                     ':soLuongThucXuat' => $u['slXuat'],
-                    ':soLuongPhanBo'   => $u['slXuat']
+                    ':soLuongPhanBo'   => $u['slPhanBo'],
+                    ':lyDoChenhLech'   => $u['lyDoChenhLech']
                 ]);
             }
 
@@ -938,7 +1036,11 @@ class mPhieuXuatTP {
 
             $sqlUpdateViTri = "
                 UPDATE vitrikho
-                SET trangThaiSuDung = :trangThaiSuDung
+                SET trangThaiSuDung = CASE
+                    WHEN :q1 <= 0 THEN 'Trống'
+                    WHEN :q2 >= sucChuaKhaDung THEN 'Đầy'
+                    ELSE 'Đang chứa'
+                END
                 WHERE maViTri = :maViTri
             ";
             $stmtUpdateViTri = $this->conn->prepare($sqlUpdateViTri);
@@ -952,27 +1054,43 @@ class mPhieuXuatTP {
                     ':maTonKho'     => $u['maTonKho']
                 ]);
 
-                // Cập nhật số lượng tồn tại bảng lothanhpham
-                $stmtUpdateLoTP->execute([
-                    ':slXuat' => $u['slXuat'],
-                    ':maLo'   => $u['maLo']
-                ]);
+                if ($u['slXuat'] > 0.001) {
+                    // Cập nhật số lượng tồn tại bảng lothanhpham
+                    $stmtUpdateLoTP->execute([
+                        ':slXuat' => $u['slXuat'],
+                        ':maLo'   => $u['maLo']
+                    ]);
 
-                // Cập nhật số lượng tồn tại bảng thanhpham
-                $stmtUpdateTP->execute([
-                    ':slXuat' => $u['slXuat'],
-                    ':maTP'   => $u['maTP']
-                ]);
-
-                // Nếu tổng lượng tồn trên vị trí kệ này bằng 0 thì giải phóng trạng thái kệ về 'Trống'
-                $stmtCheckViTriTon->execute([':maViTri' => $u['maViTri']]);
-                $tongTonTrenKe = (float)$stmtCheckViTriTon->fetchColumn();
-                if ($tongTonTrenKe <= 0) {
-                    $stmtUpdateViTri->execute([
-                        ':trangThaiSuDung' => 'Trống',
-                        ':maViTri'         => $u['maViTri']
+                    // Cập nhật số lượng tồn tại bảng thanhpham
+                    $stmtUpdateTP->execute([
+                        ':slXuat' => $u['slXuat'],
+                        ':maTP'   => $u['maTP']
                     ]);
                 }
+
+                // Cập nhật trạng thái sử dụng kệ theo tổng tồn còn lại thực tế
+                $stmtCheckViTriTon->execute([':maViTri' => $u['maViTri']]);
+                $tongTonTrenKe = (float)$stmtCheckViTriTon->fetchColumn();
+                $stmtUpdateViTri->execute([
+                    ':q1'      => $tongTonTrenKe,
+                    ':q2'      => $tongTonTrenKe,
+                    ':maViTri' => $u['maViTri']
+                ]);
+            }
+
+            // Đồng bộ trạng thái các lô thành phẩm đã tham gia xuất kho
+            $stmtSyncLoStatus = $this->conn->prepare("
+                UPDATE lothanhpham l
+                SET l.trangThai = CASE
+                    WHEN l.trangThai = 'Khóa' THEN 'Khóa'
+                    WHEN l.soLuongTon <= 0 THEN 'Đã xuất hết'
+                    WHEN EXISTS (SELECT 1 FROM tonkho t WHERE t.maLoTP = l.maLoTP AND t.soLuongTamGiu > 0) THEN 'Đang xuất kho'
+                    ELSE 'Đã lưu kho'
+                END
+                WHERE l.maLoTP = :maLo
+            ");
+            foreach ($lotCodesTouched as $maLoTouch) {
+                $stmtSyncLoStatus->execute([':maLo' => $maLoTouch]);
             }
 
             // Cập nhật sức chứa hiện tại của Kho xuất
@@ -987,14 +1105,18 @@ class mPhieuXuatTP {
                 ':maKho'    => $lenh['maKho']
             ]);
 
-            // 10. Cập nhật trạng thái lệnh điều phối xuất kho thành 'Hoàn tất xuất kho' (Mục 3.4.10)
+            // 10. Cập nhật trạng thái lệnh điều phối xuất kho
+            $trangThaiLenhMoi = $isThieuHang ? 'Hoàn tất xuất kho (Thiếu hàng)' : 'Hoàn tất xuất kho';
             $sqlUpdateLenh = "
                 UPDATE lenhdieuphoixuat
-                SET trangThai = 'Hoàn tất xuất kho'
+                SET trangThai = :trangThaiLenh
                 WHERE maLenh = :maLenh
             ";
             $stmtUpdateLenh = $this->conn->prepare($sqlUpdateLenh);
-            $stmtUpdateLenh->execute([':maLenh' => $maLenh]);
+            $stmtUpdateLenh->execute([
+                ':trangThaiLenh' => $trangThaiLenhMoi,
+                ':maLenh'        => $maLenh
+            ]);
 
             // Cập nhật trạng thái phiếu yêu cầu xuất tương ứng
             $sqlUpdatePYC = "
@@ -1005,14 +1127,41 @@ class mPhieuXuatTP {
             $stmtUpdatePYC = $this->conn->prepare($sqlUpdatePYC);
             $stmtUpdatePYC->execute([':maPYC' => $lenh['maPhieuYeuCau']]);
 
+            // 10b. Nếu xuất thiếu (soLuongThucXuat < soLuongPhanBo) -> tự động lập Biên bản thiếu hàng
+            $maBienBan = null;
+            if ($isThieuHang) {
+                $maBienBan = 'BBTH_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(4)));
+                $noiDungBB = "Ghi nhận thiếu hàng khi xuất thành phẩm theo lệnh {$maLenh} cho {$lenh['donViYeuCau']}.";
+                $lyDoBB = $ghiChuTrim !== ''
+                    ? $ghiChuTrim
+                    : ($summaryShortage !== '' ? $summaryShortage : 'Xuất thiếu theo thực tế kiểm đếm tại kho');
+                $stmtInsertBBTH = $this->conn->prepare("
+                    INSERT INTO bienbanthieuhang (maBienBan, maPXK, ngayLap, nguoiLap, noiDung, soLuongThieu, lyDoThieu)
+                    VALUES (:maBB, :maPXK, CURRENT_TIMESTAMP, :nguoiLap, :noiDung, :soLuongThieu, :lyDoThieu)
+                ");
+                $stmtInsertBBTH->execute([
+                    ':maBB'         => $maBienBan,
+                    ':maPXK'        => $maPXK,
+                    ':nguoiLap'     => $maNV,
+                    ':noiDung'      => $noiDungBB,
+                    ':soLuongThieu' => $tongThieu,
+                    ':lyDoThieu'    => $lyDoBB
+                ]);
+            }
+
             // 11. Commit toàn bộ Transaction
             $this->conn->commit();
 
             return [
-                'success' => true,
-                'maPXK'   => $maPXK,
-                'maLenh'  => $maLenh,
-                'message' => "Xác nhận xuất kho thành công! Đã lưu Phiếu xuất kho {$maPXK}, trừ tồn kho thành phẩm, giải phóng lượng hàng giữ và cập nhật lệnh {$maLenh} thành 'Hoàn tất xuất kho'."
+                'success'      => true,
+                'maPXK'        => $maPXK,
+                'maLenh'       => $maLenh,
+                'maBienBan'    => $maBienBan,
+                'soLuongThieu' => $tongThieu,
+                'trangThai'    => $trangThaiLenhMoi,
+                'message'      => $isThieuHang
+                    ? "Xác nhận xuất kho (Thiếu hàng) thành công! Đã lưu Phiếu xuất kho {$maPXK}, lập Biên bản thiếu hàng {$maBienBan} và cập nhật lệnh {$maLenh} thành 'Hoàn tất xuất kho (Thiếu hàng)'."
+                    : "Xác nhận xuất kho thành công! Đã lưu Phiếu xuất kho {$maPXK}, trừ tồn kho thành phẩm, giải phóng lượng hàng giữ và cập nhật lệnh {$maLenh} thành 'Hoàn tất xuất kho'."
             ];
         } catch (Exception $e) {
             // Ngoại lệ 9.1: Rollback toàn bộ khi xảy ra lỗi lưu hoặc cập nhật tồn
@@ -1023,7 +1172,7 @@ class mPhieuXuatTP {
             return [
                 'success'   => false,
                 'errorCode' => 'DB_TRANSACTION_ERROR',
-                'message'   => 'Thao tác xuất kho thất bại do lỗi hệ thống cơ sở dữ liệu (Đã rollback toàn bộ dữ liệu).'
+                'message'   => 'Thao tác xuất kho thất bại do lỗi hệ thống cơ sở dữ liệu: ' . $e->getMessage()
             ];
         }
     }

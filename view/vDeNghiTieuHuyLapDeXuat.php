@@ -24,17 +24,29 @@ if ($isEditMode) {
 <div class="max-w-7xl mx-auto space-y-5 pb-6">
     <!-- Thanh điều hướng đầu trang -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
+        <div>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                <span>Kho bãi &amp; Xử lý sự cố</span>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>" class="hover:text-amber-600 font-medium transition">
+                    Xử lý hàng hư hỏng/tiêu hủy
+                </a>
+                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
+                <span class="font-semibold text-slate-800">
+                    <?= $isEditMode ? htmlspecialchars($proposalDetail['maDeNghi'] ?? 'Chỉnh sửa đề xuất', ENT_QUOTES, 'UTF-8') : 'Lập đề xuất xử lý' ?>
+                </span>
+            </nav>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">
+                <?= $isEditMode ? 'Chỉnh sửa & trình lại đề xuất xử lý hàng hư hỏng' : 'Lập đề xuất xử lý hàng hư hỏng / tiêu hủy' ?>
+            </h1>
+        </div>
+
+        <div class="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
             <a href="<?= htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') ?>"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
                 <i class="fa-solid fa-arrow-left text-slate-500"></i>
                 <span>Quay lại danh sách</span>
             </a>
-            <div>
-                <h1 class="text-lg sm:text-xl font-bold text-slate-900">
-                    <?= $isEditMode ? 'Chỉnh sửa & trình lại đề xuất xử lý hàng hư hỏng' : 'Lập đề xuất xử lý hàng hư hỏng / tiêu hủy' ?>
-                </h1>
-            </div>
         </div>
     </div>
 

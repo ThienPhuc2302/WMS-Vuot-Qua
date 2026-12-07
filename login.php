@@ -63,13 +63,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'tenDangNhap' => $user['tenDangNhap'],
             'email'       => $user['email'] ?? '',
             'maVaiTro'    => $user['maVaiTro'],
-            'vaiTro'      => $user['vaiTro']
+            'vaiTro'      => $user['vaiTro'],
+            'maKho'           => $user['maKho'] ?? null,
+            'tenKho'          => $user['tenKho'] ?? null,
+            'loaiKho'         => $user['loaiKho'] ?? null,
+            'dieuKienBaoQuan' => $user['dieuKienBaoQuan'] ?? null
         ];
 
         // Đọc ma trận phân quyền trực tiếp từ bảng phanquyen và xác định trang khởi đầu
         $perms   = PermissionHelper::getRolePermissions($user['maVaiTro']);
         $_SESSION['permissions'] = $perms;
         $landing = PermissionHelper::getLandingPage($user['maVaiTro'], $perms);
+        if ($user['maVaiTro'] === 'VT03') {
+            $landing = 'vThongTinKho';
+        } elseif ($user['maVaiTro'] === 'VT02') {
+            $landing = 'vPhieuYeuCauNhapXuat';
+        }
         if (!$landing) {
             $msg = "Tài khoản thuộc vai trò '{$user['vaiTro']}' hiện chưa được cấp quyền truy cập chức năng nào trong hệ thống!";
             unset($_SESSION['user'], $_SESSION['permissions']);
@@ -92,7 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'user'     => [
                     'hoTen'    => $user['hoTen'],
                     'vaiTro'   => $user['vaiTro'],
-                    'maVaiTro' => $user['maVaiTro']
+                    'maVaiTro' => $user['maVaiTro'],
+                    'maKho'    => $user['maKho'] ?? null
                 ]
             ]);
             exit();

@@ -75,6 +75,23 @@ class mKho {
     }
 
     /**
+     * Lấy danh sách nhân viên có vai trò Nhân viên kho (VT03) từ CSDL kèm kho đang phụ trách (nếu có)
+     */
+    public function getDanhSachQuanLyKho() {
+        $sql = "
+            SELECT nv.maNV, nv.hoTen, k.maKho AS assignedMaKho, k.tenKho AS assignedTenKho
+            FROM nhanvien nv
+            LEFT JOIN taikhoan tk ON nv.maNV = tk.maNV
+            LEFT JOIN kho k ON k.nguoiQuanLy = nv.maNV
+            WHERE (tk.maVaiTro = 'VT03' OR (tk.maVaiTro IS NULL AND nv.vaiTro = 'VT03'))
+              AND (tk.trangThai IS NULL OR tk.trangThai = 'Hoạt động')
+            ORDER BY nv.hoTen ASC
+        ";
+        $stmt = $this->conn->query($sql);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Lấy toàn bộ danh sách kho thực tế từ CSDL kèm thông tin tồn kho & vị trí kệ
      */
     public function getDanhSachKho($filters = []) {
@@ -85,15 +102,19 @@ class mKho {
                 k.loaiKho,
                 k.dieuKienBaoQuan,
                 k.diaChi,
+                k.nguoiQuanLy,
+                ql.hoTen AS tenNguoiQuanLy,
                 k.sucChuaToiDa,
                 k.sucChuaHienTai,
                 k.trangThai,
                 (SELECT COUNT(*) FROM vitrikho v WHERE v.maKho = k.maKho) AS shelfCount,
+                (SELECT COUNT(*) FROM vitrikho v WHERE v.maKho = k.maKho AND v.trangThaiSuDung = 'Trống' AND v.trangThaiChuaHang = 'Khả dụng') AS emptyShelfCount,
                 (SELECT COALESCE(SUM(tk.slTon), 0)
                  FROM tonkho tk
                  INNER JOIN vitrikho v ON tk.maViTri = v.maViTri
                  WHERE v.maKho = k.maKho AND tk.slTon > 0) AS activeStockTotal
             FROM kho k
+            LEFT JOIN nhanvien ql ON k.nguoiQuanLy = ql.maNV
             WHERE 1=1
         ";
         $params = [];
@@ -134,6 +155,7 @@ class mKho {
             $row['sucChuaToiDa']     = (int)$row['sucChuaToiDa'];
             $row['sucChuaHienTai']   = (int)$row['sucChuaHienTai'];
             $row['shelfCount']       = (int)$row['shelfCount'];
+            $row['emptyShelfCount']  = (int)$row['emptyShelfCount'];
             $row['activeStockTotal'] = (float)$row['activeStockTotal'];
             $row['hasStoredGoods']   = ($row['sucChuaHienTai'] > 0 || $row['activeStockTotal'] > 0);
         }
@@ -158,15 +180,19 @@ class mKho {
                 k.loaiKho,
                 k.dieuKienBaoQuan,
                 k.diaChi,
+                k.nguoiQuanLy,
+                ql.hoTen AS tenNguoiQuanLy,
                 k.sucChuaToiDa,
                 k.sucChuaHienTai,
                 k.trangThai,
                 (SELECT COUNT(*) FROM vitrikho v WHERE v.maKho = k.maKho) AS shelfCount,
+                (SELECT COUNT(*) FROM vitrikho v WHERE v.maKho = k.maKho AND v.trangThaiSuDung = 'Trống' AND v.trangThaiChuaHang = 'Khả dụng') AS emptyShelfCount,
                 (SELECT COALESCE(SUM(tk.slTon), 0)
                  FROM tonkho tk
                  INNER JOIN vitrikho v ON tk.maViTri = v.maViTri
                  WHERE v.maKho = k.maKho AND tk.slTon > 0) AS activeStockTotal
             FROM kho k
+            LEFT JOIN nhanvien ql ON k.nguoiQuanLy = ql.maNV
             WHERE k.maKho = :maKho
             LIMIT 1
         ";
@@ -181,10 +207,61 @@ class mKho {
         $row['sucChuaToiDa']     = (int)$row['sucChuaToiDa'];
         $row['sucChuaHienTai']   = (int)$row['sucChuaHienTai'];
         $row['shelfCount']       = (int)$row['shelfCount'];
+        $row['emptyShelfCount']  = (int)$row['emptyShelfCount'];
         $row['activeStockTotal'] = (float)$row['activeStockTotal'];
         $row['hasStoredGoods']   = ($row['sucChuaHienTai'] > 0 || $row['activeStockTotal'] > 0);
 
         return $row;
+    }
+
+    /**
+     * Lấy danh sách lô hàng đang lưu trữ thực tế trong kho (slTon > 0), sắp xếp theo FEFO
+     */
+    public function getLoHangTrongKho($maKho) {
+        $maKho = strtoupper(trim((string)$maKho));
+        if ($maKho === '') {
+            return [];
+        }
+
+        $sql = "
+            SELECT
+                COALESCE(tk.maLoNL, tk.maLoTP) AS maLo,
+                CASE WHEN tk.maLoNL IS NOT NULL THEN 'Nguyên liệu' ELSE 'Thành phẩm' END AS loaiHang,
+                COALESCE(nl.maNL, tp.maTP) AS maMatHang,
+                COALESCE(nl.tenNL, tp.tenTP) AS tenMatHang,
+                COALESCE(nl.donViTinh, tp.donViTinh) AS donViTinh,
+                vt.maViTri,
+                vt.day,
+                vt.ke,
+                vt.tang,
+                COALESCE(lonl.ngaySanXuat, lotp.ngaySanXuat) AS ngaySanXuat,
+                COALESCE(lonl.hanSuDung, lotp.hanSuDung) AS hanSuDung,
+                DATEDIFF(COALESCE(lonl.hanSuDung, lotp.hanSuDung), CURDATE()) AS soNgayConLai,
+                tk.slTon,
+                tk.soLuongTamGiu,
+                tk.trangThai AS trangThaiTon
+            FROM tonkho tk
+            INNER JOIN vitrikho vt ON tk.maViTri = vt.maViTri
+            LEFT JOIN longuyenlieu lonl ON tk.maLoNL = lonl.maLoNL
+            LEFT JOIN nguyenlieu nl ON lonl.maNL = nl.maNL
+            LEFT JOIN lothanhpham lotp ON tk.maLoTP = lotp.maLoTP
+            LEFT JOIN thanhpham tp ON lotp.maTP = tp.maTP
+            WHERE vt.maKho = :maKho
+              AND tk.slTon > 0
+            ORDER BY hanSuDung ASC, maLo ASC, vt.maViTri ASC
+        ";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':maKho' => $maKho]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as &$r) {
+            $r['slTon'] = (float)$r['slTon'];
+            $r['soLuongTamGiu'] = (float)$r['soLuongTamGiu'];
+            $r['soNgayConLai'] = $r['soNgayConLai'] !== null ? (int)$r['soNgayConLai'] : null;
+        }
+        unset($r);
+
+        return $rows;
     }
 
     /**
@@ -205,16 +282,49 @@ class mKho {
     /**
      * Chuẩn hóa và kiểm tra dữ liệu đầu vào cho Thêm mới / Cập nhật kho
      */
-    private function validateKhoData(array $data) {
+    private function validateKhoData(array $data, $excludeMaKho = '') {
         $maKho = strtoupper(trim((string)($data['maKho'] ?? '')));
         $tenKho = trim((string)($data['tenKho'] ?? ''));
         $loaiKho = trim((string)($data['loaiKho'] ?? ''));
         $dieuKienBaoQuan = trim((string)($data['dieuKienBaoQuan'] ?? ''));
         $diaChi = trim((string)($data['diaChi'] ?? ''));
+        $nguoiQuanLy = trim((string)($data['nguoiQuanLy'] ?? ''));
         $sucChuaRaw = $data['sucChuaToiDa'] ?? '';
 
-        if ($maKho === '' || $tenKho === '' || $loaiKho === '' || $dieuKienBaoQuan === '' || $sucChuaRaw === '') {
-            throw new Exception("Vui lòng nhập đầy đủ thông tin bắt buộc (Mã kho, Tên kho, Loại kho, Điều kiện bảo quản, Sức chứa tối đa).");
+        if ($maKho === '' || $tenKho === '' || $loaiKho === '' || $dieuKienBaoQuan === '' || $nguoiQuanLy === '' || $sucChuaRaw === '') {
+            throw new Exception("Vui lòng nhập đầy đủ thông tin bắt buộc (Mã kho, Tên kho, Loại kho, Điều kiện bảo quản, Người phụ trách kho, Sức chứa tối đa).");
+        }
+
+        $stmtQL = $this->conn->prepare("
+            SELECT nv.hoTen
+            FROM nhanvien nv
+            LEFT JOIN taikhoan tk ON nv.maNV = tk.maNV
+            WHERE nv.maNV = :maNV
+              AND (tk.maVaiTro = 'VT03' OR (tk.maVaiTro IS NULL AND nv.vaiTro = 'VT03'))
+            LIMIT 1
+        ");
+        $stmtQL->execute([':maNV' => $nguoiQuanLy]);
+        $tenNguoiPhuTrach = $stmtQL->fetchColumn();
+        if (!$tenNguoiPhuTrach) {
+            throw new Exception("Người phụ trách kho '{$nguoiQuanLy}' không hợp lệ hoặc không thuộc vai trò Nhân viên kho (VT03)!");
+        }
+
+        // Ràng buộc 1 nhân viên kho chỉ phụ trách 1 kho
+        $stmtDup = $this->conn->prepare("
+            SELECT maKho, tenKho
+            FROM kho
+            WHERE nguoiQuanLy = :maNV
+              AND (:excludeMaKho = '' OR maKho <> :excludeMaKho2)
+            LIMIT 1
+        ");
+        $stmtDup->execute([
+            ':maNV' => $nguoiQuanLy,
+            ':excludeMaKho' => $excludeMaKho,
+            ':excludeMaKho2' => $excludeMaKho
+        ]);
+        $otherKho = $stmtDup->fetch(PDO::FETCH_ASSOC);
+        if ($otherKho) {
+            throw new Exception("Nhân viên '{$tenNguoiPhuTrach}' ({$nguoiQuanLy}) hiện đang phụ trách '{$otherKho['tenKho']}' ({$otherKho['maKho']}). Mỗi nhân viên kho chỉ được phụ trách 1 kho!");
         }
 
         if (!preg_match('/^[A-Z0-9_-]{2,20}$/', $maKho)) {
@@ -248,6 +358,7 @@ class mKho {
             'loaiKho'         => $loaiKho,
             'dieuKienBaoQuan' => $dieuKienBaoQuan,
             'diaChi'          => ($diaChi !== '' ? $diaChi : null),
+            'nguoiQuanLy'     => $nguoiQuanLy,
             'sucChuaToiDa'    => (int)$sucChuaRaw
         ];
     }
@@ -274,10 +385,10 @@ class mKho {
 
         $sql = "
             INSERT INTO kho (
-                maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi,
+                maKho, tenKho, loaiKho, dieuKienBaoQuan, diaChi, nguoiQuanLy,
                 sucChuaToiDa, sucChuaHienTai, trangThai
             ) VALUES (
-                :maKho, :tenKho, :loaiKho, :dieuKienBaoQuan, :diaChi,
+                :maKho, :tenKho, :loaiKho, :dieuKienBaoQuan, :diaChi, :nguoiQuanLy,
                 :sucChuaToiDa, 0, 'Hoạt động'
             )
         ";
@@ -288,8 +399,13 @@ class mKho {
             ':loaiKho'         => $clean['loaiKho'],
             ':dieuKienBaoQuan' => $clean['dieuKienBaoQuan'],
             ':diaChi'          => $clean['diaChi'],
+            ':nguoiQuanLy'     => $clean['nguoiQuanLy'],
             ':sucChuaToiDa'    => $clean['sucChuaToiDa']
         ]);
+
+        // Đồng bộ kho phụ trách vào nhanvien.maKho
+        $this->conn->prepare("UPDATE nhanvien SET maKho = :maKho WHERE maNV = :maNV")
+            ->execute([':maKho' => $clean['maKho'], ':maNV' => $clean['nguoiQuanLy']]);
 
         return [
             'success' => true,
@@ -325,7 +441,7 @@ class mKho {
             }
         }
 
-        $clean = $this->validateKhoData((array)$data);
+        $clean = $this->validateKhoData((array)$data, $maKho);
 
         if ($this->checkTenKhoExists($clean['tenKho'], $maKho)) {
             throw new Exception("Tên kho '{$clean['tenKho']}' đã được sử dụng bởi kho khác!");
@@ -351,6 +467,7 @@ class mKho {
                 loaiKho = :loaiKho,
                 dieuKienBaoQuan = :dieuKienBaoQuan,
                 diaChi = :diaChi,
+                nguoiQuanLy = :nguoiQuanLy,
                 sucChuaToiDa = :sucChuaToiDa
             WHERE maKho = :maKho
         ";
@@ -360,9 +477,19 @@ class mKho {
             ':loaiKho'         => $clean['loaiKho'],
             ':dieuKienBaoQuan' => $clean['dieuKienBaoQuan'],
             ':diaChi'          => $clean['diaChi'],
+            ':nguoiQuanLy'     => $clean['nguoiQuanLy'],
             ':sucChuaToiDa'    => $clean['sucChuaToiDa'],
             ':maKho'           => $maKho
         ]);
+
+        // Đồng bộ kho phụ trách vào nhanvien.maKho
+        $oldNQL = trim((string)($current['nguoiQuanLy'] ?? ''));
+        if ($oldNQL !== '' && $oldNQL !== $clean['nguoiQuanLy']) {
+            $this->conn->prepare("UPDATE nhanvien SET maKho = NULL WHERE maNV = :oldMaNV AND maKho = :maKho")
+                ->execute([':oldMaNV' => $oldNQL, ':maKho' => $maKho]);
+        }
+        $this->conn->prepare("UPDATE nhanvien SET maKho = :maKho WHERE maNV = :maNV")
+            ->execute([':maKho' => $maKho, ':maNV' => $clean['nguoiQuanLy']]);
 
         return [
             'success' => true,
@@ -382,7 +509,7 @@ class mKho {
             throw new Exception("Không tìm thấy kho '{$maKho}' trong hệ thống!");
         }
 
-        if ($kho['trangThai'] === 'Tạm đóng') {
+        if ($kho['trangThai'] === 'Ngừng hoạt động') {
             throw new Exception("Kho '{$kho['tenKho']}' ({$maKho}) hiện đã ở trạng thái Ngừng hoạt động.");
         }
 
@@ -452,7 +579,7 @@ class mKho {
     }
 
     /**
-     * Vô hiệu hóa kho -> chuyển trạng thái sang 'Tạm đóng' (khớp chk_kho_tt trong quanlykho.sql)
+     * Vô hiệu hóa kho -> chuyển trạng thái sang 'Ngừng hoạt động' (khớp chk_kho_tt trong quanlykho.sql)
      */
     public function voHieuHoaKho($maKho) {
         $maKho = strtoupper(trim((string)$maKho));
@@ -464,7 +591,7 @@ class mKho {
 
         $stmt = $this->conn->prepare("
             UPDATE kho
-            SET trangThai = 'Tạm đóng'
+            SET trangThai = 'Ngừng hoạt động'
             WHERE maKho = :maKho
         ");
         $stmt->execute([':maKho' => $maKho]);
@@ -473,7 +600,7 @@ class mKho {
             'success'   => true,
             'message'   => "Vô hiệu hóa kho '{$maKho}' thành công (Trạng thái: Ngừng hoạt động).",
             'maKho'     => $maKho,
-            'trangThai' => 'Tạm đóng'
+            'trangThai' => 'Ngừng hoạt động'
         ];
     }
 

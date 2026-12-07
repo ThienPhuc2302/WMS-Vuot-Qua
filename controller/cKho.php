@@ -82,6 +82,7 @@ class cKho {
 
         // Lấy dữ liệu thật 100% từ MySQL - không nuốt lỗi nếu truy vấn thất bại
         $danhSachKho = $this->model->getDanhSachKho();
+        $danhSachQuanLy = $this->model->getDanhSachQuanLyKho();
 
         include __DIR__ . '/../view/layout/header.php';
         include __DIR__ . '/../view/vKho.php';
@@ -208,6 +209,29 @@ class cKho {
             echo json_encode($result, JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
             http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
+        exit();
+    }
+
+    /**
+     * AJAX Action: Lấy danh sách lô hàng đang lưu trữ trong kho (Chi tiết kho)
+     */
+    public function getLoHangTrongKho() {
+        header('Content-Type: application/json; charset=utf-8');
+
+        if (!$this->checkPermission('xem')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền xem chi tiết kho!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        try {
+            $maKho = $_GET['maKho'] ?? '';
+            $lots = $this->model->getLoHangTrongKho($maKho);
+            echo json_encode(['success' => true, 'lots' => $lots], JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(500);
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
         exit();
