@@ -15,9 +15,39 @@ class cVaiTro {
     }
 
     /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN009)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN009'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    /**
      * Điều phối trang chính vVaiTro
      */
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $dsVaiTro        = $this->model->getDSVaiTro();
         $dsChucNang      = $this->model->getDSChucNang();
         $phanQuyenMap    = $this->model->getAllPhanQuyenMap();
@@ -67,6 +97,10 @@ class cVaiTro {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('them')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền thêm vai trò mới (CN009).');
+            }
 
             $tenVaiTro = $_POST['tenVaiTro'] ?? '';
             $moTa      = $_POST['moTa'] ?? '';
@@ -96,6 +130,10 @@ class cVaiTro {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('sua')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền cập nhật vai trò (CN009).');
+            }
 
             $maVaiTro  = $_POST['maVaiTro'] ?? '';
             $tenVaiTro = $_POST['tenVaiTro'] ?? '';
@@ -125,6 +163,10 @@ class cVaiTro {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('xoa')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền xóa vai trò (CN009).');
+            }
 
             $maVaiTro = trim((string)($_POST['maVaiTro'] ?? ''));
             $this->model->xoaMemVaiTro($maVaiTro);
@@ -154,6 +196,10 @@ class cVaiTro {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('sua')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền cập nhật ma trận phân quyền (CN009).');
+            }
 
             $maVaiTro    = trim((string)($_POST['maVaiTro'] ?? ''));
             $matrixRaw   = $_POST['matrix'] ?? '{}';

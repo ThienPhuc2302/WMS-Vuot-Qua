@@ -30,9 +30,9 @@ $nextMaTaiKhoan     = isset($nextMaTaiKhoan) ? (string)$nextMaTaiKhoan : '';
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>Quản trị hệ thống</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span class="text-slate-800 font-semibold">Quản lý tài khoản người dùng</span>
+                <span class="font-semibold text-slate-800">Quản lý tài khoản người dùng</span>
             </nav>
-            <h1 class="text-xl font-bold text-slate-900 tracking-tight">Quản lý tài khoản người dùng</h1>
+            <h1 class="text-2xl font-bold text-slate-900 mt-1">Quản lý tài khoản người dùng</h1>
             <p class="text-sm text-slate-500 mt-1">
                 Cấp phát tài khoản đăng nhập, phân công vai trò và kiểm soát trạng thái truy cập hệ thống
             </p>
@@ -946,6 +946,15 @@ $nextMaTaiKhoan     = isset($nextMaTaiKhoan) ? (string)$nextMaTaiKhoan : '';
                 }
             }
         }
+
+        const okConfirm = await wmsConfirm(
+            isCreate
+                ? `Bạn có chắc chắn muốn tạo mới tài khoản "${tenDangNhap}" không?`
+                : `Bạn có chắc chắn muốn lưu các thay đổi cho tài khoản ${state.editingMaTK} không?`,
+            isCreate ? 'Xác nhận tạo tài khoản' : 'Xác nhận cập nhật tài khoản',
+            { okText: isCreate ? 'Xác nhận tạo' : 'Xác nhận cập nhật', variant: 'amber' }
+        );
+        if (!okConfirm) return;
 
         state.isSubmitting = true;
         const btnSubmit = document.getElementById('btnSubmitAccount');

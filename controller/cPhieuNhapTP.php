@@ -14,7 +14,34 @@ class cPhieuNhapTP {
         $this->model = new mPhieuNhapTP();
     }
 
+    /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN019)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN019'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $orders = $this->model->getDanhSachLenhDieuPhoi();
         $shelves = $this->model->getViTriKhoKhaDung();
 
@@ -30,12 +57,44 @@ class cPhieuNhapTP {
         header('Content-Type: application/json; charset=utf-8');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
             echo json_encode(['success' => false, 'message' => 'Phương thức yêu cầu không hợp lệ!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
-        $maNV = $_SESSION['user']['maNV'] ?? '';
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            http_response_code(401);
+            echo json_encode(['success' => false, 'message' => 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        if (!$this->checkPermission('them')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền lập phiếu nhập thành phẩm (CN019)!'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        $maNV = $user['maNV'];
         $maLenh = trim($_POST['maLenhDieuPhoi'] ?? '');
+        $maChiTietLenh = trim($_POST['maChiTietLenh'] ?? '');
+
+        // Hỗ trợ lưu đồng loạt nhiều lô (Batch 1 nút xác nhận)
+        $rawBatch = $_POST['batchItems'] ?? '';
+        if (!empty($rawBatch)) {
+            $batchItems = is_string($rawBatch) ? json_decode($rawBatch, true) : $rawBatch;
+            if (!is_array($batchItems) || empty($batchItems)) {
+                echo json_encode(['success' => false, 'message' => 'Danh sách lô nhập kho không hợp lệ!'], JSON_UNESCAPED_UNICODE);
+                exit();
+            }
+            try {
+                $result = $this->model->luuPhieuNhapKhoBatch($maLenh, $batchItems, $maNV);
+                echo json_encode($result, JSON_UNESCAPED_UNICODE);
+            } catch (Throwable $e) {
+                echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+            }
+            exit();
+        }
+
         $ghiChu = trim($_POST['ghiChu'] ?? '');
         $slThucNhap = (isset($_POST['slThucNhap']) && $_POST['slThucNhap'] !== '') ? (float)$_POST['slThucNhap'] : null;
         $lyDoChenhLech = trim($_POST['lyDoChenhLech'] ?? '');
@@ -56,7 +115,7 @@ class cPhieuNhapTP {
             ]];
         }
 
-        if (empty($maLenh)) {
+        if (empty($maLenh) && empty($maChiTietLenh)) {
             echo json_encode(['success' => false, 'message' => 'Vui lòng chọn lệnh điều phối cần nhập kho!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
@@ -72,7 +131,7 @@ class cPhieuNhapTP {
         }
 
         try {
-            $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech);
+            $result = $this->model->luuPhieuNhapKho($maLenh, $phanBoKe, $maNV, $ghiChu, $slThucNhap, $lyDoChenhLech, $maChiTietLenh);
             echo json_encode($result, JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
             echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
@@ -86,18 +145,16 @@ class cPhieuNhapTP {
     public function getPrintData() {
         header('Content-Type: application/json; charset=utf-8');
 
-        $maNV = $_SESSION['user']['maNV'] ?? '';
-        if (empty($maNV)) {
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            http_response_code(401);
             echo json_encode(['success' => false, 'message' => 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 
-        $maVaiTro = $_SESSION['user']['maVaiTro'] ?? '';
-        $tenVaiTro = $_SESSION['user']['vaiTro'] ?? '';
-        $allowedRoles = ['VT01', 'VT02', 'VT03', 'VT06', 'QuanTriVien', 'QuanLyKho', 'NhanVienKho', 'BanGiamDoc'];
-        if (!in_array($maVaiTro, $allowedRoles, true) && !in_array($tenVaiTro, $allowedRoles, true)) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền truy cập dữ liệu phiếu nhập kho!'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền (403): Bạn không có quyền truy cập dữ liệu phiếu nhập kho (CN019)!'], JSON_UNESCAPED_UNICODE);
             exit();
         }
 

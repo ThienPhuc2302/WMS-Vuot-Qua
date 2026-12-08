@@ -16,29 +16,39 @@ class cThanhPham {
     }
 
     /**
-     * Kiểm tra quyền truy cập Quản lý kho (RBAC)
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN011)
      */
-    private function checkPermission() {
+    private function checkPermission($requiredCap = 'xem') {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         $user = $_SESSION['user'] ?? null;
-        if (!$user || empty($user['maNV'])) {
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
             return false;
         }
 
-        $rawRole = $user['maVaiTro'] ?? ($user['vaiTro'] ?? '');
-        $allowed = ['VT02', 'QuanLyKho', 'VT01', 'Admin'];
-        return in_array($rawRole, $allowed);
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN011'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'disable') {
+            return !empty($cnPerm['sua']) || !empty($cnPerm['xoa']);
+        }
+        return !empty($cnPerm[$requiredCap]);
     }
 
     /**
      * Hiển thị giao diện chính Quản lý thành phẩm (GET index)
      */
     public function index() {
-        if (!$this->checkPermission()) {
-            header("Location: index.php?page=vDieuPhoiXuatTP&error=forbidden");
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
             exit();
         }
 
@@ -59,7 +69,7 @@ class cThanhPham {
     public function handleGetProducts() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('xem')) {
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền truy cập chức năng này!'], JSON_UNESCAPED_UNICODE);
             exit();
@@ -95,7 +105,7 @@ class cThanhPham {
     public function handleCreate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('them')) {
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền thêm mới thành phẩm!'], JSON_UNESCAPED_UNICODE);
             exit();
@@ -107,9 +117,14 @@ class cThanhPham {
             $maNhom = trim($_POST['maNhom'] ?? '');
             $donViTinh = trim($_POST['donViTinh'] ?? '');
             $quyCachDongGoi = trim($_POST['quyCachDongGoi'] ?? '');
+            $loaiKhoBaoQuan = trim($_POST['loaiKhoBaoQuan'] ?? 'Thường');
             $moTa = trim($_POST['moTa'] ?? '');
             $minVal = isset($_POST['soLuongToiThieu']) ? (int)$_POST['soLuongToiThieu'] : -1;
             $maxVal = isset($_POST['soLuongToiDa']) ? (int)$_POST['soLuongToiDa'] : -1;
+
+            if (!in_array($loaiKhoBaoQuan, ['Thường', 'Kho mát'], true)) {
+                throw new Exception("Điều kiện bảo quản không hợp lệ (chỉ chấp nhận 'Thường' hoặc 'Kho mát')!");
+            }
 
             if (empty($tenTP)) {
                 throw new Exception("Tên thành phẩm không được để trống!");
@@ -141,6 +156,7 @@ class cThanhPham {
                 'maNhom'          => $maNhom,
                 'donViTinh'       => $donViTinh,
                 'quyCachDongGoi'  => $quyCachDongGoi,
+                'loaiKhoBaoQuan'  => $loaiKhoBaoQuan,
                 'moTa'            => $moTa,
                 'soLuongToiThieu' => $minVal,
                 'soLuongToiDa'    => $maxVal
@@ -168,7 +184,7 @@ class cThanhPham {
     public function handleUpdate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('sua')) {
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền cập nhật thông tin thành phẩm!'], JSON_UNESCAPED_UNICODE);
             exit();
@@ -180,9 +196,14 @@ class cThanhPham {
             $maNhom = trim($_POST['maNhom'] ?? '');
             $donViTinh = trim($_POST['donViTinh'] ?? '');
             $quyCachDongGoi = trim($_POST['quyCachDongGoi'] ?? '');
+            $loaiKhoBaoQuan = trim($_POST['loaiKhoBaoQuan'] ?? 'Thường');
             $moTa = trim($_POST['moTa'] ?? '');
             $minVal = isset($_POST['soLuongToiThieu']) ? (int)$_POST['soLuongToiThieu'] : -1;
             $maxVal = isset($_POST['soLuongToiDa']) ? (int)$_POST['soLuongToiDa'] : -1;
+
+            if (!in_array($loaiKhoBaoQuan, ['Thường', 'Kho mát'], true)) {
+                throw new Exception("Điều kiện bảo quản không hợp lệ (chỉ chấp nhận 'Thường' hoặc 'Kho mát')!");
+            }
 
             if (empty($maTP)) {
                 throw new Exception("Mã thành phẩm không hợp lệ!");
@@ -218,6 +239,7 @@ class cThanhPham {
                 'maNhom'          => $maNhom,
                 'donViTinh'       => $donViTinh,
                 'quyCachDongGoi'  => $quyCachDongGoi,
+                'loaiKhoBaoQuan'  => $loaiKhoBaoQuan,
                 'moTa'            => $moTa,
                 'soLuongToiThieu' => $minVal,
                 'soLuongToiDa'    => $maxVal
@@ -244,7 +266,7 @@ class cThanhPham {
     public function handleDeactivate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('disable')) {
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền ngừng hoạt động thành phẩm!'], JSON_UNESCAPED_UNICODE);
             exit();
@@ -275,7 +297,7 @@ class cThanhPham {
     public function handleReactivate() {
         header('Content-Type: application/json; charset=utf-8');
 
-        if (!$this->checkPermission()) {
+        if (!$this->checkPermission('sua')) {
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Lỗi phân quyền: Bạn không có quyền kích hoạt lại thành phẩm!'], JSON_UNESCAPED_UNICODE);
             exit();

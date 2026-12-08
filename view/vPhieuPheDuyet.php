@@ -109,7 +109,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
                 <span id="ppdBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
                 <span id="ppdBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
             </nav>
-            <h1 id="ppdMainTitle" class="text-xl font-bold text-slate-900">Phê duyệt xử lý sau kiểm kê và tiêu hủy</h1>
+            <h1 id="ppdMainTitle" class="text-2xl font-bold text-slate-900 mt-1">Phê duyệt xử lý sau kiểm kê và tiêu hủy</h1>
             <p id="ppdPageDesc" class="text-sm text-slate-500 mt-1">Xem xét, phê duyệt hoặc từ chối biên bản xử lý chênh lệch kiểm kê, hàng hỏng và đề nghị tiêu hủy</p>
         </div>
 
@@ -123,57 +123,39 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
     </div>
 
     <!-- MÀN HÌNH 1: BẢNG DANH SÁCH HỒ SƠ CHỜ DUYỆT & LỊCH SỬ -->
-    <section id="ppdListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
-        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
-            <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-file-signature text-amberbrand-500 text-base"></i>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH HỒ SƠ CHỜ PHÊ DUYỆT &amp; LỊCH SỬ</h2>
+    <section id="ppdListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <div class="px-6 pt-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-center gap-1 -mb-px" role="tablist">
+                <button type="button" id="ppdTabPending" data-tab="pending" role="tab" aria-selected="true"
+                    onclick="switchPpdTab('pending')"
+                    class="ppd-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-file-signature text-sm"></i>
+                    <span>Hồ sơ chờ phê duyệt</span>
+                    <span id="ppdBadgePending" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">0</span>
+                </button>
+                <button type="button" id="ppdTabHistory" data-tab="history" role="tab" aria-selected="false"
+                    onclick="switchPpdTab('history')"
+                    class="ppd-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                    <span>Lịch sử đã phê duyệt</span>
+                    <span id="ppdBadgeHistory" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700 tabular-nums">0</span>
+                </button>
             </div>
 
-            <!-- Popover Bộ lọc & Tìm kiếm -->
-            <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                <div class="relative" id="ppdFilterWrapper">
-                    <button type="button" id="btnTogglePpdFilter" onclick="togglePpdFilterPopover(event)"
-                        class="px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
-                        <i class="fa-solid fa-sliders text-[11px]"></i>
-                        <span id="btnTogglePpdFilterLabel">Bộ lọc</span>
-                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
-                    </button>
-
-                    <div id="ppdFilterPopover" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-xl border border-slate-200 shadow-xl p-4 z-30 space-y-3.5">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">Bộ lọc hồ sơ</span>
-                            <button type="button" onclick="resetPpdFilters()" class="text-xs font-semibold text-amberbrand-600 hover:text-amberbrand-700 cursor-pointer">Đặt lại</button>
-                        </div>
-
-                        <div>
-                            <label for="filterLoaiPhieu" class="block text-xs font-medium text-slate-600 mb-1">Loại hồ sơ</label>
-                            <select id="filterLoaiPhieu" onchange="onPpdFilterChange()"
-                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
-                                <option value="ALL">Tất cả loại hồ sơ</option>
-                                <option value="CHENH_LECH">Biên bản xử lý chênh lệch</option>
-                                <option value="TIEU_HUY">Đề nghị tiêu hủy</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="filterTrangThaiPhieu" class="block text-xs font-medium text-slate-600 mb-1">Trạng thái duyệt</label>
-                            <select id="filterTrangThaiPhieu" onchange="onPpdFilterChange()"
-                                class="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white text-slate-700 focus:outline-none focus:border-amberbrand-500">
-                                <option value="ALL" selected>Tất cả trạng thái</option>
-                                <option value="Chờ duyệt">Chờ duyệt</option>
-                                <option value="Đã duyệt">Đã duyệt</option>
-                                <option value="Từ chối">Từ chối</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
+            <!-- Lọc loại hồ sơ & Tìm kiếm -->
+            <div class="flex flex-wrap items-center gap-2.5 pb-2.5 w-full sm:w-auto">
+                <select id="filterLoaiPhieu" onchange="onPpdFilterChange()"
+                    class="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-500">
+                    <option value="ALL">Tất cả loại hồ sơ</option>
+                    <option value="CHENH_LECH">Biên bản xử lý chênh lệch</option>
+                    <option value="TIEU_HUY">Đề nghị tiêu hủy</option>
+                </select>
 
                 <div class="relative flex-1 sm:w-64">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input type="text" id="searchPhieuInput" oninput="onPpdFilterChange()"
                         placeholder="Tìm mã hồ sơ, mã lô, vị trí..."
-                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-amberbrand-500">
+                        class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-amber-500">
                 </div>
             </div>
         </div>
@@ -310,7 +292,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
 
     let ppdViewMode = 'list'; // 'list' | 'detail'
     let ppdCurrentPage = 1;
-    const ppdPageSize = 5;
+    const ppdPageSize = 10;
     let selectedHoSoId = '';
 
     // ==================== 1. TIỆN ÍCH CHỐNG XSS & ĐỊNH DẠNG ====================
@@ -433,14 +415,34 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    let activePpdTab = 'pending';
+
+    function switchPpdTab(tabName) {
+        activePpdTab = tabName === 'history' ? 'history' : 'pending';
+        ppdCurrentPage = 1;
+        const isP = activePpdTab === 'pending';
+        const btnP = document.getElementById('ppdTabPending');
+        const btnH = document.getElementById('ppdTabHistory');
+        const badgeP = document.getElementById('ppdBadgePending');
+        const badgeH = document.getElementById('ppdBadgeHistory');
+        const activeCls = 'ppd-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-amber-600 text-amber-700 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        const inactiveCls = 'ppd-tab-btn px-4 py-3 text-xs font-bold uppercase tracking-wide border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer focus:outline-none';
+        if (btnP) { btnP.className = isP ? activeCls : inactiveCls; btnP.setAttribute('aria-selected', isP ? 'true' : 'false'); }
+        if (btnH) { btnH.className = !isP ? activeCls : inactiveCls; btnH.setAttribute('aria-selected', !isP ? 'true' : 'false'); }
+        if (badgeP) badgeP.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        if (badgeH) badgeH.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ' + (!isP ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/80 text-slate-700');
+        renderPpdTableAndPagination();
+    }
+
     function getFilteredPhieuList() {
         const kw = normalizeSearchText(document.getElementById('searchPhieuInput')?.value || '');
         const loai = document.getElementById('filterLoaiPhieu')?.value || 'ALL';
-        const tt = document.getElementById('filterTrangThaiPhieu')?.value || 'ALL';
 
         return (rawPhieuList || []).filter(item => {
+            const st = String(item.trangThai || '').trim();
+            if (activePpdTab === 'pending' && st !== 'Chờ duyệt') return false;
+            if (activePpdTab === 'history' && st === 'Chờ duyệt') return false;
             if (loai !== 'ALL' && item.loaiKey !== loai) return false;
-            if (tt !== 'ALL' && String(item.trangThai || '').trim() !== tt) return false;
 
             if (kw !== '') {
                 const hay = normalizeSearchText([
@@ -464,7 +466,13 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
         const ctrlEl = document.getElementById('ppdPaginationControls');
         if (!tbody) return;
 
-        const ttFilter = document.getElementById('filterTrangThaiPhieu')?.value || 'ALL';
+        const pendingCount = (rawPhieuList || []).filter(item => String(item.trangThai || '').trim() === 'Chờ duyệt').length;
+        const historyCount = (rawPhieuList || []).length - pendingCount;
+        const badgeP = document.getElementById('ppdBadgePending');
+        const badgeH = document.getElementById('ppdBadgeHistory');
+        if (badgeP) badgeP.textContent = String(pendingCount);
+        if (badgeH) badgeH.textContent = String(historyCount);
+
         const filtered = getFilteredPhieuList();
         const totalItems = filtered.length;
         const totalPages = Math.max(1, Math.ceil(totalItems / ppdPageSize));
@@ -474,9 +482,9 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
         const pageItems = filtered.slice(startIdx, startIdx + ppdPageSize);
 
         if (pageItems.length === 0) {
-            const emptyMsg = (ttFilter === 'Chờ duyệt')
+            const emptyMsg = (activePpdTab === 'pending')
                 ? 'Không có biên bản xử lý hoặc đề nghị tiêu hủy nào đang chờ duyệt.'
-                : 'Không có hồ sơ phù hợp với bộ lọc hiện tại.';
+                : 'Chưa có hồ sơ đã phê duyệt hoặc từ chối phù hợp.';
             tbody.innerHTML = `
                 <tr>
                     <td colspan="7" class="py-10 text-center text-slate-500 text-sm">
@@ -639,11 +647,11 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
                             <span class="text-xs font-medium text-slate-500 block">Người lập / Ngày lập</span>
                             <span class="text-sm font-medium text-slate-800 mt-1 block">${escapeHtml(item.nguoiLap || '—')} • ${formatDateVN(item.ngayLap)}</span>
                         </div>
-                        <div class="sm:col-span-2 pb-3 border-b border-slate-100">
+                        <div class="pt-0.5">
                             <span class="text-xs font-medium text-slate-500 block">${item.loaiKey === 'TIEU_HUY' ? 'Lý do tiêu hủy' : 'Nguyên nhân'}</span>
                             <p class="text-sm text-slate-800 mt-1 leading-relaxed">${escapeHtml(item.nguyenNhan || '—')}</p>
                         </div>
-                        <div class="sm:col-span-2 pt-0.5">
+                        <div class="pt-0.5">
                             <span class="text-xs font-medium text-slate-500 block">Phương án xử lý đề xuất</span>
                             <p class="text-sm font-medium text-slate-800 mt-1 leading-relaxed">${escapeHtml(item.phuongAnXuLy || '—')}</p>
                         </div>
@@ -662,9 +670,16 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
                         </div>
 
                         <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70 mb-4">
-                            <span class="text-xs font-medium text-slate-600 block">
-                                ${item.loaiKey === 'TIEU_HUY' ? 'Số lượng đề nghị tiêu hủy' : 'Tổng chênh lệch ghi nhận'}
-                            </span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-medium text-slate-600 block">
+                                    ${item.loaiKey === 'TIEU_HUY' ? 'Số lượng đề nghị tiêu hủy' : 'Tổng chênh lệch ghi nhận'}
+                                </span>
+                                ${item.loaiKey === 'TIEU_HUY' ? (
+                                    String(item.trangThai || '').trim() === 'Từ chối'
+                                        ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"><i class="fa-solid fa-lock-open text-[10px]"></i> Đã mở khóa</span>'
+                                        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100/80 text-amber-800 border border-amber-300 whitespace-nowrap"><i class="fa-solid fa-lock text-[10px]"></i> Đang khóa</span>'
+                                ) : ''}
+                            </div>
                             <div class="mt-1 text-2xl font-bold tabular-nums ${diffQty < 0 || item.loaiKey === 'TIEU_HUY' ? 'text-rose-700' : 'text-blue-700'}">
                                 ${item.loaiKey === 'TIEU_HUY'
                                     ? hongQty.toLocaleString('vi-VN')
@@ -684,7 +699,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
                         </div>
                     </div>
 
-                    ${item.lyDoTuChoi ? `
+                    ${item.trangThai === 'Từ chối' && item.lyDoTuChoi ? `
                         <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs">
                             <div class="font-bold text-rose-700 uppercase text-[11px]">Lý do từ chối đã ghi nhận</div>
                             <div class="mt-1 text-rose-800 leading-relaxed">${escapeHtml(item.lyDoTuChoi)}</div>
@@ -750,11 +765,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
         if (ppdViewMode === 'detail' && selectedHoSoId) {
             const item = rawPhieuList.find(x => x.maHoSo === selectedHoSoId);
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) {
-                detailEl.classList.remove('hidden', 'view-transition-in');
-                void detailEl.offsetWidth;
-                detailEl.classList.add('view-transition-in');
-            }
+            if (detailEl) triggerViewTransition(detailEl);
             if (bcList) {
                 bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
                 bcList.onclick = backToPpdList;
@@ -772,7 +783,7 @@ $danhSachPhieu = isset($danhSachPhieu) && is_array($danhSachPhieu) ? $danhSachPh
             renderPpdDetailView();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
             if (bcList) {
                 bcList.className = 'text-slate-800 font-semibold';
                 bcList.onclick = null;

@@ -58,12 +58,12 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>Kho bãi &amp; Xử lý sự cố</span>
                 <i class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-                <span id="khoBreadcrumbListLabel" class="text-slate-800 font-semibold">Danh sách kho</span>
+                <span id="khoBreadcrumbListLabel" class="font-semibold text-slate-800">Quản lý danh sách kho</span>
                 <span id="khoBreadcrumbDetailSep" class="hidden text-slate-400"><i class="fa-solid fa-chevron-right text-[9px]"></i></span>
-                <span id="khoBreadcrumbDetailMa" class="hidden text-slate-900 font-bold"></span>
+                <span id="khoBreadcrumbDetailMa" class="hidden font-semibold text-slate-800"></span>
             </nav>
             <div class="flex flex-wrap items-center gap-3">
-                <h1 id="khoMainTitle" class="text-xl font-bold text-slate-900">Quản lý danh sách kho</h1>
+                <h1 id="khoMainTitle" class="text-2xl font-bold text-slate-900 mt-1">Quản lý danh sách kho</h1>
             </div>
             <p id="khoPageDesc" class="text-sm text-slate-500 mt-1">Thiết lập danh sách kho lưu trữ, điều kiện bảo quản, sức chứa tối đa và trạng thái vận hành</p>
         </div>
@@ -81,7 +81,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
     <div id="khoListViewSection" class="bg-white rounded-xl border border-slate-200/90 shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
             <div class="flex items-center gap-2.5">
-                <i class="fa-solid fa-list-check text-amberbrand-500 text-base"></i>
+                <i class="fa-solid fa-list-check text-amber-600 text-base"></i>
                 <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">DANH SÁCH KHO HIỆN CÓ</h2>
             </div>
 
@@ -165,9 +165,12 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
     </div>
 
     <!-- MÀN HÌNH 2: CHI TIẾT KHO (KHUNG THỐNG NHẤT CHUẨN ODOO/SAP) -->
-    <div id="khoDetailViewSection" class="hidden">
+    <div id="khoDetailViewSection" class="hidden space-y-5">
         <div id="khoDetailCardsContainer" class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
             <!-- Render bằng JS -->
+        </div>
+        <div id="khoDetailLotsContainer" class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <!-- Danh sách lô hàng đang lưu trữ trong kho -->
         </div>
     </div>
 
@@ -273,6 +276,28 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                     </div>
                     <input type="text" id="fieldTenKho" placeholder="Chọn loại kho và điều kiện bảo quản để tự động gợi ý tên kho..."
                         class="w-full h-10 px-3.5 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-amberbrand-500">
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label for="fieldNguoiQuanLy" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Người phụ trách kho <span class="text-red-500">*</span>
+                    </label>
+                    <select id="fieldNguoiQuanLy"
+                        class="w-full h-10 px-3.5 py-2 border border-slate-300 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:border-amberbrand-500">
+                        <option value="">-- Chọn người phụ trách kho --</option>
+                        <?php foreach (($danhSachQuanLy ?? []) as $ql):
+                            $assignedMa = trim((string)($ql['assignedMaKho'] ?? ''));
+                            $assignedTen = trim((string)($ql['assignedTenKho'] ?? ''));
+                            $baseLabel = $ql['hoTen'] . ' (' . $ql['maNV'] . ')';
+                        ?>
+                            <option value="<?= htmlspecialchars((string)($ql['maNV'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                data-assigned-kho="<?= htmlspecialchars($assignedMa, ENT_QUOTES, 'UTF-8') ?>"
+                                data-base-label="<?= htmlspecialchars($baseLabel, ENT_QUOTES, 'UTF-8') ?>"
+                                data-assigned-label="<?= htmlspecialchars($assignedTen !== '' ? ($assignedTen . ' - ' . $assignedMa) : $assignedMa, ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars($baseLabel, ENT_QUOTES, 'UTF-8') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
 
                 <div class="sm:col-span-2">
@@ -391,7 +416,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         // Khớp 100% ràng buộc CHECK (chk_kho_loai & chk_kho_dk) trong quanlykho.sql
         const storageMap = {
             'Kho NVL': ['Kho khô', 'Kho mát', 'Kho lạnh', 'Thường'],
-            'Kho Thành phẩm': ['Thường', 'Kho khô', 'Kho mát'],
+            'Kho Thành phẩm': ['Thường', 'Kho mát'],
             'Kho Hàng lỗi': ['Thường']
         };
 
@@ -808,13 +833,29 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                                 ${hasGoods ? '<i class="fa-solid fa-lock text-[11px] text-amber-600" title="Kho đang chứa hàng, khóa thay đổi Điều kiện bảo quản"></i>' : ''}
                             </span>
                         </div>
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-600 block">Người phụ trách kho</span>
+                            <span class="text-sm font-semibold text-slate-800 mt-1 block">
+                                ${k.tenNguoiQuanLy
+                                    ? `${escapeHtml(k.tenNguoiQuanLy)} <span class="text-xs font-normal text-slate-500">(${escapeHtml(k.nguoiQuanLy)})</span>`
+                                    : '<span class="text-slate-400 font-normal italic">Chưa phân công</span>'}
+                            </span>
+                        </div>
+                        <div class="pb-3 border-b border-slate-100">
+                            <span class="text-xs font-medium text-slate-600 block">Trạng thái vận hành</span>
+                            <div class="mt-1.5">${renderKhoStatusDot(k.trangThai)}</div>
+                        </div>
                         <div class="pt-0.5">
                             <span class="text-xs font-medium text-slate-600 block">Địa chỉ kho</span>
                             <p class="text-sm font-medium text-slate-700 mt-1 leading-relaxed">${escapeHtml(k.diaChi || 'Chưa cập nhật địa chỉ')}</p>
                         </div>
                         <div class="pt-0.5">
-                            <span class="text-xs font-medium text-slate-600 block">Trạng thái vận hành</span>
-                            <div class="mt-1.5">${renderKhoStatusDot(k.trangThai)}</div>
+                            <span class="text-xs font-medium text-slate-600 block">Tổng số vị trí kệ</span>
+                            <p class="text-sm font-semibold text-slate-800 mt-1 tabular-nums">
+                                ${Number(k.shelfCount || 0).toLocaleString('vi-VN')} vị trí
+                                <span class="text-slate-400 font-normal mx-1">&middot;</span>
+                                <span class="text-emerald-700">${Number(k.emptyShelfCount || 0).toLocaleString('vi-VN')} trống</span>
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -891,6 +932,205 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
                 </div>
             </div>
         `;
+
+        loadKhoDetailLots(k.maKho);
+    }
+
+    let currentKhoLots = [];
+    let currentKhoLotSearch = '';
+
+    async function loadKhoDetailLots(maKho) {
+        const box = document.getElementById('khoDetailLotsContainer');
+        if (!box) return;
+        currentKhoLots = [];
+        currentKhoLotSearch = '';
+
+        box.innerHTML = `
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                    <i class="fa-solid fa-boxes-stacked text-amber-600"></i>
+                    DANH SÁCH LÔ HÀNG ĐANG LƯU TRỮ TRONG KHO
+                </h2>
+            </div>
+            <div class="p-6 text-center text-xs text-slate-400">
+                <i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Đang tải danh sách lô hàng...
+            </div>
+        `;
+
+        try {
+            const res = await fetch('index.php?page=vKho&action=getLoHangTrongKho&maKho=' + encodeURIComponent(maKho));
+            const json = await res.json();
+            if (!json || !json.success) {
+                throw new Error((json && json.message) ? json.message : 'Không thể tải danh sách lô hàng.');
+            }
+            currentKhoLots = Array.isArray(json.lots) ? json.lots : [];
+            renderKhoDetailLots();
+        } catch (err) {
+            box.innerHTML = `
+                <div class="p-6 text-center text-xs text-rose-600">
+                    ${escapeHtml(err && err.message ? err.message : 'Lỗi tải dữ liệu lô hàng.')}
+                </div>
+            `;
+        }
+    }
+
+    function filterKhoDetailLots(val) {
+        currentKhoLotSearch = String(val || '');
+        renderKhoDetailLots();
+        setTimeout(() => {
+            const inp = document.getElementById('khoLotSearchInput');
+            if (inp) {
+                inp.focus();
+                inp.setSelectionRange(inp.value.length, inp.value.length);
+            }
+        }, 0);
+    }
+
+    function formatKhoShelfPos(lo) {
+        if (lo.day && lo.ke && lo.tang) {
+            return `Dãy ${escapeHtml(lo.day)} • Kệ ${escapeHtml(lo.ke)} • Tầng ${escapeHtml(lo.tang)}`;
+        }
+        return escapeHtml(lo.maViTri || '--');
+    }
+
+    function formatKhoDateVN(d) {
+        if (!d) return '--';
+        const p = String(d).slice(0, 10).split('-');
+        return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(d);
+    }
+
+    function renderKhoDetailLots() {
+        const box = document.getElementById('khoDetailLotsContainer');
+        if (!box) return;
+
+        const allLots = currentKhoLots || [];
+        const q = currentKhoLotSearch.trim().toLowerCase();
+        const filtered = q
+            ? allLots.filter(l =>
+                String(l.maLo || '').toLowerCase().includes(q)
+                || String(l.tenMatHang || '').toLowerCase().includes(q)
+                || String(l.maMatHang || '').toLowerCase().includes(q)
+                || String(l.maViTri || '').toLowerCase().includes(q)
+            )
+            : allLots;
+
+        const uniqueLots = new Set(allLots.map(l => l.maLo));
+        const uniqueShelves = new Set(allLots.map(l => l.maViTri));
+        const totalQty = allLots.reduce((acc, l) => acc + (Number(l.slTon) || 0), 0);
+        const summaryText = `${uniqueLots.size.toLocaleString('vi-VN')} lô • ${uniqueShelves.size.toLocaleString('vi-VN')} kệ • Tổng ${totalQty.toLocaleString('vi-VN')} đơn vị`;
+
+        let bodyHtml = '';
+        if (allLots.length === 0) {
+            bodyHtml = `
+                <div class="p-6">
+                    <div class="border border-dashed border-slate-200 rounded-lg bg-slate-50/70 py-8 px-4 text-center text-sm text-slate-500">
+                        Kho này hiện chưa có lô hàng nào đang lưu trữ.
+                    </div>
+                </div>
+            `;
+        } else if (filtered.length === 0) {
+            bodyHtml = `
+                <div class="p-6 text-center text-sm text-slate-400">
+                    Không tìm thấy lô hàng nào khớp với từ khóa "${escapeHtml(currentKhoLotSearch)}".
+                </div>
+            `;
+        } else {
+            const rowsHtml = filtered.map(lo => {
+                const days = lo.soNgayConLai !== null && lo.soNgayConLai !== undefined ? Number(lo.soNgayConLai) : null;
+                let hsdCls = 'text-slate-800';
+                let hsdNote = '';
+                if (days !== null) {
+                    if (days <= 0) {
+                        hsdCls = 'text-rose-600 font-semibold';
+                        hsdNote = `<div class="text-[11px] text-rose-600">Quá hạn ${Math.abs(days)} ngày</div>`;
+                    } else if (days <= 30) {
+                        hsdCls = 'text-amber-700 font-semibold';
+                        hsdNote = `<div class="text-[11px] text-amber-600">Còn ${days} ngày</div>`;
+                    } else {
+                        hsdNote = `<div class="text-[11px] text-slate-400">Còn ${days} ngày</div>`;
+                    }
+                }
+
+                const tamGiu = Number(lo.soLuongTamGiu || 0);
+                const tt = String(lo.trangThaiTon || 'Khả dụng');
+                let dotCls = 'bg-emerald-500';
+                if (tt === 'Đang giữ') dotCls = 'bg-amber-500';
+                else if (tt === 'Chờ hủy') dotCls = 'bg-rose-500';
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-2.5 px-4 align-middle whitespace-nowrap">
+                            <div class="font-semibold text-slate-900">${escapeHtml(lo.maLo)}</div>
+                            <div class="text-[11px] text-slate-400">${escapeHtml(lo.loaiHang)}</div>
+                        </td>
+                        <td class="py-2.5 px-4 align-middle">
+                            <div class="font-medium text-slate-800">${escapeHtml(lo.tenMatHang || '--')}</div>
+                            <div class="text-[11px] text-slate-400">${escapeHtml(lo.maMatHang || '')}</div>
+                        </td>
+                        <td class="py-2.5 px-4 align-middle whitespace-nowrap">
+                            <div class="font-medium text-slate-800">${formatKhoShelfPos(lo)}</div>
+                            <div class="text-[11px] text-slate-400">${escapeHtml(lo.maViTri || '')}</div>
+                        </td>
+                        <td class="py-2.5 px-4 align-middle whitespace-nowrap">
+                            <div class="${hsdCls} tabular-nums">${formatKhoDateVN(lo.hanSuDung)}</div>
+                            ${hsdNote}
+                        </td>
+                        <td class="py-2.5 px-4 text-right align-middle whitespace-nowrap">
+                            <div class="font-bold text-slate-900 tabular-nums">${Number(lo.slTon || 0).toLocaleString('vi-VN')} <span class="text-[11px] font-normal text-slate-500">${escapeHtml(lo.donViTinh || '')}</span></div>
+                            ${tamGiu > 0 ? `<div class="text-[11px] text-amber-600 tabular-nums">Giữ chỗ: ${tamGiu.toLocaleString('vi-VN')}</div>` : ''}
+                        </td>
+                        <td class="py-2.5 px-4 align-middle whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                                <span class="w-2 h-2 rounded-full ${dotCls}"></span>
+                                <span>${escapeHtml(tt)}</span>
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            bodyHtml = `
+                <div class="max-h-[320px] overflow-y-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th class="py-2.5 px-4">Mã lô</th>
+                                <th class="py-2.5 px-4">Mặt hàng</th>
+                                <th class="py-2.5 px-4">Vị trí kệ</th>
+                                <th class="py-2.5 px-4">Hạn sử dụng</th>
+                                <th class="py-2.5 px-4 text-right">SL tồn</th>
+                                <th class="py-2.5 px-4">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        box.innerHTML = `
+            <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                    <i class="fa-solid fa-boxes-stacked text-amber-600"></i>
+                    DANH SÁCH LÔ HÀNG ĐANG LƯU TRỮ TRONG KHO
+                </h2>
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="text-xs font-medium text-slate-500">${escapeHtml(summaryText)}</span>
+                    ${allLots.length > 0 ? `
+                        <div class="relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2 text-slate-400 text-[11px]"></i>
+                            <input type="text" id="khoLotSearchInput" value="${escapeHtml(currentKhoLotSearch)}"
+                                oninput="filterKhoDetailLots(this.value)"
+                                placeholder="Tìm mã lô, mặt hàng..."
+                                class="pl-7 pr-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-amber-500 w-48">
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+            ${bodyHtml}
+        `;
     }
 
     function renderKhoAll() {
@@ -906,11 +1146,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         if (khoViewMode === 'detail' && selectedMaKho) {
             const k = khoList.find(x => x.maKho === selectedMaKho) || khoList[0];
             if (listEl) listEl.classList.add('hidden');
-            if (detailEl) {
-                detailEl.classList.remove('hidden', 'view-transition-in');
-                void detailEl.offsetWidth;
-                detailEl.classList.add('view-transition-in');
-            }
+            if (detailEl) triggerViewTransition(detailEl);
             if (bcList) {
                 bcList.className = 'hover:text-amberbrand-600 font-medium cursor-pointer transition';
                 bcList.onclick = backToKhoList;
@@ -928,9 +1164,9 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
             renderKhoDetailCards();
         } else {
             if (detailEl) detailEl.classList.add('hidden');
-            if (listEl) listEl.classList.remove('hidden');
+            if (listEl) triggerViewTransition(listEl);
             if (bcList) {
-                bcList.className = 'text-slate-800 font-semibold';
+                bcList.className = 'font-semibold text-slate-800';
                 bcList.onclick = null;
             }
             if (bcSep) bcSep.classList.add('hidden');
@@ -953,7 +1189,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
     // ==================== 7. LUỒNG THÊM MỚI & CẬP NHẬT KHO (UC 5.1) ====================
     function clearKhoFormValidationStyles() {
         document.getElementById('khoFormErrorBanner')?.classList.add('hidden');
-        ['fieldMaKho', 'fieldTenKho', 'fieldLoaiKho', 'fieldDieuKienBaoQuan', 'fieldSucChuaToiDa', 'fieldDiaChi'].forEach(id => {
+        ['fieldMaKho', 'fieldTenKho', 'fieldLoaiKho', 'fieldDieuKienBaoQuan', 'fieldNguoiQuanLy', 'fieldSucChuaToiDa', 'fieldDiaChi'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.classList.remove('border-red-500', 'bg-red-50/40');
         });
@@ -968,6 +1204,22 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         invalidFieldIds.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.classList.add('border-red-500', 'bg-red-50/40');
+        });
+    }
+
+    function refreshNguoiPhuTrachOptions(currentEditingMaKho = null) {
+        const sel = document.getElementById('fieldNguoiQuanLy');
+        if (!sel) return;
+        Array.from(sel.options).forEach(opt => {
+            if (!opt.value) return;
+            const assignedKho = opt.getAttribute('data-assigned-kho') || '';
+            const baseLabel = opt.getAttribute('data-base-label') || opt.textContent;
+            const assignedLabel = opt.getAttribute('data-assigned-label') || assignedKho;
+            const isTakenByOther = (assignedKho !== '' && assignedKho !== (currentEditingMaKho || ''));
+            opt.disabled = isTakenByOther;
+            opt.textContent = isTakenByOther
+                ? `${baseLabel} — Đã phụ trách ${assignedLabel}`
+                : baseLabel;
         });
     }
 
@@ -986,6 +1238,8 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         fieldMa.placeholder = '-- Chọn loại kho để tạo mã --';
 
         document.getElementById('fieldTenKho').value = '';
+        refreshNguoiPhuTrachOptions(null);
+        document.getElementById('fieldNguoiQuanLy').value = '';
         document.getElementById('fieldSucChuaToiDa').value = '';
         document.getElementById('fieldDiaChi').value = '';
         document.getElementById('btnApplyKhoNameSuggestion')?.classList.add('hidden');
@@ -1023,6 +1277,8 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         fieldMa.readOnly = true;
 
         document.getElementById('fieldTenKho').value = k.tenKho || '';
+        refreshNguoiPhuTrachOptions(k.maKho);
+        document.getElementById('fieldNguoiQuanLy').value = k.nguoiQuanLy || '';
         document.getElementById('fieldSucChuaToiDa').value = k.sucChuaToiDa ?? '';
         document.getElementById('fieldDiaChi').value = k.diaChi || '';
         document.getElementById('btnApplyKhoNameSuggestion')?.classList.add('hidden');
@@ -1061,6 +1317,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         const tenKho = document.getElementById('fieldTenKho').value.trim();
         const loaiKho = document.getElementById('fieldLoaiKho').value.trim();
         const dieuKienBaoQuan = document.getElementById('fieldDieuKienBaoQuan').value.trim();
+        const nguoiQuanLy = document.getElementById('fieldNguoiQuanLy').value.trim();
         const diaChi = document.getElementById('fieldDiaChi').value.trim();
         const sucChuaRaw = document.getElementById('fieldSucChuaToiDa').value.trim();
 
@@ -1069,6 +1326,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         if (!dieuKienBaoQuan) missingFields.push('fieldDieuKienBaoQuan');
         if (editingMaKho !== null && !maKho) missingFields.push('fieldMaKho');
         if (!tenKho) missingFields.push('fieldTenKho');
+        if (!nguoiQuanLy) missingFields.push('fieldNguoiQuanLy');
         if (sucChuaRaw === '') missingFields.push('fieldSucChuaToiDa');
 
         if (missingFields.length > 0) {
@@ -1094,6 +1352,16 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
             }
         }
 
+        const isEditKho = (editingMaKho !== null);
+        const okConfirm = await wmsConfirm(
+            isEditKho
+                ? `Bạn có chắc chắn muốn lưu các thay đổi cho kho ${tenKho} (${maKho}) không?`
+                : `Bạn có chắc chắn muốn thêm kho mới "${tenKho}" vào hệ thống không?`,
+            isEditKho ? 'Xác nhận cập nhật kho' : 'Xác nhận thêm kho mới',
+            { okText: isEditKho ? 'Xác nhận cập nhật' : 'Xác nhận lưu', variant: 'amber' }
+        );
+        if (!okConfirm) return;
+
         const actionName = (editingMaKho !== null) ? 'capNhatKho' : 'themKho';
         const submitBtn = document.getElementById('btnSubmitKhoForm');
         const originalBtnHTML = submitBtn.innerHTML;
@@ -1106,6 +1374,7 @@ $danhSachKho = isset($danhSachKho) && is_array($danhSachKho) ? $danhSachKho : []
         body.append('tenKho', tenKho);
         body.append('loaiKho', loaiKho);
         body.append('dieuKienBaoQuan', dieuKienBaoQuan);
+        body.append('nguoiQuanLy', nguoiQuanLy);
         body.append('diaChi', diaChi);
         body.append('sucChuaToiDa', String(sucChuaToiDa));
         body.append('csrf_token', window.csrfToken || '');

@@ -15,9 +15,42 @@ class cTaiKhoan {
     }
 
     /**
+     * Kiểm tra quyền thao tác theo ma trận phân quyền RBAC từ CSDL (CN005)
+     */
+    private function checkPermission(string $requiredCap = 'xem'): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $user = $_SESSION['user'] ?? null;
+        if (!$user || empty($user['maNV']) || empty($user['maVaiTro'])) {
+            return false;
+        }
+
+        $perms = $_SESSION['permissions'] ?? PermissionHelper::getRolePermissions($user['maVaiTro']);
+        $cnPerm = $perms['CN005'] ?? null;
+        if (!$cnPerm || empty($cnPerm['xem'])) {
+            return false;
+        }
+
+        if ($requiredCap === 'xem') {
+            return true;
+        }
+        if ($requiredCap === 'lock') {
+            return !empty($cnPerm['sua']) || !empty($cnPerm['xoa']);
+        }
+        return !empty($cnPerm[$requiredCap]);
+    }
+
+    /**
      * Điều phối trang chính vTaiKhoan
      */
     public function index() {
+        if (!$this->checkPermission('xem')) {
+            header("Location: index.php?page=trangchu&error=forbidden");
+            exit();
+        }
+
         $currentUser        = $_SESSION['user'] ?? [];
         $currentAdminMaTK   = $this->resolveCurrentAdminMaTK($currentUser);
 
@@ -69,6 +102,10 @@ class cTaiKhoan {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('them')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền tạo tài khoản mới (CN005).');
+            }
 
             $createdAccount = $this->model->themTaiKhoan([
                 'tenDangNhap'    => $_POST['tenDangNhap'] ?? '',
@@ -104,6 +141,10 @@ class cTaiKhoan {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('sua')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền cập nhật tài khoản (CN005).');
+            }
 
             $currentAdminMaTK = $this->resolveCurrentAdminMaTK($_SESSION['user'] ?? []);
             $maTaiKhoan       = trim((string)($_POST['maTaiKhoan'] ?? ''));
@@ -138,6 +179,10 @@ class cTaiKhoan {
         header('Content-Type: application/json; charset=utf-8');
         try {
             $this->validatePostAndCsrf();
+            if (!$this->checkPermission('lock')) {
+                http_response_code(403);
+                throw new Exception('Lỗi phân quyền: Bạn không có quyền khóa / mở khóa tài khoản (CN005).');
+            }
 
             $currentAdminMaTK = $this->resolveCurrentAdminMaTK($_SESSION['user'] ?? []);
             $maTaiKhoan       = trim((string)($_POST['maTaiKhoan'] ?? ''));

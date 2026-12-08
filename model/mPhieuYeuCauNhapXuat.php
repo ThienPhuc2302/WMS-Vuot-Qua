@@ -223,6 +223,42 @@ class mPhieuYeuCauNhapXuat {
     }
 
     /**
+     * Lấy danh sách Phiếu yêu cầu Xuất bổ sung đã import (chỉ xem tại UC 1.1; Ban giám đốc duyệt tại UC 4.3)
+     */
+    public function getDSYeuCauXuatBoSung(): array {
+        $sql = "
+            SELECT
+                yc.maYeuCau,
+                yc.maPXKGoc,
+                yc.ngayYeuCau,
+                yc.nguoiYeuCau,
+                COALESCE(nv.hoTen, yc.nguoiYeuCau) AS tenNguoiYeuCau,
+                yc.soLuongXuatBoSung,
+                yc.lyDoYeuCau,
+                yc.minhChung,
+                yc.trangThai,
+                pxk.donViNhan
+            FROM yeucauxuatbosung yc
+            LEFT JOIN nhanvien nv ON yc.nguoiYeuCau = nv.maNV
+            LEFT JOIN phieuxuatkho pxk ON yc.maPXKGoc = pxk.maPXK
+            ORDER BY
+                CASE yc.trangThai
+                    WHEN 'Chờ duyệt' THEN 0
+                    WHEN 'Đã duyệt' THEN 1
+                    ELSE 2
+                END ASC,
+                yc.ngayYeuCau DESC,
+                yc.maYeuCau DESC
+        ";
+        $rows = $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            $r['soLuongXuatBoSung'] = (float)$r['soLuongXuatBoSung'];
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
      * Map tồn kho khả dụng chuẩn FEFO từ View v_GoiYXuatKhoFEFO
      */
     private function getTonKhoKhaDungMap(): array {
@@ -244,6 +280,24 @@ class mPhieuYeuCauNhapXuat {
      * - Nhập kho: 'Chờ xác nhận' -> 'Chờ kiểm định' (đẩy sang Module 6 QC)
      * - Xuất kho: 'Chờ xác nhận' -> 'Chờ điều phối' (đẩy sang Module 2/4 Điều phối FEFO)
      */
+    /**
+     * Sinh mã lô tự động tăng dần theo prefix (ví dụ: LOTP_20261203_001 hoặc LONL_20261203_001)
+     */
+    private function taoMaLoTuDong(string $table, string $col, string $prefix): string {
+        $allowed = ['lothanhpham' => 'maLoTP', 'longuyenlieu' => 'maLoNL'];
+        if (!isset($allowed[$table]) || $allowed[$table] !== $col) {
+            throw new Exception("Bảng hoặc cột mã lô không hợp lệ.");
+        }
+        $stmt = $this->conn->prepare("SELECT {$col} FROM {$table} WHERE {$col} LIKE :prefix ORDER BY {$col} DESC LIMIT 1");
+        $stmt->execute([':prefix' => $prefix . '%']);
+        $last = $stmt->fetchColumn();
+        $nextNum = 1;
+        if ($last && preg_match('/(\d+)$/', (string)$last, $m)) {
+            $nextNum = (int)$m[1] + 1;
+        }
+        return $prefix . str_pad((string)$nextNum, 3, '0', STR_PAD_LEFT);
+    }
+
     public function duyetPhieuYeuCau(string $loaiPhieu, string $maPhieuYeuCau): array {
         if ($maPhieuYeuCau === '') {
             throw new Exception("Thiếu mã phiếu yêu cầu cần duyệt.");
@@ -253,7 +307,7 @@ class mPhieuYeuCauNhapXuat {
         try {
             if ($loaiPhieu === 'nhap') {
                 $stmt = $this->conn->prepare("
-                    SELECT maPhieuYeuCau, trangThai
+                    SELECT maPhieuYeuCau, trangThai, ngayYeuCau, maNCC, maKeHoach
                     FROM phieuyeucaunhap
                     WHERE maPhieuYeuCau = :ma
                     FOR UPDATE
@@ -276,11 +330,83 @@ class mPhieuYeuCauNhapXuat {
                 ");
                 $upd->execute([':tt' => $trangThaiMoi, ':ma' => $maPhieuYeuCau]);
 
+                // Tự động khởi tạo lô ở trạng thái 'Chờ kiểm định' cho các dòng chi tiết chưa có maLo
+                $stmtCT = $this->conn->prepare("
+                    SELECT maChiTiet, maNL, maTP, soLuongYeuCau, maLo
+                    FROM chitietyeucaunhap
+                    WHERE maPhieuYeuCau = :ma
+                    ORDER BY maChiTiet ASC
+                ");
+                $stmtCT->execute([':ma' => $maPhieuYeuCau]);
+                $dsCT = $stmtCT->fetchAll(PDO::FETCH_ASSOC);
+
+                $ngaySX = !empty($row['ngayYeuCau']) ? $row['ngayYeuCau'] : date('Y-m-d');
+                $hanSD  = date('Y-m-d', strtotime($ngaySX . ' +180 days'));
+                $ymd    = date('Ymd', strtotime($ngaySX));
+
+                $insLoTP = $this->conn->prepare("
+                    INSERT INTO lothanhpham (maLoTP, maTP, maKeHoach, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai)
+                    VALUES (:maLo, :maTP, :maKH, :nsx, :hsd, :sl, 0.00, 'Chờ kiểm định', 'Chờ điều phối')
+                ");
+                $insLoNL = $this->conn->prepare("
+                    INSERT INTO longuyenlieu (maLoNL, maNL, maNCC, ngaySanXuat, hanSuDung, soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai)
+                    VALUES (:maLo, :maNL, :maNCC, :nsx, :hsd, :sl, 0.00, 'Chờ kiểm định', 'Chờ điều phối')
+                ");
+                $updCT = $this->conn->prepare("
+                    UPDATE chitietyeucaunhap
+                    SET maLo = :maLo
+                    WHERE maChiTiet = :maCT
+                ");
+                $unlockLoNL = $this->conn->prepare("
+                    UPDATE longuyenlieu
+                    SET trangThai = 'Chờ điều phối', trangThaiKiemDinh = 'Chờ kiểm định'
+                    WHERE maLoNL = :maLo AND trangThai = 'Khóa'
+                ");
+                $unlockLoTP = $this->conn->prepare("
+                    UPDATE lothanhpham
+                    SET trangThai = 'Chờ điều phối', trangThaiKiemDinh = 'Chờ kiểm định'
+                    WHERE maLoTP = :maLo AND trangThai = 'Khóa'
+                ");
+
+                foreach ($dsCT as $ct) {
+                    if (!empty($ct['maLo'])) {
+                        if (!empty($ct['maNL'])) {
+                            $unlockLoNL->execute([':maLo' => $ct['maLo']]);
+                        } elseif (!empty($ct['maTP'])) {
+                            $unlockLoTP->execute([':maLo' => $ct['maLo']]);
+                        }
+                        continue;
+                    }
+                    if (!empty($ct['maTP'])) {
+                        $maLoMoi = $this->taoMaLoTuDong('lothanhpham', 'maLoTP', 'LOTP_' . $ymd . '_');
+                        $insLoTP->execute([
+                            ':maLo' => $maLoMoi,
+                            ':maTP' => $ct['maTP'],
+                            ':maKH' => $row['maKeHoach'] ?: null,
+                            ':nsx'  => $ngaySX,
+                            ':hsd'  => $hanSD,
+                            ':sl'   => (float)$ct['soLuongYeuCau'],
+                        ]);
+                        $updCT->execute([':maLo' => $maLoMoi, ':maCT' => $ct['maChiTiet']]);
+                    } elseif (!empty($ct['maNL'])) {
+                        $maLoMoi = $this->taoMaLoTuDong('longuyenlieu', 'maLoNL', 'LONL_' . $ymd . '_');
+                        $insLoNL->execute([
+                            ':maLo'  => $maLoMoi,
+                            ':maNL'  => $ct['maNL'],
+                            ':maNCC' => $row['maNCC'] ?: null,
+                            ':nsx'   => $ngaySX,
+                            ':hsd'   => $hanSD,
+                            ':sl'    => (float)$ct['soLuongYeuCau'],
+                        ]);
+                        $updCT->execute([':maLo' => $maLoMoi, ':maCT' => $ct['maChiTiet']]);
+                    }
+                }
+
                 $this->conn->commit();
                 return [
                     'maPhieuYeuCau' => $maPhieuYeuCau,
                     'trangThaiMoi'  => $trangThaiMoi,
-                    'message'       => "Đã duyệt phiếu {$maPhieuYeuCau} và chuyển sang bộ phận QC kiểm định."
+                    'message'       => "Đã duyệt phiếu {$maPhieuYeuCau}, khởi tạo lô chờ kiểm định và chuyển sang bộ phận QC."
                 ];
             }
 
@@ -652,7 +778,7 @@ class mPhieuYeuCauNhapXuat {
                     soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai
                 ) VALUES (
                     :maLo, :maNL, :maNCC, :nsx, :hsd,
-                    :slLo, 0.00, 'Chờ kiểm định', 'Chờ điều phối'
+                    :slLo, 0.00, 'Chờ kiểm định', 'Khóa'
                 )
             ");
 
@@ -662,7 +788,7 @@ class mPhieuYeuCauNhapXuat {
                     soLuongLo, soLuongTon, trangThaiKiemDinh, trangThai
                 ) VALUES (
                     :maLo, :maTP, :maKHSX, :nsx, :hsd,
-                    :slLo, 0.00, 'Chờ kiểm định', 'Chờ điều phối'
+                    :slLo, 0.00, 'Chờ kiểm định', 'Khóa'
                 )
             ");
 

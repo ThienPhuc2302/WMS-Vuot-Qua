@@ -1,389 +1,444 @@
 <?php
 /**
  * =========================================================================
- * MODEL: mDieuPhoiXuatNL
+ * MODEL: mDieuPhoiXuatNL.php
  * Chức năng: Điều phối xuất nguyên liệu theo FEFO
- * Use Case: UC 2.4 - Điều phối xuất nguyên liệu theo FEFO
+ * Use Case: CN008 - Điều phối xuất nguyên liệu theo FEFO
  * Phụ trách: Quản lý kho (Role: VT02 / QuanLyKho)
- * Tài liệu: Module 2 (thi gk/module2_sualai_second.docx)
- * Nguyên tắc: 100% Real MySQL Data - Zero Defensive Fallbacks
  * =========================================================================
  */
 class mDieuPhoiXuatNL {
-    private $conn;
+    private PDO $conn;
 
     public function __construct() {
         $this->conn = Database::getInstance()->getConnection();
     }
 
-    public function getDanhSachYeuCau() {
-        $sql = "
-            SELECT
-                p.maPhieuYeuCau,
-                p.xuongYeuCau AS donViYeuCau,
-                p.ngayYeuCau,
-                p.nguoiYeuCau,
-                p.lyDoXuat,
-                p.trangThai,
-                CASE
-                    WHEN EXISTS (
-                        SELECT 1
-                        FROM lenhdieuphoixuat l
-                        JOIN phieuxuatkho px ON px.maLenh = l.maLenh
-                        WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
-                    ) THEN 'Đã xuất kho'
-                    WHEN EXISTS (
-                        SELECT 1
-                        FROM lenhdieuphoixuat l
-                        WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
-                    ) THEN 'Đã điều phối'
-                    ELSE p.trangThai
-                END AS trangThaiHienThi,
-                c.maChiTiet,
-                c.maNL AS maMatHang,
-                nl.tenNL AS tenMatHang,
-                c.soLuongYeuCau,
-                c.donViTinh
+    public function getDanhSachYeuCau(string $search = '', string $status = 'Tất cả'): array {
+        $where = [
+            'p.loaiYeuCau = :loai',
+            "p.trangThai NOT IN ('Chờ xác nhận', 'Đã hủy')",
+        ];
+        $params = [':loai' => 'Xuất nguyên liệu'];
+        $hasShortOrder = "EXISTS (
+            SELECT 1 FROM lenhdieuphoixuat l
+            WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
+              AND l.trangThai = 'Hoàn tất xuất kho (Thiếu hàng)'
+        )";
+        if ($status === 'Xuất thiếu') {
+            $where[] = $hasShortOrder;
+        } elseif (in_array($status, ['Chờ điều phối', 'Đã điều phối', 'Hoàn tất', 'Đã hủy'], true)) {
+            $where[] = 'p.trangThai = :status';
+            $params[':status'] = $status;
+            if ($status === 'Hoàn tất') {
+                $where[] = 'NOT ' . $hasShortOrder;
+            }
+        }
+        if ($search !== '') {
+            $where[] = '(p.maPhieuYeuCau LIKE :s1 OR p.xuongYeuCau LIKE :s2 OR p.nguoiYeuCau LIKE :s3 OR EXISTS (SELECT 1 FROM chitietyeucauxuat cx JOIN nguyenlieu x ON x.maNL = cx.maNL WHERE cx.maPhieuYeuCau = p.maPhieuYeuCau AND x.tenNL LIKE :s4))';
+            $q = '%' . $search . '%';
+            $params += [':s1' => $q, ':s2' => $q, ':s3' => $q, ':s4' => $q];
+        }
+        $sql = "SELECT p.maPhieuYeuCau, p.xuongYeuCau AS donViYeuCau, p.ngayYeuCau, p.nguoiYeuCau, p.lyDoXuat, p.trangThai,
+                CASE WHEN $hasShortOrder THEN 'Xuất thiếu' ELSE p.trangThai END AS trangThaiHienThi,
+                c.maChiTiet, c.maNL AS maMatHang, nl.tenNL AS tenMatHang, c.soLuongYeuCau, c.donViTinh
             FROM phieuyeucauxuat p
-            LEFT JOIN chitietyeucauxuat c ON c.maPhieuYeuCau = p.maPhieuYeuCau
-            LEFT JOIN nguyenlieu nl ON c.maNL = nl.maNL
-            WHERE p.loaiYeuCau = 'Xuất nguyên liệu'
-            ORDER BY p.ngayYeuCau DESC, p.maPhieuYeuCau DESC, c.maChiTiet ASC
-        ";
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute();
-
-        $requests = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $id = $row['maPhieuYeuCau'];
-            if (!isset($requests[$id])) {
-                $requests[$id] = [
+            LEFT JOIN chitietyeucauxuat c ON c.maPhieuYeuCau = p.maPhieuYeuCau AND c.maNL IS NOT NULL
+            LEFT JOIN nguyenlieu nl ON nl.maNL = c.maNL
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY p.ngayYeuCau DESC, p.maPhieuYeuCau DESC, c.maChiTiet";
+        $st = $this->conn->prepare($sql);
+        $st->execute($params);
+        $list = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $id = $r['maPhieuYeuCau'];
+            if (!isset($list[$id])) {
+                $list[$id] = [
                     'maPhieuYeuCau' => $id,
-                    'donViYeuCau' => $row['donViYeuCau'],
-                    'ngayYeuCau' => $row['ngayYeuCau'],
-                    'nguoiYeuCau' => $row['nguoiYeuCau'],
-                    'lyDoXuat' => $row['lyDoXuat'],
-                    'trangThai' => $row['trangThaiHienThi'],
-                    'chiTiet' => []
+                    'donViYeuCau'   => $r['donViYeuCau'],
+                    'ngayYeuCau'    => $r['ngayYeuCau'],
+                    'nguoiYeuCau'   => $r['nguoiYeuCau'],
+                    'lyDoXuat'      => $r['lyDoXuat'],
+                    'trangThai'     => $r['trangThai'],
+                    'trangThaiHienThi' => $r['trangThaiHienThi'],
+                    'chiTiet'       => [],
                 ];
             }
-
-            if ($row['maChiTiet'] !== null) {
-                $requests[$id]['chiTiet'][] = [
-                    'maMatHang' => $row['maMatHang'],
-                    'tenMatHang' => $row['tenMatHang'] ?? $row['maMatHang'],
-                    'soLuongYeuCau' => (float)$row['soLuongYeuCau'],
-                    'donViTinh' => $row['donViTinh']
+            if ($r['maChiTiet'] !== null) {
+                $list[$id]['chiTiet'][] = [
+                    'maChiTiet'     => $r['maChiTiet'],
+                    'maMatHang'     => $r['maMatHang'],
+                    'tenMatHang'    => $r['tenMatHang'],
+                    'soLuongYeuCau' => (float)$r['soLuongYeuCau'],
+                    'donViTinh'     => $r['donViTinh'],
                 ];
             }
         }
-
-        return array_values($requests);
+        return array_values($list);
     }
 
-    public function getYeuCau($maPhieuYeuCau) {
-        $stmt = $this->conn->prepare("
-            SELECT
-                p.maPhieuYeuCau,
-                p.xuongYeuCau AS donViYeuCau,
-                p.ngayYeuCau,
-                p.nguoiYeuCau,
-                p.lyDoXuat,
-                CASE
-                    WHEN EXISTS (
-                        SELECT 1
-                        FROM lenhdieuphoixuat l
-                        JOIN phieuxuatkho px ON px.maLenh = l.maLenh
-                        WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
-                    ) THEN 'Đã xuất kho'
-                    WHEN EXISTS (
-                        SELECT 1 FROM lenhdieuphoixuat l
-                        WHERE l.maPhieuYeuCau = p.maPhieuYeuCau
-                    ) THEN 'Đã điều phối'
-                    ELSE p.trangThai
-                END AS trangThai
-            FROM phieuyeucauxuat p
-            WHERE p.maPhieuYeuCau = :maPhieuYeuCau AND p.loaiYeuCau = 'Xuất nguyên liệu'
-            LIMIT 1
-        ");
-        $stmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
-        $request = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$request) {
+    public function getYeuCau(string $id): ?array {
+        $st = $this->conn->prepare('SELECT maPhieuYeuCau, xuongYeuCau AS donViYeuCau, ngayYeuCau, nguoiYeuCau, lyDoXuat, trangThai
+            FROM phieuyeucauxuat
+            WHERE maPhieuYeuCau = :id AND loaiYeuCau = :loai
+            LIMIT 1');
+        $st->execute([':id' => $id, ':loai' => 'Xuất nguyên liệu']);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$r) {
             return null;
         }
-
-        $details = $this->conn->prepare("
-            SELECT c.maChiTiet, c.maNL AS maMatHang, nl.tenNL AS tenMatHang, c.soLuongYeuCau, c.donViTinh
+        $st = $this->conn->prepare('SELECT c.maChiTiet, c.maNL AS maMatHang, n.tenNL AS tenMatHang, c.soLuongYeuCau, c.donViTinh
             FROM chitietyeucauxuat c
-            LEFT JOIN nguyenlieu nl ON c.maNL = nl.maNL
-            WHERE c.maPhieuYeuCau = :maPhieuYeuCau
-            ORDER BY c.maChiTiet ASC
-        ");
-        $details->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
-        $request['chiTiet'] = $details->fetchAll(PDO::FETCH_ASSOC);
-
-        return $request;
+            JOIN nguyenlieu n ON n.maNL = c.maNL
+            WHERE c.maPhieuYeuCau = :id AND c.maNL IS NOT NULL
+            ORDER BY c.maChiTiet');
+        $st->execute([':id' => $id]);
+        $r['chiTiet'] = $st->fetchAll(PDO::FETCH_ASSOC);
+        return $r;
     }
 
-    public function getDeXuatFefo($maPhieuYeuCau) {
-        $request = $this->getYeuCau($maPhieuYeuCau);
-        if (!$request || $request['trangThai'] !== 'Chờ điều phối') {
+    public function getLenhDieuPhoi(string $id): array {
+        $st = $this->conn->prepare("SELECT l.maLenh, l.maPhieuYeuCau, l.maKho, l.ngayDieuPhoi, l.nguoiDieuPhoi, l.trangThai,
+                k.tenKho AS tenKhoChinh,
+                COUNT(DISTINCT v.maKho) AS soKhoNguon,
+                GROUP_CONCAT(DISTINCT ks.tenKho ORDER BY ks.tenKho SEPARATOR ', ') AS cacKhoNguon
+            FROM lenhdieuphoixuat l
+            LEFT JOIN kho k ON k.maKho = l.maKho
+            LEFT JOIN chitietdieuphoixuat d ON d.maLenh = l.maLenh
+            LEFT JOIN vitrikho v ON v.maViTri = d.maViTri
+            LEFT JOIN kho ks ON ks.maKho = v.maKho
+            WHERE l.maPhieuYeuCau = :id
+            GROUP BY l.maLenh, l.maPhieuYeuCau, l.maKho, l.ngayDieuPhoi, l.nguoiDieuPhoi, l.trangThai, k.tenKho
+            ORDER BY l.ngayDieuPhoi, l.maLenh");
+        $st->execute([':id' => $id]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            $r['chiTiet'] = $this->getChiTietLenh($r['maLenh']);
+            $r['tenKhoHienThi'] = (int)$r['soKhoNguon'] > 1
+                ? 'Nhiều kho (' . (int)$r['soKhoNguon'] . ')'
+                : ($r['cacKhoNguon'] ?: $r['tenKhoChinh']);
+        }
+        unset($r);
+        return $rows;
+    }
+
+    private function getChiTietLenh(string $id): array {
+        $st = $this->conn->prepare('SELECT d.maChiTiet, d.maLoNL, d.maViTri, d.soLuongPhanBo,
+                l.maNL, n.tenNL, n.donViTinh, l.hanSuDung, v.day, v.ke, v.tang, v.maKho, k.tenKho
+            FROM chitietdieuphoixuat d
+            JOIN longuyenlieu l ON l.maLoNL = d.maLoNL
+            JOIN nguyenlieu n ON n.maNL = l.maNL
+            JOIN vitrikho v ON v.maViTri = d.maViTri
+            JOIN kho k ON k.maKho = v.maKho
+            WHERE d.maLenh = :id
+            ORDER BY l.hanSuDung, l.ngaySanXuat, l.maLoNL, d.maViTri');
+        $st->execute([':id' => $id]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getDeXuatFefo(string $id): array {
+        $r = $this->getYeuCau($id);
+        if (!$r || $r['trangThai'] !== 'Chờ điều phối' || empty($r['chiTiet'])) {
             return [];
         }
-
-        return $this->phanBoFefo($request['chiTiet'], $this->getTonKhoNguyenLieu(false));
+        $maNLList = array_values(array_unique(array_column($r['chiTiet'], 'maMatHang')));
+        return $this->phanBoFefo($r['chiTiet'], $this->getTonKho(false, $maNLList));
     }
 
-    public function taoLenhDieuPhoi($maPhieuYeuCau, $maNV) {
-        if (empty($maPhieuYeuCau) || empty($maNV)) {
-            throw new DomainException('Thiếu thông tin phiếu yêu cầu hoặc nhân viên điều phối.');
+    public function taoLenhDieuPhoi(string $id, string $maNV): array {
+        if ($id === '' || $maNV === '') {
+            throw new DomainException('Thiếu phiếu yêu cầu hoặc thông tin nhân viên điều phối.');
         }
 
         $this->conn->beginTransaction();
         try {
-            $requestStmt = $this->conn->prepare("
-                SELECT maPhieuYeuCau, trangThai
-                FROM phieuyeucauxuat
-                WHERE maPhieuYeuCau = :maPhieuYeuCau AND loaiYeuCau = 'Xuất nguyên liệu'
-                LIMIT 1
-                FOR UPDATE
-            ");
-            $requestStmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
-            $request = $requestStmt->fetch(PDO::FETCH_ASSOC);
+            $stNv = $this->conn->prepare('SELECT maNV FROM nhanvien WHERE maNV = :nv LIMIT 1');
+            $stNv->execute([':nv' => $maNV]);
+            if (!$stNv->fetchColumn()) {
+                throw new DomainException('Nhân viên điều phối không tồn tại trong hệ thống.');
+            }
 
-            if (!$request) {
+            $st = $this->conn->prepare('SELECT maPhieuYeuCau, trangThai
+                FROM phieuyeucauxuat
+                WHERE maPhieuYeuCau = :id AND loaiYeuCau = :loai
+                LIMIT 1 FOR UPDATE');
+            $st->execute([':id' => $id, ':loai' => 'Xuất nguyên liệu']);
+            $req = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$req) {
                 throw new DomainException('Không tìm thấy phiếu yêu cầu xuất nguyên liệu.');
             }
-            if ($request['trangThai'] !== 'Chờ điều phối') {
-                throw new DomainException('Phiếu này không còn ở trạng thái chờ điều phối hoặc đã được xử lý.');
+            if ($req['trangThai'] !== 'Chờ điều phối') {
+                throw new DomainException('Phiếu không còn ở trạng thái Chờ điều phối.');
             }
 
-            $existingCommandStmt = $this->conn->prepare("
-                SELECT maLenh
+            $st = $this->conn->prepare("SELECT maLenh
                 FROM lenhdieuphoixuat
-                WHERE maPhieuYeuCau = :maPhieuYeuCau
-                LIMIT 1
-                FOR UPDATE
-            ");
-            $existingCommandStmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
-            if ($existingCommandStmt->fetch(PDO::FETCH_ASSOC)) {
-                throw new DomainException('Phiếu này đã có lệnh điều phối, không thể tạo lệnh trùng.');
+                WHERE maPhieuYeuCau = :id AND trangThai <> 'Đã hủy'
+                LIMIT 1 FOR UPDATE");
+            $st->execute([':id' => $id]);
+            if ($st->fetchColumn()) {
+                throw new DomainException('Phiếu đã có lệnh điều phối hiệu lực; mỗi phiếu chỉ được tạo tối đa 1 lệnh.');
             }
 
-            $detailStmt = $this->conn->prepare("
-                SELECT c.maChiTiet, c.maNL AS maMatHang, nl.tenNL AS tenMatHang, c.soLuongYeuCau, c.donViTinh
+            $st = $this->conn->prepare('SELECT c.maChiTiet, c.maNL AS maMatHang, c.maTP, n.tenNL AS tenMatHang,
+                    n.trangThai AS trangThaiNL, c.soLuongYeuCau, c.donViTinh
                 FROM chitietyeucauxuat c
-                LEFT JOIN nguyenlieu nl ON c.maNL = nl.maNL
-                WHERE c.maPhieuYeuCau = :maPhieuYeuCau
-                ORDER BY c.maChiTiet ASC
-            ");
-            $detailStmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
-            $details = $detailStmt->fetchAll(PDO::FETCH_ASSOC);
-            if (!$details) {
-                throw new DomainException('Phiếu yêu cầu chưa có mặt hàng nguyên liệu để điều phối.');
+                LEFT JOIN nguyenlieu n ON n.maNL = c.maNL
+                WHERE c.maPhieuYeuCau = :id
+                ORDER BY c.maChiTiet');
+            $st->execute([':id' => $id]);
+            $rawDetails = $st->fetchAll(PDO::FETCH_ASSOC);
+            if (!$rawDetails) {
+                throw new DomainException('Phiếu yêu cầu chưa có dòng chi tiết nguyên liệu.');
             }
 
-            $stock = $this->getTonKhoNguyenLieu(true);
-            $allocations = $this->phanBoFefo($details, $stock);
-            $shortages = [];
-            foreach ($allocations as $line) {
-                if ($line['conThieu'] > 0) {
-                    $shortages[] = $line['tenMatHang'] . ': thiếu ' .
-                        number_format($line['conThieu'], 2, ',', '.') . ' ' . $line['donViTinh'];
+            // Gộp theo maNL để bảo vệ khóa duy nhất (maLenh, maLoNL, maViTri) trên chitietdieuphoixuat
+            $detailsMap = [];
+            foreach ($rawDetails as $row) {
+                if (empty($row['maMatHang']) || $row['maTP'] !== null) {
+                    throw new DomainException('Phiếu xuất nguyên liệu chứa dòng mặt hàng không hợp lệ.');
+                }
+                if ($row['tenMatHang'] === null) {
+                    throw new DomainException('Nguyên liệu ' . $row['maMatHang'] . ' không tồn tại.');
+                }
+                if ($row['trangThaiNL'] !== 'Hoạt động') {
+                    throw new DomainException('Nguyên liệu ' . $row['tenMatHang'] . ' đã ngừng sử dụng.');
+                }
+                $qtyReq = round((float)$row['soLuongYeuCau'], 2);
+                if ($qtyReq <= 0) {
+                    throw new DomainException('Số lượng yêu cầu của ' . $row['tenMatHang'] . ' phải lớn hơn 0.');
+                }
+                $nlKey = $row['maMatHang'];
+                if (!isset($detailsMap[$nlKey])) {
+                    $detailsMap[$nlKey] = [
+                        'maMatHang'     => $nlKey,
+                        'tenMatHang'    => $row['tenMatHang'],
+                        'soLuongYeuCau' => $qtyReq,
+                        'donViTinh'     => $row['donViTinh'],
+                    ];
+                } else {
+                    $detailsMap[$nlKey]['soLuongYeuCau'] = round($detailsMap[$nlKey]['soLuongYeuCau'] + $qtyReq, 2);
                 }
             }
-            if ($shortages) {
-                throw new DomainException('Không đủ tồn khả dụng để điều phối. ' . implode('; ', $shortages) . '.');
+
+            $details = array_values($detailsMap);
+            $maNLList = array_keys($detailsMap);
+
+            $alloc = $this->phanBoFefo($details, $this->getTonKho(true, $maNLList));
+            $short = [];
+            foreach ($alloc as $r) {
+                if ($r['conThieu'] > 0.00001) {
+                    $short[] = $r['tenMatHang'] . ' thiếu ' . number_format($r['conThieu'], 2, ',', '.') . ' ' . $r['donViTinh'];
+                }
+            }
+            if ($short) {
+                throw new DomainException('Tồn khả dụng chưa đủ toàn bộ nhu cầu; chưa tạo lệnh. ' . implode('; ', $short) . '.');
             }
 
-            $allocationsByWarehouse = [];
-            foreach ($allocations as $line) {
-                foreach ($line['phanBo'] as $allocation) {
-                    $warehouseId = $allocation['maKho'];
-                    if (!isset($allocationsByWarehouse[$warehouseId])) {
-                        $allocationsByWarehouse[$warehouseId] = [];
+            $first = null;
+            $count = 0;
+            $lotUpdates = [];
+            foreach ($alloc as $r) {
+                foreach ($r['phanBo'] as $p) {
+                    if ($p['soLuongPhanBo'] <= 0) {
+                        continue;
                     }
-                    $allocationsByWarehouse[$warehouseId][] = $allocation;
+                    $first = $first ?? $p;
+                    $count++;
+                    $lotUpdates[$p['maLoNL']] = true;
                 }
             }
+            if (!$first || $count === 0) {
+                throw new DomainException('Không có tồn kho hợp lệ để điều phối.');
+            }
 
-            foreach ($allocationsByWarehouse as $warehouseId => $warehouseAllocations) {
-                $commandId = 'LDPXNL_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(5)));
-                $commandStmt = $this->conn->prepare("
-                    INSERT INTO lenhdieuphoixuat
-                        (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai)
-                    VALUES
-                        (:maLenh, :maPhieuYeuCau, :maKho, NOW(), :nguoiDieuPhoi, 'Chờ xuất kho')
-                ");
-                $commandStmt->execute([
-                    ':maLenh' => $commandId,
-                    ':maPhieuYeuCau' => $maPhieuYeuCau,
-                    ':maKho' => $warehouseId,
-                    ':nguoiDieuPhoi' => $maNV
-                ]);
+            $order = 'LDPX_' . date('Ymd') . '_' . strtoupper(bin2hex(random_bytes(4)));
+            $st = $this->conn->prepare("INSERT INTO lenhdieuphoixuat (maLenh, maPhieuYeuCau, maKho, ngayDieuPhoi, nguoiDieuPhoi, trangThai)
+                VALUES (:l, :id, :k, CURRENT_TIMESTAMP, :nv, 'Chờ xuất kho')");
+            $st->execute([
+                ':l'  => $order,
+                ':id' => $id,
+                ':k'  => $first['maKho'],
+                ':nv' => $maNV,
+            ]);
 
-                foreach ($warehouseAllocations as $index => $allocation) {
-                    $reserveStmt = $this->conn->prepare("
-                        UPDATE tonkho
-                        SET soLuongTamGiu = COALESCE(soLuongTamGiu, 0) + :soLuongGiu,
+            foreach ($alloc as $r) {
+                foreach ($r['phanBo'] as $p) {
+                    if ($p['soLuongPhanBo'] <= 0) {
+                        continue;
+                    }
+                    $st = $this->conn->prepare("UPDATE tonkho
+                        SET soLuongTamGiu = soLuongTamGiu + :q,
+                            trangThai = 'Đang giữ',
                             ngayCapNhat = CURRENT_TIMESTAMP
-                        WHERE maTonKho = :maTonKho
-                          AND trangThai = 'Khả dụng'
-                          AND slTon - COALESCE(soLuongTamGiu, 0) >= :soLuongKiemTra
-                    ");
-                    $reserveStmt->execute([
-                        ':soLuongGiu' => $allocation['soLuongPhanBo'],
-                        ':maTonKho' => $allocation['maTonKho'],
-                        ':soLuongKiemTra' => $allocation['soLuongPhanBo']
+                        WHERE maTonKho = :tk
+                          AND trangThai <> 'Chờ hủy'
+                          AND slTon - soLuongTamGiu >= :checkAvail");
+                    $st->execute([
+                        ':q'          => $p['soLuongPhanBo'],
+                        ':tk'         => $p['maTonKho'],
+                        ':checkAvail' => $p['soLuongPhanBo'],
                     ]);
-                    if ($reserveStmt->rowCount() !== 1) {
-                        throw new DomainException('Tồn kho vừa thay đổi trong lúc điều phối. Vui lòng tải lại và thử lại.');
+                    if ($st->rowCount() !== 1) {
+                        throw new DomainException('Tồn kho khả dụng vừa thay đổi. Hãy tải lại trang và điều phối lại.');
                     }
 
-                    $detailId = 'CTDPXNL_' . strtoupper(bin2hex(random_bytes(5)));
-                    $allocationStmt = $this->conn->prepare("
-                        INSERT INTO chitietdieuphoixuat
-                            (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo)
-                        VALUES
-                            (:maChiTiet, :maLenh, :maLoNL, NULL, :maViTri, :soLuongPhanBo)
-                    ");
-                    $allocationStmt->execute([
-                        ':maChiTiet' => $detailId,
-                        ':maLenh' => $commandId,
-                        ':maLoNL' => $allocation['maLoNL'],
-                        ':maViTri' => $allocation['maViTri'],
-                        ':soLuongPhanBo' => $allocation['soLuongPhanBo']
+                    $st = $this->conn->prepare('INSERT INTO chitietdieuphoixuat (maChiTiet, maLenh, maLoNL, maLoTP, maViTri, soLuongPhanBo)
+                        VALUES (:ct, :l, :lot, NULL, :v, :q)');
+                    $st->execute([
+                        ':ct'  => 'CTDPX_' . strtoupper(bin2hex(random_bytes(5))),
+                        ':l'   => $order,
+                        ':lot' => $p['maLoNL'],
+                        ':v'   => $p['maViTri'],
+                        ':q'   => $p['soLuongPhanBo'],
                     ]);
                 }
             }
 
-            $statusStmt = $this->conn->prepare("
-                UPDATE phieuyeucauxuat
+            foreach (array_keys($lotUpdates) as $maLoNL) {
+                $this->conn->prepare("UPDATE longuyenlieu
+                    SET trangThai = 'Đang xuất kho'
+                    WHERE maLoNL = :lot AND trangThai IN ('Đã lưu kho', 'Đang xuất kho')")
+                    ->execute([':lot' => $maLoNL]);
+            }
+
+            $st = $this->conn->prepare("UPDATE phieuyeucauxuat
                 SET trangThai = 'Đã điều phối'
-                WHERE maPhieuYeuCau = :maPhieuYeuCau AND trangThai = 'Chờ điều phối'
-            ");
-            $statusStmt->execute([':maPhieuYeuCau' => $maPhieuYeuCau]);
-            if ($statusStmt->rowCount() !== 1) {
-                throw new DomainException('Trạng thái phiếu đã thay đổi. Vui lòng tải lại danh sách.');
+                WHERE maPhieuYeuCau = :id AND trangThai = 'Chờ điều phối'");
+            $st->execute([':id' => $id]);
+            if ($st->rowCount() !== 1) {
+                throw new DomainException('Trạng thái phiếu yêu cầu vừa thay đổi; hãy tải lại trang.');
             }
 
             $this->conn->commit();
-            return count($allocationsByWarehouse);
-        } catch (Throwable $exception) {
+            return ['maLenh' => $order, 'soDong' => $count];
+        } catch (Throwable $e) {
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
-            throw $exception;
+            throw $e;
         }
     }
 
-    private function getTonKhoNguyenLieu($forUpdate) {
-        $sql = "
-            SELECT
-                tk.maTonKho,
-                tk.maLoNL,
-                tk.maViTri,
-                tk.slTon,
-                COALESCE(tk.soLuongTamGiu, 0) AS soLuongTamGiu,
-                l.maNL,
-                l.hanSuDung,
-                nl.tenNL,
-                nl.donViTinh,
-                v.maKho,
-                k.tenKho,
-                v.day,
-                v.ke,
-                v.tang
-            FROM tonkho tk
-            JOIN longuyenlieu l ON l.maLoNL = tk.maLoNL
-            JOIN nguyenlieu nl ON nl.maNL = l.maNL
-            JOIN vitrikho v ON v.maViTri = tk.maViTri
+    private function getTonKho(bool $lock, array $maNLList = []): array {
+        $params = [];
+        $nlFilter = '';
+        if (!empty($maNLList)) {
+            $placeholders = [];
+            foreach (array_values($maNLList) as $idx => $nl) {
+                $ph = ':nl_' . $idx;
+                $placeholders[] = $ph;
+                $params[$ph] = $nl;
+            }
+            $nlFilter = ' AND l.maNL IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql = "SELECT t.maTonKho, t.maLoNL, t.maViTri, t.slTon, t.soLuongTamGiu,
+                l.maNL, l.ngaySanXuat, l.hanSuDung, n.tenNL, n.donViTinh,
+                v.maKho, v.day, v.ke, v.tang, k.tenKho
+            FROM tonkho t
+            JOIN longuyenlieu l ON l.maLoNL = t.maLoNL
+            JOIN nguyenlieu n ON n.maNL = l.maNL
+            JOIN vitrikho v ON v.maViTri = t.maViTri
             JOIN kho k ON k.maKho = v.maKho
-            WHERE tk.maLoNL IS NOT NULL
-              AND tk.trangThai = 'Khả dụng'
-              AND tk.slTon > COALESCE(tk.soLuongTamGiu, 0)
+            WHERE t.maLoNL IS NOT NULL
+              AND t.trangThai <> 'Chờ hủy'
+              AND t.slTon > 0
+              AND (t.slTon - t.soLuongTamGiu) > 0
               AND l.trangThaiKiemDinh = 'Đạt'
-              AND l.trangThai = 'Đã lưu kho'
+              AND l.trangThai IN ('Đã lưu kho', 'Đang xuất kho')
+              AND l.soLuongTon > 0
               AND l.hanSuDung >= CURDATE()
-              AND nl.trangThai = 'Hoạt động'
+              AND n.trangThai = 'Hoạt động'
               AND k.loaiKho = 'Kho NVL'
               AND k.trangThai = 'Hoạt động'
-              AND v.trangThaiChuaHang = 'Khả dụng'
-            ORDER BY l.hanSuDung ASC, v.maKho ASC, l.maLoNL ASC, v.maViTri ASC
-        ";
-        if ($forUpdate) {
+              AND k.dieuKienBaoQuan = n.loaiKhoBaoQuan
+              AND v.trangThaiChuaHang = 'Khả dụng'" . $nlFilter . "
+            ORDER BY l.hanSuDung ASC, l.ngaySanXuat ASC, l.maLoNL ASC, t.maViTri ASC";
+
+        if ($lock) {
             $sql .= ' FOR UPDATE';
         }
-
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute();
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $st = $this->conn->prepare($sql);
+        $st->execute($params);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function phanBoFefo($details, $stockRows) {
-        $availableByInventory = [];
-        foreach ($stockRows as $row) {
-            $row['soLuongKhaDung'] = round(
-                (float)$row['slTon'] - (float)$row['soLuongTamGiu'],
-                2
-            );
-            $availableByInventory[] = $row;
+    private function phanBoFefo(array $details, array $stock): array {
+        foreach ($stock as &$r) {
+            $r['avail'] = round((float)$r['slTon'] - (float)$r['soLuongTamGiu'], 2);
         }
+        unset($r);
 
         $result = [];
-        foreach ($details as $detail) {
-            $needed = round((float)$detail['soLuongYeuCau'], 2);
-            $remaining = $needed;
-            $totalAvailable = 0.0;
-            $allocations = [];
-
-            foreach ($availableByInventory as &$inventory) {
-                if ($inventory['maNL'] !== $detail['maMatHang'] || $inventory['soLuongKhaDung'] <= 0) {
-                    continue;
+        foreach ($details as $d) {
+            $available = 0.0;
+            foreach ($stock as $r) {
+                if ($r['maNL'] === $d['maMatHang'] && $r['avail'] > 0) {
+                    $available += (float)$r['avail'];
                 }
-
-                $totalAvailable += $inventory['soLuongKhaDung'];
-                if ($remaining <= 0) {
-                    continue;
-                }
-
-                $quantity = round(min($remaining, $inventory['soLuongKhaDung']), 2);
-                if ($quantity <= 0) {
-                    continue;
-                }
-
-                $allocations[] = [
-                    'maTonKho' => $inventory['maTonKho'],
-                    'maLoNL' => $inventory['maLoNL'],
-                    'maViTri' => $inventory['maViTri'],
-                    'maKho' => $inventory['maKho'],
-                    'tenKho' => $inventory['tenKho'],
-                    'tenNL' => $inventory['tenNL'],
-                    'hanSuDung' => $inventory['hanSuDung'],
-                    'viTri' => $inventory['day'] . ' / ' . $inventory['ke'] . ' / ' . $inventory['tang'],
-                    'soLuongTon' => (float)$inventory['slTon'],
-                    'soLuongTamGiu' => (float)$inventory['soLuongTamGiu'],
-                    'soLuongKhaDung' => $inventory['soLuongKhaDung'],
-                    'soLuongPhanBo' => $quantity
-                ];
-                $inventory['soLuongKhaDung'] = round($inventory['soLuongKhaDung'] - $quantity, 2);
-                $remaining = round($remaining - $quantity, 2);
             }
-            unset($inventory);
+            $left = round((float)$d['soLuongYeuCau'], 2);
+            $parts = [];
+            foreach ($stock as &$r) {
+                if ($r['maNL'] !== $d['maMatHang'] || $r['avail'] <= 0 || $left <= 0) {
+                    continue;
+                }
+                $q = round(min($left, (float)$r['avail']), 2);
+                if ($q <= 0) {
+                    continue;
+                }
+                $parts[] = [
+                    'maTonKho'        => $r['maTonKho'],
+                    'maLoNL'          => $r['maLoNL'],
+                    'maViTri'         => $r['maViTri'],
+                    'maKho'           => $r['maKho'],
+                    'tenKho'          => $r['tenKho'],
+                    'tenNL'           => $r['tenNL'],
+                    'hanSuDung'       => $r['hanSuDung'],
+                    'viTri'           => $r['day'] . ' / ' . $r['ke'] . ' / ' . $r['tang'],
+                    'soLuongKhaDung'  => (float)$r['avail'],
+                    'soLuongPhanBo'   => $q,
+                ];
+                $r['avail'] = round((float)$r['avail'] - $q, 2);
+                $left = round($left - $q, 2);
+            }
+            unset($r);
 
             $result[] = [
-                'maMatHang' => $detail['maMatHang'],
-                'tenMatHang' => $detail['tenMatHang'],
-                'donViTinh' => $detail['donViTinh'],
-                'soLuongYeuCau' => $needed,
-                'tongTonKhaDung' => round($totalAvailable, 2),
-                'soLuongPhanBo' => round($needed - $remaining, 2),
-                'conThieu' => max(0, $remaining),
-                'phanBo' => $allocations
+                'maMatHang'      => $d['maMatHang'],
+                'tenMatHang'     => $d['tenMatHang'],
+                'donViTinh'      => $d['donViTinh'],
+                'soLuongYeuCau'  => (float)$d['soLuongYeuCau'],
+                'tongTonKhaDung' => round($available, 2),
+                'soLuongPhanBo'  => round((float)$d['soLuongYeuCau'] - $left, 2),
+                'conThieu'       => max(0.0, $left),
+                'phanBo'         => $parts,
             ];
         }
-
         return $result;
+    }
+
+    public function getDanhSachLenhDieuPhoiDaBanHanh(): array {
+        $sql = "SELECT l.maLenh, l.maPhieuYeuCau, p.xuongYeuCau AS donViYeuCau,
+                       p.lyDoXuat, l.maKho, COALESCE(k.tenKho, l.maKho) AS tenKho,
+                       (SELECT GROUP_CONCAT(DISTINCT nv_k.hoTen ORDER BY nv_k.hoTen SEPARATOR ', ') FROM nhanvien nv_k WHERE nv_k.maKho = l.maKho) AS nguoiPhuTrachKho,
+                       l.ngayDieuPhoi, l.trangThai,
+                       COALESCE(nv.hoTen, l.nguoiDieuPhoi) AS tenNguoiDieuPhoi,
+                       COUNT(DISTINCT ct.maChiTiet) AS soDongPhanBo,
+                       COALESCE(SUM(ct.soLuongPhanBo), 0) AS tongPhanBo,
+                       GROUP_CONCAT(DISTINCT nl.tenNL ORDER BY nl.tenNL SEPARATOR ', ') AS danhSachMatHang
+                FROM lenhdieuphoixuat l
+                INNER JOIN phieuyeucauxuat p ON p.maPhieuYeuCau = l.maPhieuYeuCau
+                LEFT JOIN kho k ON k.maKho = l.maKho
+                LEFT JOIN nhanvien nv ON nv.maNV = l.nguoiDieuPhoi
+                LEFT JOIN chitietdieuphoixuat ct ON ct.maLenh = l.maLenh
+                LEFT JOIN longuyenlieu lonl ON lonl.maLoNL = ct.maLoNL
+                LEFT JOIN nguyenlieu nl ON nl.maNL = lonl.maNL
+                WHERE p.loaiYeuCau = 'Xuất nguyên liệu'
+                GROUP BY l.maLenh, l.maPhieuYeuCau, p.xuongYeuCau, p.lyDoXuat, l.maKho, k.tenKho, l.ngayDieuPhoi, l.trangThai, nv.hoTen, l.nguoiDieuPhoi
+                ORDER BY l.ngayDieuPhoi DESC, l.maLenh DESC";
+        $st = $this->conn->query($sql);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 }

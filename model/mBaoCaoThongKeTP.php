@@ -82,10 +82,10 @@ class mBaoCaoThongKeTP
 
         $sqlNhap = "
             SELECT
-                COUNT(*) AS soPhieuNhap,
-                COALESCE(SUM(pnk.slThucNhap), 0) AS tongNhap
+                COUNT(DISTINCT pnk.maPNK) AS soPhieuNhap,
+                COALESCE(SUM(COALESCE(ldpn.slThucNhap, pnk.slThucNhap)), 0) AS tongNhap
             FROM phieunhapkho pnk
-            JOIN lenhdieuphoinhap ldpn ON pnk.maLenhDieuPhoi = ldpn.maLenhDieuPhoi
+            JOIN chitietdieuphoinhap ldpn ON ldpn.maPNK = pnk.maPNK
             WHERE pnk.trangThai = 'Hoàn tất'
               AND DATE(pnk.ngayNhapThucTe) BETWEEN :tuNgay AND :denNgay
               " . ($hasKho ? " AND ldpn.maKhoTiepNhan = :maKho " : "") . "
@@ -137,10 +137,10 @@ class mBaoCaoThongKeTP
                 DATE(pnk.ngayNhapThucTe) AS ngay,
                 COUNT(DISTINCT pnk.maPNK) AS soPhieuNhap,
                 COALESCE(SUM(pnk.slThucNhap), 0) AS tongNhap,
-                COALESCE(SUM(CASE WHEN ldpn.maLoNL IS NOT NULL THEN pnk.slThucNhap ELSE 0 END), 0) AS nhapNL,
-                COALESCE(SUM(CASE WHEN ldpn.maLoTP IS NOT NULL THEN pnk.slThucNhap ELSE 0 END), 0) AS nhapTP
+                COALESCE(SUM(CASE WHEN ldpn.maLoNL IS NOT NULL THEN COALESCE(ldpn.slThucNhap, pnk.slThucNhap) ELSE 0 END), 0) AS nhapNL,
+                COALESCE(SUM(CASE WHEN ldpn.maLoTP IS NOT NULL THEN COALESCE(ldpn.slThucNhap, pnk.slThucNhap) ELSE 0 END), 0) AS nhapTP
             FROM phieunhapkho pnk
-            JOIN lenhdieuphoinhap ldpn ON pnk.maLenhDieuPhoi = ldpn.maLenhDieuPhoi
+            JOIN chitietdieuphoinhap ldpn ON ldpn.maPNK = pnk.maPNK
             WHERE pnk.trangThai = 'Hoàn tất'
               AND DATE(pnk.ngayNhapThucTe) BETWEEN :tuNgay AND :denNgay
               " . ($hasKho ? " AND ldpn.maKhoTiepNhan = :maKho " : "") . "
@@ -474,7 +474,7 @@ class mBaoCaoThongKeTP
         $khoCondition = $hasKho ? "
             AND (
                 EXISTS (
-                    SELECT 1 FROM lenhdieuphoinhap ldpn
+                    SELECT 1 FROM chitietdieuphoinhap ldpn
                     WHERE ((bb.maLoNL IS NOT NULL AND ldpn.maLoNL = bb.maLoNL)
                         OR (bb.maLoTP IS NOT NULL AND ldpn.maLoTP = bb.maLoTP))
                       AND ldpn.maKhoTiepNhan = :maKho1
@@ -820,9 +820,9 @@ class mBaoCaoThongKeTP
         $sqlNhapKho = "
             SELECT
                 ldpn.maKhoTiepNhan AS maKho,
-                COALESCE(SUM(pnk.slThucNhap), 0) AS tongNhap
+                COALESCE(SUM(COALESCE(ldpn.slThucNhap, pnk.slThucNhap)), 0) AS tongNhap
             FROM phieunhapkho pnk
-            JOIN lenhdieuphoinhap ldpn ON pnk.maLenhDieuPhoi = ldpn.maLenhDieuPhoi
+            JOIN chitietdieuphoinhap ldpn ON ldpn.maPNK = pnk.maPNK
             WHERE pnk.trangThai = 'Hoàn tất'
               AND DATE(pnk.ngayNhapThucTe) BETWEEN :tuNgay AND :denNgay
             GROUP BY ldpn.maKhoTiepNhan
@@ -1042,14 +1042,14 @@ class mBaoCaoThongKeTP
                     pnk.maPNK AS maChungTu,
                     pnk.ngayNhapThucTe AS ngayGhiNhan,
                     k.tenKho,
-                    (SELECT GROUP_CONCAT(ct.maViTri ORDER BY ct.maChiTiet SEPARATOR ', ') FROM chitietphieunhap ct WHERE ct.maPNK = pnk.maPNK) AS viTri,
-                    pnk.soLuongChenhLech AS soLuongAnhHuong,
+                    (SELECT GROUP_CONCAT(ct.maViTri ORDER BY ct.maChiTiet SEPARATOR ', ') FROM chitietphieunhap ct WHERE ct.maChiTietLenh = ldpn.maChiTiet) AS viTri,
+                    ldpn.soLuongChenhLech AS soLuongAnhHuong,
                     COALESCE(nl.donViTinh, tp.donViTinh, '') AS donViTinh,
-                    COALESCE(pnk.lyDoChenhLech, pnk.ghiChu, 'Chênh lệch thực nhập') AS noiDung,
+                    COALESCE(ldpn.lyDoChenhLech, ldpn.ghiChuNhap, pnk.lyDoChenhLech, pnk.ghiChu, 'Chênh lệch thực nhập') AS noiDung,
                     nv.hoTen AS nguoiLap,
                     pnk.trangThai
                 FROM phieunhapkho pnk
-                JOIN lenhdieuphoinhap ldpn ON pnk.maLenhDieuPhoi = ldpn.maLenhDieuPhoi
+                JOIN chitietdieuphoinhap ldpn ON ldpn.maPNK = pnk.maPNK
                 LEFT JOIN longuyenlieu lonl ON ldpn.maLoNL = lonl.maLoNL
                 LEFT JOIN nguyenlieu nl ON lonl.maNL = nl.maNL
                 LEFT JOIN lothanhpham lotp ON ldpn.maLoTP = lotp.maLoTP

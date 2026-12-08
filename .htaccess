@@ -1,0 +1,82 @@
+# =========================================================================
+#  .htaccess CHUẨN PRODUCTION - QuanLyKho_VuotQua (BiscuitWMS)
+#  Tương thích: Apache 2.4 (cPanel / Shared Hosting Linux) & XAMPP
+# =========================================================================
+
+# -------------------------------------------------------------------------
+# 1. Chặn liệt kê danh sách file trong thư mục (Directory Listing)
+# -------------------------------------------------------------------------
+Options -Indexes
+DirectoryIndex index.php
+ServerSignature Off
+
+# -------------------------------------------------------------------------
+# 2. Chặn truy cập HTTP trực tiếp vào các file nhạy cảm
+#    (.sql, .env, .log, .md, .bak, .txt, .ini, .sh, file cấu hình PHP...)
+# -------------------------------------------------------------------------
+<FilesMatch "(?i)^(?!robots\.txt$).*\.(sql|env|log|md|bak|old|orig|swp|txt|ini|sh|yml|yaml|lock|dist|gitignore|gitkeep)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "(?i)^(env|env\.example|database|bootstrap|composer)\.(php|json)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# -------------------------------------------------------------------------
+# 3. Chặn truy cập trực tiếp vào thư mục mã nguồn nội bộ & file/thư mục ẩn (.git...)
+#    Mọi trang phải đi qua Front Controller index.php
+# -------------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # --- (TÙY CHỌN) BẮT BUỘC HTTPS ---------------------------------------
+    # Bỏ dấu # ở 3 dòng dưới đây SAU KHI Hosting đã cài chứng chỉ SSL
+    # (Let's Encrypt / AutoSSL trong cPanel) để tự chuyển http:// -> https://
+    # RewriteCond %{HTTPS} off
+    # RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+    # ----------------------------------------------------------------------
+
+    # Chặn .git, .env, .vscode... (cho phép riêng .well-known để cấp SSL)
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+    # Chặn thư mục nội bộ
+    RewriteRule ^(config|model|controller|middleware|helper|storage|database|view)(/|$) - [F,L,NC]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    RedirectMatch 403 (?i)/\.(?!well-known/)
+    RedirectMatch 403 (?i)/(config|model|controller|middleware|helper|storage|database|view)(/|$)
+</IfModule>
+
+# -------------------------------------------------------------------------
+# 4. HTTP Security Headers
+# -------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+
+    # Bỏ dấu # dòng dưới SAU KHI đã bật HTTPS ổn định (HSTS buộc trình duyệt luôn dùng HTTPS)
+    # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+
+# -------------------------------------------------------------------------
+# 5. Bảng mã mặc định
+# -------------------------------------------------------------------------
+AddDefaultCharset UTF-8

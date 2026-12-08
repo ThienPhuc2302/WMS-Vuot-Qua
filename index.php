@@ -8,9 +8,8 @@
  * 3. Bảo vệ hệ thống (Auth Guard) & Phân quyền truy cập (RBAC) 100% CSDL.
  * =========================================================================
  */
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Bootstrap: env + múi giờ VN + chế độ log lỗi + Session Cookie an toàn (httponly/samesite/secure)
+require_once __DIR__ . '/config/bootstrap.php';
 
 // 1. TỰ ĐỘNG TÌM VÀ NẠP CLASS (AUTOLOADING) - KHÔNG AI CẦN GÕ REQUIRE
 spl_autoload_register(function ($className) {
@@ -44,6 +43,34 @@ if ($page === 'trangchu' || $page === 'index' || empty($page)) {
 // 3. MIDDLEWARE PIPELINE (CsrfMiddleware -> AuthMiddleware -> RoleMiddleware)
 CsrfMiddleware::handle();
 $maVaiTro = AuthMiddleware::handle();
+
+// 3.1. JSON API CHUÔNG THÔNG BÁO: mọi tài khoản đã đăng nhập đều gọi được (sau Auth, trước Role)
+if ($page === 'notifications' || ($page === 'vThongBao' && ($_GET['action'] ?? '') === 'list')) {
+    (new cThongBao())->list();
+    exit();
+}
+
+// 3.2. JSON API HỒ SƠ CÁ NHÂN & ĐỔI MẬT KHẨU: mọi tài khoản đã đăng nhập đều gọi được (sau Auth, trước Role)
+if ($page === 'profile' || $page === 'vHoSo') {
+    $profileCtrl = new cHoSo();
+    $profileAction = $_GET['action'] ?? $_POST['action'] ?? 'get';
+    if ($profileAction === 'get') {
+        $profileCtrl->get();
+    } elseif ($profileAction === 'updateInfo') {
+        $profileCtrl->updateInfo();
+    } elseif ($profileAction === 'changePassword') {
+        $profileCtrl->changePassword();
+    } else {
+        http_response_code(404);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => false,
+            'message' => "Lỗi điều phối (Pure MVC): cHoSo không hỗ trợ action '{$profileAction}'!"
+        ], JSON_UNESCAPED_UNICODE);
+    }
+    exit();
+}
+
 RoleMiddleware::handle($maVaiTro, $page);
 
 // 4. ĐIỀU HƯỚNG TỰ ĐỘNG QUA CONTROLLER (PURE MVC - KHÔNG DÙNG CỬA NGÁCH)
