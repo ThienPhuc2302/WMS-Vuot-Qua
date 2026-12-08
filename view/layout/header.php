@@ -51,17 +51,27 @@ require_once __DIR__ . '/pagination.php';
             }
         });
 
-        // 2. Tự động chèn header X-CSRF-TOKEN vào TẤT CẢ lệnh fetch() POST
-        const _origFetch = window.fetch;
-        window.fetch = function (url, options = {}) {
-            const method = (options.method || 'GET').toUpperCase();
-            if (method === 'POST') {
-                options.headers = new Headers(options.headers || {});
-                if (!options.headers.has('X-CSRF-TOKEN')) {
-                    options.headers.set('X-CSRF-TOKEN', window.csrfToken);
+        // 2. Tự động gắn credentials, X-Requested-With & X-CSRF-TOKEN cho TẤT CẢ lệnh fetch() nội bộ
+        const _origFetch = window.fetch.bind(window);
+        window.fetch = function (url, options) {
+            const opts = Object.assign({}, options || {});
+            const urlStr = typeof url === 'string' ? url : (url && url.url ? url.url : '');
+            const isSameOrigin = !/^https?:\/\//i.test(urlStr) || urlStr.startsWith(window.location.origin);
+            if (isSameOrigin) {
+                if (!opts.credentials) {
+                    opts.credentials = 'same-origin';
                 }
+                const headers = new Headers(opts.headers || {});
+                if (!headers.has('X-Requested-With')) {
+                    headers.set('X-Requested-With', 'XMLHttpRequest');
+                }
+                const method = (opts.method || 'GET').toUpperCase();
+                if (method === 'POST' && !headers.has('X-CSRF-TOKEN') && window.csrfToken) {
+                    headers.set('X-CSRF-TOKEN', window.csrfToken);
+                }
+                opts.headers = headers;
             }
-            return _origFetch.call(this, url, options);
+            return _origFetch(url, opts);
         };
     </script>
     <!-- Tailwind CSS CDN -->
@@ -355,7 +365,7 @@ require_once __DIR__ . '/pagination.php';
     </style>
     <script src="assets/js/main.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/main.js') ?: '1' ?>"></script>
     <script src="assets/js/notifications.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/notifications.js') ?: '1' ?>" defer></script>
-    <script src="assets/js/profile.js" defer></script>
+    <script src="assets/js/profile.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/profile.js') ?: '1' ?>" defer></script>
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
 

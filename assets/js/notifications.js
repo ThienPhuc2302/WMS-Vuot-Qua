@@ -249,7 +249,10 @@
             state.updatedLabel = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
             state.lastLoadAt = now.getTime();
         }).catch(function (err) {
-            state.failure = err && err.message ? err.message : String(err);
+            var msg = err && err.message ? String(err.message) : String(err);
+            state.failure = /failed to fetch|networkerror|load failed|aborted/i.test(msg)
+                ? 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng rồi bấm Thử lại.'
+                : msg;
         }).then(function () {
             state.loading = false;
             if (refreshBtn) refreshBtn.querySelector('i').classList.remove('fa-spin');

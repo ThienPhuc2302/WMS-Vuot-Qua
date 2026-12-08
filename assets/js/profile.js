@@ -9,6 +9,24 @@
     let modalEl = null;
     let activeTab = 'info';
     let isSubmitting = false;
+    let profileLoaded = false;
+
+    function formatFetchError(err) {
+        const msg = (err && err.message) ? String(err.message) : '';
+        if (!msg || /failed to fetch|networkerror|load failed|aborted/i.test(msg)) {
+            return 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc dịch vụ web rồi thử lại.';
+        }
+        return msg;
+    }
+
+    async function parseJsonResponse(res) {
+        const text = await res.text();
+        try {
+            return JSON.parse(text);
+        } catch (e) {
+            throw new Error('Phản hồi máy chủ không hợp lệ (phiên đăng nhập có thể đã hết hạn). Vui lòng tải lại trang.');
+        }
+    }
 
     function getInitials(fullName) {
         const clean = String(fullName || '').trim();
@@ -272,6 +290,12 @@
                 : 'py-3 text-sm font-medium border-b-2 border-transparent text-stone-500 hover:text-stone-800 transition cursor-pointer focus:outline-none';
         });
 
+        if (!profileLoaded) {
+            infoForm.classList.add('hidden');
+            passForm.classList.add('hidden');
+            return;
+        }
+
         if (tab === 'info') {
             infoForm.classList.remove('hidden');
             passForm.classList.add('hidden');
@@ -310,6 +334,7 @@
         const infoForm = document.getElementById('wmsProfileInfoForm');
         const passForm = document.getElementById('wmsProfilePassForm');
 
+        profileLoaded = false;
         loadingEl.classList.remove('hidden');
         errorEl.classList.add('hidden');
         infoForm.classList.add('hidden');
@@ -318,18 +343,36 @@
         try {
             const res = await fetch(ENDPOINT + '&action=get', {
                 method: 'GET',
-                headers: { 'Accept': 'application/json' }
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
             });
-            const json = await res.json();
+            const json = await parseJsonResponse(res);
             if (!res.ok || !json.success) {
                 throw new Error(json.message || 'Không thể tải thông tin hồ sơ.');
             }
             populateProfile(json.data);
+            profileLoaded = true;
             loadingEl.classList.add('hidden');
             switchTab(activeTab);
         } catch (err) {
             loadingEl.classList.add('hidden');
-            errorEl.textContent = err.message || 'Đã xảy ra lỗi khi tải hồ sơ.';
+            errorEl.innerHTML = '';
+            const msgWrap = document.createElement('div');
+            msgWrap.className = 'flex items-center justify-between gap-3';
+            const msgText = document.createElement('span');
+            msgText.textContent = formatFetchError(err);
+            const retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'shrink-0 px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-100 font-semibold text-xs transition cursor-pointer';
+            retryBtn.textContent = 'Thử lại';
+            retryBtn.addEventListener('click', loadProfile);
+            msgWrap.appendChild(msgText);
+            msgWrap.appendChild(retryBtn);
+            errorEl.appendChild(msgWrap);
             errorEl.classList.remove('hidden');
         }
     }
@@ -384,13 +427,16 @@
         try {
             const res = await fetch(ENDPOINT + '&action=updateInfo', {
                 method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
                 },
                 body: JSON.stringify({ hoTen, soDienThoai, email })
             });
-            const json = await res.json();
+            const json = await parseJsonResponse(res);
             if (!res.ok || !json.success) {
                 const fieldMap = {
                     hoTen: 'pfErrHoTen',
@@ -419,7 +465,7 @@
 
             showProfileToast(json.message || 'Cập nhật thông tin cá nhân thành công.', 'success');
         } catch (err) {
-            showFieldError('pfInfoGeneralError', 'Lỗi kết nối máy chủ: ' + err.message);
+            showFieldError('pfInfoGeneralError', formatFetchError(err));
         } finally {
             isSubmitting = false;
             btn.disabled = false;
@@ -463,13 +509,16 @@
         try {
             const res = await fetch(ENDPOINT + '&action=changePassword', {
                 method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
                 },
                 body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
             });
-            const json = await res.json();
+            const json = await parseJsonResponse(res);
             if (!res.ok || !json.success) {
                 const fieldMap = {
                     currentPassword: 'pfErrCurrentPassword',
@@ -487,7 +536,7 @@
             document.getElementById('wmsProfilePassForm').reset();
             showProfileToast(json.message || 'Đổi mật khẩu thành công.', 'success');
         } catch (err) {
-            showFieldError('pfPassGeneralError', 'Lỗi kết nối máy chủ: ' + err.message);
+            showFieldError('pfPassGeneralError', formatFetchError(err));
         } finally {
             isSubmitting = false;
             btn.disabled = false;
